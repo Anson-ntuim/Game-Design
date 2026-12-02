@@ -15,7 +15,8 @@ const BODY_TEX := preload("res://assets/ui/orb_body.png")
 var notes: String = "x......."
 var tone: float = 12.0
 var subdiv: int = 2
-## ""（一般）、"high"（大音符：跳更高，兩拍才落回原高度）、"low"（小音符：跳很矮，半拍就落回來）
+## ""（一般）、"high"（大音符：跳更高，兩拍才落回原高度）、"low"（小音符：跳很矮，半拍就落回來）、
+## "down"（藍色往下音符，五線譜關：踩到時往上的力道歸零、從那裡往下掉，半拍後低一條線）
 var jump_kind: String = ""
 var _used_slot: int = -9999
 var _burst: float = 0.0
@@ -43,6 +44,9 @@ func _ready() -> void:
 
 
 ## 畫面大小倍率：大音符 1.6 倍、小音符 0.6 倍（碰撞範圍不變）
+const DOWN_COLOR := Color(0.42, 0.78, 1.0)
+
+
 func size_scale() -> float:
 	return 1.6 if jump_kind == "high" else 0.6 if jump_kind == "low" else 1.0
 
@@ -117,7 +121,7 @@ func _draw() -> void:
 	var lit := is_ready()
 	var slot := _active_slot()
 	## 大音符（跳得高）畫大、小音符（跳得矮）畫小；顏色一樣是黃色
-	var base := COLOR
+	var base := COLOR if jump_kind != "down" else DOWN_COLOR
 	var k := size_scale()
 	## 圖片的顏色：亮著原色、沒亮變暗、用過變灰半透明
 	var tint := Color(1, 1, 1, 1) if lit else Color(0.5, 0.45, 0.55, 0.7)
@@ -132,7 +136,15 @@ func _draw() -> void:
 	if lit:
 		draw_circle(Vector2.ZERO, (RADIUS + 6.0) * k, Color(ring_col, 0.25))
 	var bs := 32.0 * k
-	draw_texture_rect(BODY_TEX, Rect2(Vector2(-bs * 0.5, -bs * 0.5), Vector2(bs, bs)), false, tint)
+	if jump_kind == "down":
+		## 藍色往下音符：自己畫藍色圓身，底下一個往下的箭頭
+		var body := Color(DOWN_COLOR.r * tint.r, DOWN_COLOR.g * tint.g, DOWN_COLOR.b * tint.b, tint.a)
+		draw_circle(Vector2.ZERO, bs * 0.5, Color(0.08, 0.1, 0.25, tint.a))
+		draw_circle(Vector2.ZERO, bs * 0.5 - 2.5, body)
+		var ay := bs * 0.5 + 5.0
+		draw_colored_polygon(PackedVector2Array([Vector2(-6, ay), Vector2(6, ay), Vector2(0, ay + 7)]), Color(DOWN_COLOR, tint.a))
+	else:
+		draw_texture_rect(BODY_TEX, Rect2(Vector2(-bs * 0.5, -bs * 0.5), Vector2(bs, bs)), false, tint)
 	var ns := 19.0 * k
 	draw_texture_rect(NOTE_TEX, Rect2(Vector2(-ns * 0.5, -ns * 0.52), Vector2(ns, ns)), false, Color(1, 1, 1, tint.a))
 	if subdiv == 3:

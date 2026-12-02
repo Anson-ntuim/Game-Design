@@ -41,6 +41,10 @@ const APEX_SPEED := 150.0
 @export_group("Jump")
 ## 固定跳躍：高度（px）與一般重力下的滯空拍數。重力「標稱值」2400 = 1 拍、1000（輕重力）= 2 拍，高度不變
 const JUMP_HEIGHT := 140.0
+## 跳躍高度（目前每一關都是 140；留成變數方便個別關卡調整）
+var jump_height: float = JUMP_HEIGHT
+## 五線譜關：踩到音符時對齊到那條譜線上（物理和其他關完全一樣，只是不讓每一步的誤差一路累積）
+var staff_snap: bool = false
 const JUMP_BEATS := 1.0
 const NOMINAL_NORMAL := 2400.0
 const NOMINAL_LIGHT := 1000.0
@@ -536,6 +540,9 @@ func _orb_jump(orb: Node) -> void:
 		if r is float:
 			dt = r
 	var verdict := GameState.judge(dt)
+	## 五線譜關：踩到音符就對齊到那條線上（每一步的積分誤差不會一路累積到下一顆音符）
+	if staff_snap:
+		global_position.y = (orb as Node2D).global_position.y
 	_hit_feedback((orb as Node2D).global_position, verdict, Vector2(0, -1))
 	## 判定用的 dt 是「碰到音符那一刻」算的；真正按下的時間可能更早（按早了、跳鍵先保留著）
 	var press_ms := (dt - (Conductor.song_beat - _press_beat) * Conductor.sec_per_beat) * 1000.0
@@ -552,6 +559,9 @@ func _orb_jump(orb: Node) -> void:
 			_orb_float = 0.5
 		"low":
 			velocity.y *= 0.5
+		"down":
+			## 往下音符：往上的力道歸零，從這裡自然往下掉（掉一條線 3.5 格剛好半拍）
+			velocity.y = 0.0
 
 
 ## 碰著還沒亮（或已用過）的音符按跳：出聲提示按錯拍
@@ -633,17 +643,17 @@ func eff_gravity() -> float:
 	if _launch_active and _launch_gravity > 0.0:
 		return _launch_gravity
 	var air := jump_beats() * WORLD_SPB
-	return 8.0 * JUMP_HEIGHT / (air * air)
+	return 8.0 * jump_height / (air * air)
 
 
 func fixed_jump_speed() -> float:
-	return sqrt(2.0 * eff_gravity() * JUMP_HEIGHT)
+	return sqrt(2.0 * eff_gravity() * jump_height)
 
 
 ## 落下最快就是一般重力起跳的初速（拋物線上下對稱）
-static func max_fall_speed() -> float:
+func max_fall_speed() -> float:
 	var air := JUMP_BEATS * WORLD_SPB
-	return 4.0 * JUMP_HEIGHT / air
+	return 4.0 * jump_height / air
 
 
 func _wall_jump() -> void:

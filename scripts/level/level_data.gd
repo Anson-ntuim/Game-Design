@@ -58,6 +58,10 @@ const LEVELS: Array[Dictionary] = [
 	{"name": "06", "desc": "終極節奏", "stars": 3, "tags": ["三連音", "大中小音符", "超長段", "高難度"],
 		"patterns": Campaign6Data.PATTERNS, "chunks": Campaign6Data.CHUNKS,
 		"background_profile": "music_festival", "unlock_after": 4},
+	## 五線譜關：不在選單裡（首頁按 F 進來）；地形是五條譜線，這關跳躍高度改成 124 px（上一條線、下一條線都是半拍）
+	{"name": "08", "desc": "五線譜", "stars": 3, "tags": [], "secret": true, "staff": true,
+		"patterns": Campaign8Data.PATTERNS, "chunks": Campaign8Data.CHUNKS,
+		"background_profile": "calm_city"},
 	## 測試關：不在選單裡（首頁按 T 進來），不記成績；整關一拍一顆黃色音符，HUD 顯示每一下按早／按晚幾 ms
 	{"name": "測試", "desc": "節奏測試", "stars": 1, "tags": [], "test": true,
 		"patterns": Campaign7Data.PATTERNS, "chunks": Campaign7Data.CHUNKS,
@@ -68,7 +72,7 @@ const LEVELS: Array[Dictionary] = [
 static func visible_count() -> int:
 	var n := 0
 	for info: Dictionary in LEVELS:
-		if info.get("test", false):
+		if info.get("test", false) or info.get("secret", false):
 			break
 		var need := int(info.get("unlock_after", -1))
 		if need >= 0 and not GameState.records.has(need):
@@ -88,6 +92,18 @@ static func test_index() -> int:
 		if LEVELS[i].get("test", false):
 			return i
 	return -1
+
+
+## 五線譜關的編號（沒有就 -1）
+static func staff_index() -> int:
+	for i in LEVELS.size():
+		if LEVELS[i].get("staff", false):
+			return i
+	return -1
+
+
+static func is_staff(index: int) -> bool:
+	return index >= 0 and index < LEVELS.size() and bool(LEVELS[index].get("staff", false))
 
 
 static func is_test(index: int) -> bool:
