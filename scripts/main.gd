@@ -44,6 +44,10 @@ var _section_spawns: Array[Vector2] = []
 var _section_index: int = 0
 
 
+var _staff_segments_on: bool = false
+var _staff_segments: Array[Rect2] = []
+
+
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	# 角色與機關先更新，鏡頭最後才追蹤物理解算後的位置。
@@ -51,7 +55,16 @@ func _ready() -> void:
 	add_to_group("main")
 	var bg := Background.new()
 	add_child(bg)
+	_staff_segments_on = LevelData.is_staff(GameState.level_index)
 	_build_level()
+	if _staff_segments_on:
+		var staff := StaffView.new()
+		staff.level_width = level_size.x
+		staff.segments = _staff_segments
+		for i in _hints.size():
+			if i < _plans.size() and not (_plans[i] as Array).is_empty():
+				staff.sections.append({"from": _hints[i]["from"], "to": _hints[i]["to"]})
+		add_child(staff)
 	_collect_cullable()
 	_camera_ground_y = spawn_point.y
 	bg.level_height = level_size.y
@@ -60,6 +73,8 @@ func _ready() -> void:
 
 	player = Player.new()
 	player.position = spawn_point
+	if LevelData.is_staff(GameState.level_index):
+		player.staff_snap = true
 	player.kill_y = level_size.y + 120.0
 	add_child(player)
 	player.died.connect(_on_player_died)
@@ -205,7 +220,10 @@ func _process(delta: float) -> void:
 	Conductor.duck_target = duck
 
 	var quality_step := 0
-	if Input.is_action_just_pressed("quality_down"):
+	## 測試關的 [ ] 是調提示音，不換畫質
+	if LevelData.is_test(GameState.level_index):
+		pass
+	elif Input.is_action_just_pressed("quality_down"):
 		quality_step = -1
 	elif Input.is_action_just_pressed("quality_up"):
 		quality_step = 1
@@ -961,6 +979,10 @@ func _add_one_way(top_left: Vector2, width: float) -> void:
 	shape.one_way_collision = true
 	body.add_child(shape)
 	add_child(body)
+	## 五線譜關：線段由 StaffView 畫成譜線
+	if _staff_segments_on:
+		_staff_segments.append(Rect2(top_left, Vector2(width, 16)))
+		return
 	var view := TerrainView.new()
 	view.fill_rects.append(Rect2(top_left, box.size))
 	view.top_edges.append(Rect2(top_left, Vector2(width, TILE)))

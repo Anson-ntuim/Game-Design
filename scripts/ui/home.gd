@@ -201,6 +201,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_T and LevelData.test_index() >= 0:
 		_start_level(LevelData.test_index())
 		return
+	## 隱藏的五線譜關
+	if key.physical_keycode == KEY_F and LevelData.staff_index() >= 0:
+		_start_level(LevelData.staff_index())
+		return
 	var digit := key.physical_keycode - KEY_1
 	if _screen == Screen.LEVELS and digit >= 0 and digit < LevelData.visible_count():
 		_selected = digit
