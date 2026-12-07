@@ -345,7 +345,9 @@ def pillar(pat, hint, col=12, width=20, open_beat=0.0):
     c.fill(col, col, ceil_row + 1, 15, gate)
     ## 被擋住時角色中心：柱子左緣（col*40+10）往左半個身寬
     block_x = col * TILE_PX + 10 - 12
-    return {"hint": hint, "rows": c.lines(), "sync_plan": [[open_beat, "D", block_x]]}
+    ## 提示環：被擋住的位置（地面），和光柱同一拍亮
+    ring = [round((block_x + 14.0) / TILE_PX, 2), round((16 * TILE_PX - 22) / TILE_PX, 2), "".join(notes), 19, False, True]
+    return {"hint": hint, "rows": c.lines(), "sync_plan": [[open_beat, "D", block_x]], "rings": [ring]}
 
 
 def far_landing(chunk, tiles=1):
@@ -505,6 +507,9 @@ def trampoline(pat, hint, need=2, approach=7, mat=3, mechanic="", pre_jump=False
         if kind == "R":
             ## 最後一個 true：安靜模式，站上彈簧床才開始閃
             out.setdefault("rings", []).append(center + [EVERY_BEAT_NOTES, 19, True])
+        elif kind == "D":
+            ## 提示環（物理和一般衝刺相同）
+            out.setdefault("rings", []).append(center + [EVERY_BEAT_NOTES, 19, True, True])
         elif kind == "O":
             out.setdefault("orbs", []).append(center + [EVERY_BEAT_NOTES, 12 + 3 * len(out.get("orbs", [])), 2, True])
         demo[round(b * 2) % 16] = kind
@@ -585,6 +590,8 @@ def swing(pat, hint, relay=False, after=None, rise=0, mechanic=""):
         center = [round(ax / TILE_PX, 2), round((16 * TILE_PX - 22 - ay) / TILE_PX, 2)]
         if kind == "R":
             out.setdefault("rings", []).append(center + [_notes_at(b), 19, True])
+        elif kind == "D":
+            out.setdefault("rings", []).append(center + [_notes_at(b), 19, True, True])
         elif kind in ("O", "OH", "OL"):
             out.setdefault("orbs", []).append(center + [_notes_at(b), 12 + 3 * len(out.get("orbs", [])), 2, True]
                                               + ([{"OH": "high", "OL": "low"}[kind]] if kind != "O" else []))
@@ -633,7 +640,7 @@ def level1(pat):
                 floor="ground", spikes=[1, 3, 5, 7], flow=True, **F),
         bench(),
         sec(pat, "空中衝刺", [J(0), D(0.5)],
-                tut("dash", "空中衝刺", "坑太寬跳不過：起跳後半拍（跳到最高點）按 Shift，往前衝一大段"), **F),
+                tut("dash", "空中衝刺", "坑太寬跳不過：起跳後半拍（跳到最高點），外圈縮到青色環上那一拍按 Shift，往前衝一大段"), **F),
         bench(),
         pillar(pat, tut("pillar", "光柱", "光柱擋住路、頭上也過不去：跑到柱子前會被擋住。出現往右的箭頭那一拍按 Shift 衝刺穿過去")),
         bench(),
@@ -808,6 +815,8 @@ def chain_swing(pat, hint, before, after, grab=1.0, mechanic=""):
         center = [round(ax / TILE_PX, 2), round((16 * TILE_PX - 22 - ay) / TILE_PX, 2)]
         if kind == "R":
             out.setdefault("rings", []).append(center + [_notes_at(b), 19, True])
+        elif kind == "D":
+            out.setdefault("rings", []).append(center + [_notes_at(b), 19, True, True])
         elif kind in ("O", "OH", "OL"):
             out.setdefault("orbs", []).append(center + [_notes_at(b), 12 + 3 * len(out.get("orbs", [])), 2, True]
                                               + ([{"OH": "high", "OL": "low"}[kind]] if kind != "O" else []))
@@ -855,7 +864,7 @@ def level4(pat):
             strict(sec(pat, "旋律音符串", [J(0), O(1), J(2), O(3), O(3.5), O(4), O(5.5), J(6.5), O(7.5), J(8.5)],
                 "旋律音符串（9 拍）", **M)),
             bench(),
-            swing(pat, tut("swing_dash", "鞦韆接衝刺", "這次沒有衝刺環：放手飛出去後，自己抓時間按 Shift 衝刺補距離"), after=[("D", 0.5)]),
+            swing(pat, tut("swing_dash", "鞦韆接衝刺", "放手飛出去後，外圈縮到青色環上那一拍按 Shift 衝刺補距離"), after=[("D", 0.5)]),
             bench(),
             strict(sec(pat, "連續衝刺", [J(0), D(0.5), O(1), D(2), O(2.5), D(3.5), O(4)],
                 tut("dash_chain", "連續衝刺", "沒有環提示：跳起來衝刺、踩音符補回衝刺、再衝刺，自己抓時間"), **M)),
@@ -1025,7 +1034,6 @@ def rail_sec(pat, name, hint, hold, rise):
     ch = Chunk(width)
     ch.fill(0, 5, 16, 19, "#")
     ch.fill(c_land, width - 1, top_row, 19, "#")
-    ch.fill(5, 5, 15, 15, pat.add(flag_spec([J(0), R(0.5)], (), slots=16)))
     ## 示範角色的路徑：每 1/8 拍一點
     ghost = []
     b = 0.0
@@ -1054,10 +1062,11 @@ def rail_sec(pat, name, hint, hold, rise):
 
 def level9(pat):
     """衝刺測試關（不在選單裡，首頁按 X 進來）：前半段衝刺環（短音），後半段長音橫條（按住、放開）"""
-    out = [intro("衝刺測試\n前半段：衝刺環，點一下。後半段：長音橫條，按住、放開")]
+    out = [intro("衝刺測試\n沒有旗子，角色會一直往前跑。前半段：衝刺環，點一下。後半段：長音橫條，按住、放開")]
     for i, (name, script, kw) in enumerate(DASH_TEST):
         hint = f"環・{name}" + ("\n衝刺環是短音：外圈縮到環上那一拍點一下 Shift，要自己穿過環" if i == 0 else "")
-        out += [sec(pat, f"環・{name}", script, hint, **kw), bench()]
+        ## 沒有起跳旗：角色不停下來，由遊戲裡的段落對拍（section_sync.gd）微調跑速、平移機關節奏
+        out += [sec(pat, f"環・{name}", script, hint, **dict(kw, flag=False)), bench()]
     for i, (name, hold, rise) in enumerate(RAIL_TEST):
         hint = f"長音・{name}" + ("\n長音橫條：亮光填到起點那一拍按住 Shift，被吸上去滑；"
                                    "亮光填到終點（空心圈）那一拍放開，就會跳起來" if i == 0 else "")

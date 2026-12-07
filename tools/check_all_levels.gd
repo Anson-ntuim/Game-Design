@@ -179,7 +179,13 @@ func _play_level(index: int, cheat := false) -> void:
 					waited = true
 					base = float(flag.last_sync_beat)
 					print("    passed the flag without stopping")
-				elif flag == null and player.global_position.x >= float(hint["from"]) + 140.0:
+				elif flag == null and f >= 2 and level.sync_target_beat_at(float(hint["from"])) < INF:
+					## （瞬移後等兩幀：段落對拍要在下一個物理步才重新鎖定，先讀會讀到瞬移前的舊值）
+					## 沒有旗子的關卡：段落對拍鎖定的那一拍就是連招第 0 拍
+					base = level.sync_target_beat_at(float(hint["from"]))
+					waited = true
+				elif flag == null and player.global_position.x >= float(hint["from"]) + 140.0 \
+						and level.get("_sync") == null:
 					base = b + 0.5
 				if base != INF:
 					for step: Array in plan:
@@ -260,9 +266,26 @@ func _flow_level(index: int) -> void:
 	var waits: Array[String] = []
 	var wait_frames := 0
 	var died := false
+	var holding := false
 	for f in 120 * 400:
 		_tick()
 		var b: float = conductor.song_beat
+		## 沒有旗子的關卡：段落對拍鎖定了某一段，就照那一拍排這段的按鍵（重新鎖定 = 重生後重排）
+		for i in hints.size():
+			var tb: float = level.sync_target_beat_at(float(hints[i]["from"]))
+			var key := "sync%d" % i
+			if tb == INF or seen.get(key, INF) == tb:
+				continue
+			seen[key] = tb
+			presses = presses.filter(func(pr: Dictionary) -> bool: return pr.get("sec", -1) != i)
+			for step: Array in chunks[i].get("plan", []):
+				presses.append({"beat": tb + float(step[0]), "act": String(step[1]), "done": false, "sec": i})
+			## 段落對拍是先鎖定、再等（開場、重生），等的時間屬於上一次鎖定的那段
+			if not waits.is_empty() and wait_frames > 0:
+				var parts := String(waits[-1]).split(" ")
+				waits[-1] = "%s %.2f 拍" % [" ".join(parts.slice(0, parts.size() - 2)), wait_frames / 60.0]
+			waits.append("%s 0.00 拍" % String(chunks[i]["hint"]).split("\n")[0])
+			wait_frames = 0
 		for flag: Node in level._flags:
 			var sync: float = flag.last_sync_beat
 			if sync == -INF or seen.get(flag, -INF) == sync:
@@ -280,6 +303,12 @@ func _flow_level(index: int) -> void:
 			if not pr["done"] and b >= float(pr["beat"]) - 0.004:
 				pr["done"] = true
 				if String(pr["act"]) == "-":
+					continue
+				if String(pr["act"]) == "H":
+					holding = true
+					continue
+				if String(pr["act"]) == "U":
+					holding = false
 					continue
 				if String(pr["act"]) in ["D", "R"]:
 					dash = true
@@ -315,9 +344,9 @@ func _flow_level(index: int) -> void:
 					seen["dash%d" % i] = true
 					dash = true
 		_set_action("jump", jump)
-		_set_action("dash", dash)
+		_set_action("dash", dash or holding)
 		await physics_frame
-		if player.auto_flag_wait:
+		if player.auto_flag_wait or (level.get("_sync") != null and not player.auto_running and not player.control_locked):
 			wait_frames += 1
 		if player.control_locked and not (seen.has("killed") and not seen.has("respawned")):
 			died = not level._completed

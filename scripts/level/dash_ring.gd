@@ -13,6 +13,9 @@ const COLOR := Color(0.45, 0.95, 1.0)
 ## 衝刺環本體（手繪蠟筆圖：青色圈＋兩個箭頭，中間透明）
 const RING_TEX := preload("res://assets/ui/dash_ring.png")
 
+## 提示環：標出一般衝刺的拍子和位置。打中一樣有 perfect／good、按錯斷連擊，
+## 但物理和一般衝刺完全相同（不清冷卻、不補空中衝刺、不上彈），關卡地形不必為它重算
+var guide: bool = false
 var notes: String = "x......."
 var tone: float = 19.0
 var _used_slot: int = -9999
