@@ -18,7 +18,7 @@ from sim_player import SPB, TILE
 from course_kit import section, intro as _intro
 ## 關卡開頭不跳說明卡：只留標題（提示卡只給機關第一次出現的教學）
 intro = lambda hint, bpm=None: _intro(hint.split("\n")[0], bpm)
-from level_kit import render_level
+from level_kit import render_level, flag_spec
 
 J = lambda b: (b, "jump", FULL)
 O = lambda b: (b, "orb", FULL)
@@ -983,6 +983,88 @@ def level7(pat):
     ])
 
 
+## 衝刺測試關：前半段衝刺環（短音：點一下），後半段長音橫條（按住、放開，dash_rail.gd）
+DASH_TEST = [
+    ("跳起來衝", [J(0), R(0.5)], FR),
+    ("連衝兩下", [J(0), R(0.5), R(1.5)], F),
+    ("音符接衝刺", [J(0), O(1), R(1.5)], dict(FO, require_ring_use=False)),
+    ("跳衝・跳衝", [J(0), R(0.5), J(2), R(2.5)], FR),
+]
+## 長音橫條：(名稱, 按住幾拍, 終點比起點高幾格)
+RAIL_TEST = [
+    ("按住一拍", 1.0, 0),
+    ("按住兩拍", 2.0, 0),
+    ("往上滑", 1.0, 2),
+    ("往下滑", 2.0, -3),
+]
+## 和 player.gd 相同的跳躍：高 140 px、一拍落地（初速 1120、重力 4480，px/s）
+RAIL_X0, RAIL_Y0 = 218.0, 617.99   ## 連招第 0 拍起跳的位置（和 section() 的平地起跳相同）
+RAIL_SPEED = 310.0                 ## 在橫條上滑的速度（px/拍）：跑步的兩倍，像衝刺
+JUMP_V, JUMP_G, RUN_PXS = 1120.0, 4480.0, 310.0
+
+
+def _jump_y(y0, t):
+    return y0 - JUMP_V * t + 0.5 * JUMP_G * t * t
+
+
+def rail_sec(pat, name, hint, hold, rise):
+    """長音橫條段落（手算地形）：第 0 拍平地起跳，半拍（最高點）按住衝刺 → 沿橫條滑 hold 拍 → 放開那一刻從終點起跳，
+    落在對面的島上。沒按、按了不放、放太早都會掉進坑裡"""
+    sx, sy = RAIL_X0 + RUN * 0.5, _jump_y(RAIL_Y0, 0.25)
+    ex, ey = sx + RAIL_SPEED * hold, sy - rise * TILE_PX
+    release = 0.5 + hold
+    ## 放開後的固定跳躍：落在比終點低一點的整格島面（腳 = 中心 + 22）
+    top_row = int(-(-(ey + 22.0) // TILE_PX))
+    top = top_row * TILE_PX
+    disc = JUMP_V * JUMP_V + 2.0 * JUMP_G * (top - ey - 22.0)
+    t_land = (JUMP_V + disc ** 0.5) / JUMP_G
+    x_land = ex + RUN_PXS * t_land
+    land_beat = release + t_land / SPB_S
+    c_land = int((x_land - 4.0) // TILE_PX)
+    width = c_land + 12
+    ch = Chunk(width)
+    ch.fill(0, 5, 16, 19, "#")
+    ch.fill(c_land, width - 1, top_row, 19, "#")
+    ch.fill(5, 5, 15, 15, pat.add(flag_spec([J(0), R(0.5)], (), slots=16)))
+    ## 示範角色的路徑：每 1/8 拍一點
+    ghost = []
+    b = 0.0
+    while b <= land_beat + 0.5:
+        if b <= 0.5:
+            x, y = RAIL_X0 + RUN * b, _jump_y(RAIL_Y0, b * SPB_S)
+        elif b <= release:
+            k = (b - 0.5) / hold
+            x, y = sx + (ex - sx) * k, sy + (ey - sy) * k
+        else:
+            tt = (b - release) * SPB_S
+            x, y = ex + RUN_PXS * tt, min(_jump_y(ey, tt), top - 22.0)
+        ghost += [round(x), round(y)]
+        b += 0.125
+    slot = 1  ## 半拍按下
+    notes = "".join("x" if i == slot else "." for i in range(8))
+    print(f"[{name}] 起點 ({sx:.0f},{sy:.0f}) 終點 ({ex:.0f},{ey:.0f}) 按住 {hold:g} 拍，第 {release:g} 拍放開，"
+          f"落在 x={x_land:.0f}（第 {land_beat:.2f} 拍，島面第 {top_row} 列，第 {c_land} 格起）")
+    return {
+        "hint": hint, "ghost": ghost, "rows": ch.lines(),
+        "plan": [[0, "L", round(RAIL_X0)], [0.5, "H", round(sx)], [release, "U", round(ex)], [round(land_beat, 2), "-", round(x_land)]],
+        "dash_rails": [[round(sx / TILE_PX, 2), round(sy / TILE_PX, 2), round(ex / TILE_PX, 2), round(ey / TILE_PX, 2),
+                        notes, 19, hold]],
+    }
+
+
+def level9(pat):
+    """衝刺測試關（不在選單裡，首頁按 X 進來）：前半段衝刺環（短音），後半段長音橫條（按住、放開）"""
+    out = [intro("衝刺測試\n前半段：衝刺環，點一下。後半段：長音橫條，按住、放開")]
+    for i, (name, script, kw) in enumerate(DASH_TEST):
+        hint = f"環・{name}" + ("\n衝刺環是短音：外圈縮到環上那一拍點一下 Shift，要自己穿過環" if i == 0 else "")
+        out += [sec(pat, f"環・{name}", script, hint, **kw), bench()]
+    for i, (name, hold, rise) in enumerate(RAIL_TEST):
+        hint = f"長音・{name}" + ("\n長音橫條：亮光填到起點那一拍按住 Shift，被吸上去滑；"
+                                   "亮光填到終點（空心圈）那一拍放開，就會跳起來" if i == 0 else "")
+        out += [rail_sec(pat, f"長音・{name}", hint, hold, rise), bench()]
+    out[-1] = goal("終點")
+    return seamless(pat, out)
+
 LEVELS = {
     1: (level1, "Campaign1Data", "正式版第一關・教學：自動前進、固定跳躍、尖刺預告、空中衝刺、光柱、黃色音符。"),
     2: (level2, "Campaign2Data", "正式版第二關：衝刺環、節拍平台、旋律平台，後半和第一關的東西混合。"),
@@ -991,6 +1073,7 @@ LEVELS = {
     5: (level5, "Campaign5Data", "正式版第五關（破碎回憶）：大音符、小音符，鞦韆夾在音符串中間。"),
     6: (level6, "Campaign6Data", "正式版第六關（隱藏關）：三連音、大中小音符上下、超長段落。"),
     7: (level7, "Campaign7Data", "測試關：整關一拍一顆黃色音符，量按鍵早晚（首頁按 T）。"),
+    9: (level9, "Campaign9Data", "衝刺測試關：前半衝刺環（點一下），後半長音橫條（按住、放開）（首頁按 X）。"),
 }
 
 

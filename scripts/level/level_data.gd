@@ -66,6 +66,10 @@ const LEVELS: Array[Dictionary] = [
 	{"name": "測試", "desc": "節奏測試", "stars": 1, "tags": [], "test": true,
 		"patterns": Campaign7Data.PATTERNS, "chunks": Campaign7Data.CHUNKS,
 		"background_profile": "calm_city"},
+	## 衝刺測試關：不在選單裡（首頁按 X 進來），不記成績；同一組連招跑兩次，前半衝刺環、後半吸附橫條
+	{"name": "衝刺", "desc": "衝刺測試", "stars": 1, "tags": [], "test": true, "dash_test": true,
+		"patterns": Campaign9Data.PATTERNS, "chunks": Campaign9Data.CHUNKS,
+		"background_profile": "calm_city"},
 ]
 
 ## 選單上看得到幾關：隱藏關（unlock_after）要等指定的關卡通關才算進來；隱藏關一律排在最後
@@ -90,6 +94,14 @@ static func level_info(index: int) -> Dictionary:
 static func test_index() -> int:
 	for i in LEVELS.size():
 		if LEVELS[i].get("test", false):
+			return i
+	return -1
+
+
+## 衝刺測試關的編號（沒有就 -1）
+static func dash_test_index() -> int:
+	for i in LEVELS.size():
+		if LEVELS[i].get("dash_test", false):
 			return i
 	return -1
 
@@ -175,6 +187,7 @@ static func build(level: int) -> Dictionary:
 	var hints: Array[Dictionary] = []
 	var orbs: Array[Dictionary] = []
 	var rings: Array[Dictionary] = []
+	var dash_rails: Array[Dictionary] = []
 	var ghosts: Array[Dictionary] = []
 	var dual_orbs: Array[Dictionary] = []
 	var slow_items: Array[Dictionary] = []
@@ -233,6 +246,16 @@ static func build(level: int) -> Dictionary:
 				"notes": o[2],
 				"tone": float(o[3]) if o.size() > 3 else 19.0,
 				"quiet": bool(o[4]) if o.size() > 4 else false,
+			})
+		## 長音橫條（衝刺測試關）：[起點 x, y, 終點 x, y, 節奏型, 音高, 按住幾拍]（格）
+		## 起點 = 按下衝刺那一刻角色的位置，終點 = 該放開那一刻的位置
+		for o: Array in chunk.get("dash_rails", []):
+			dash_rails.append({
+				"pos": Vector2((x_offset + float(o[0])) * TILE, float(o[1]) * TILE + y_offset),
+				"end": Vector2((x_offset + float(o[2])) * TILE, float(o[3]) * TILE + y_offset),
+				"notes": o[4],
+				"tone": float(o[5]),
+				"beats": float(o[6]),
 			})
 		for pad: Array in chunk.get("tempo_pads", []):
 			tempo_pads.append({"pos": Vector2((x_offset + float(pad[0])) * TILE, float(pad[1]) * TILE + y_offset),
@@ -305,7 +328,7 @@ static func build(level: int) -> Dictionary:
 		plans.append(steps)
 		x_offset += w
 	return {
-		"grid": grid, "width": x_offset, "height": height, "hints": hints, "orbs": orbs, "rings": rings, "ghosts": ghosts,
+		"grid": grid, "width": x_offset, "height": height, "hints": hints, "orbs": orbs, "rings": rings, "dash_rails": dash_rails, "ghosts": ghosts,
 		"plans": plans, "dual_orbs": dual_orbs, "slow_items": slow_items, "gravity_switches": gravity_switches,
 		"gravity_zones": gravity_zones, "path_blocks": path_blocks,
 		"patterns": info["patterns"], "name": level_code(level), "stage": info.get("stage", false),

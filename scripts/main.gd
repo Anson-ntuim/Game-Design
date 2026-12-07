@@ -611,6 +611,10 @@ func _build_level() -> void:
 		ring.setup(o["pos"], o["notes"], o["tone"])
 		ring.quiet = bool(o.get("quiet", false))
 		add_child(ring)
+	for o: Dictionary in data.get("dash_rails", []):
+		var bar := DashRail.new()
+		bar.setup(o["pos"], o["end"], o["notes"], o["tone"], o["beats"])
+		add_child(bar)
 	# 相鄰同重力的區塊合成一片光幕，只有實際重力改變才畫邊線。
 	var spans := _gravity_visual_spans()
 	for i in spans.size():
@@ -999,7 +1003,7 @@ var _cullable: Array[Node2D] = []
 func _collect_cullable() -> void:
 	_cullable.clear()
 	for c in get_children():
-		if c is RhythmOrb or c is DashRing or c is SwingRope or c is Trampoline or c is Checkpoint \
+		if c is RhythmOrb or c is DashRing or c is DashRail or c is SwingRope or c is Trampoline or c is Checkpoint \
 				or c is BeatPlatform or c is PatternPlatform or c is BeatSpike or c is PatternSpike \
 				or c is BeatGate or c is BeatHopper or c is BeatMover or c is PatternLift or c is PatternPiston \
 				or c is SlowPickup:
