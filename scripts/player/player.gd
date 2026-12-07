@@ -78,6 +78,8 @@ var facing: int = 1
 var auto_running: bool = false
 ## 自動跑時在旗子前等候 3、2、1、GO（由 CueFlag 開關）
 var auto_flag_wait: bool = false
+## 自動跑的速度倍率（沒有旗子的關卡由 SectionSync 微調，讓角色剛好在整拍抵達下一段）
+var auto_speed_scale: float = 1.0
 ## 剛重生：下一面旗子一定停下來完整倒數（至少 CueFlag.REST_BEATS 拍），不會一出生就直接衝進段落
 var rest_after_respawn: bool = false
 var control_locked: bool = false
@@ -273,7 +275,7 @@ func _physics_process(delta: float) -> void:
 		if input_x != 0 and signf(input_x) != signf(_launch_vx):
 			velocity.x = _launch_vx * 0.5
 	else:
-		velocity.x = input_x * run_speed
+		velocity.x = input_x * run_speed * auto_speed_scale
 		if input_x != 0:
 			facing = input_x
 
@@ -612,6 +614,8 @@ func _check_rings() -> void:
 			GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 			_ring_hit = ring
 			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
+			if ring.guide:
+				continue
 			_dash_cooldown_timer = 0.0
 			_air_dash = true
 			## 往上輕彈是為了連續穿環維持高度；重重力時關掉，手感才會真的「往下沉」

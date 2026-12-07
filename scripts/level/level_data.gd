@@ -67,7 +67,8 @@ const LEVELS: Array[Dictionary] = [
 		"patterns": Campaign7Data.PATTERNS, "chunks": Campaign7Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 衝刺測試關：不在選單裡（首頁按 X 進來），不記成績；同一組連招跑兩次，前半衝刺環、後半吸附橫條
-	{"name": "衝刺", "desc": "衝刺測試", "stars": 1, "tags": [], "test": true, "dash_test": true,
+	## no_flags：不放起跳旗，角色一路跑；段落對拍由 SectionSync 負責（微調跑速、平移機關節奏）
+	{"name": "衝刺", "desc": "衝刺測試", "stars": 1, "tags": [], "test": true, "dash_test": true, "no_flags": true,
 		"patterns": Campaign9Data.PATTERNS, "chunks": Campaign9Data.CHUNKS,
 		"background_profile": "calm_city"},
 ]
@@ -246,6 +247,7 @@ static func build(level: int) -> Dictionary:
 				"notes": o[2],
 				"tone": float(o[3]) if o.size() > 3 else 19.0,
 				"quiet": bool(o[4]) if o.size() > 4 else false,
+				"guide": bool(o[5]) if o.size() > 5 else false,
 			})
 		## 長音橫條（衝刺測試關）：[起點 x, y, 終點 x, y, 節奏型, 音高, 按住幾拍]（格）
 		## 起點 = 按下衝刺那一刻角色的位置，終點 = 該放開那一刻的位置

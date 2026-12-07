@@ -18,6 +18,7 @@
 
 from sim_player import TILE, SPB, DASH_TIME, ground
 from design import show, TAP, FULL
+from gen_level3 import RING_AHEAD
 from gen_level3 import (
     START, Chunk, Course, Gate, Laser, LASER_HALF, place_notes, place_pump_piston, place_crate,
     feet_cross, x_at, solid_rect, beats_notes, notes_for, first_hit,
@@ -605,7 +606,19 @@ def _section_body(pat, name, script, hint, *, gates=(), pistons=(), crates=(), l
     if course.rings:
         out["rings"] = [[x, y, notes_for(s), ring_tones[i % len(ring_tones)]]
                         for i, (x, y, s) in enumerate(show(course.rings, 0))]
+    ## 提示環：每一下一般衝刺的起點都放一個環（只提示拍子和位置，物理和一般衝刺相同：不補衝刺、不上彈）
+    if GUIDE_DASH_RINGS:
+        for (b, k, _) in script:
+            if k != "dash":
+                continue
+            _, x, y = min(sim.log, key=lambda e: abs(e[0] - b))
+            out.setdefault("rings", []).append(
+                [round((x + RING_AHEAD) / TILE, 2), round(y / TILE, 2), notes_for(round(b * 2)), 19, False, True])
     return out
+
+
+## 一般衝刺也放提示環（campaign.py 1～6 關）
+GUIDE_DASH_RINGS = True
 
 
 def bench(hint="長椅是存檔點：碰到機關會直接倒下，回到最後坐過的長椅", bpm=None):

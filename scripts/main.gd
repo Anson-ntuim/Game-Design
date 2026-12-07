@@ -19,6 +19,7 @@ var _stage: bool = false
 var _wave: SoundWave
 var _checkpoints: Array[Checkpoint] = []
 var _flags: Array[CueFlag] = []
+var _sync: SectionSync = null
 var _rest_zones: Array[RestZone] = []
 var _blind_zones: Array[BlindZone] = []
 ## 玩家所在區塊要求的速度；在下一個小節頭才真的換速，拍子才不會亂
@@ -79,6 +80,15 @@ func _ready() -> void:
 	add_child(player)
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
+	## 沒有起跳旗的關卡：段落對拍（微調跑速、平移機關節奏）
+	if bool(LevelData.level_info(GameState.level_index).get("no_flags", false)):
+		var objs: Array[Node] = []
+		for c in get_children():
+			if c is DashRing or c is RhythmOrb or c is DashRail:
+				objs.append(c)
+		_sync = SectionSync.new()
+		_sync.setup(player, _hints, _plans, objs)
+		add_child(_sync)
 
 	camera = Camera2D.new()
 	camera.limit_left = 0
@@ -506,6 +516,11 @@ func _on_goal_reached() -> void:
 	})
 
 
+## 自動遊玩用：沒有旗子的關卡，這一段（以左端 x 認）鎖定在第幾拍開始連招；還沒鎖定或有旗子的關卡回傳 INF
+func sync_target_beat_at(from: float) -> float:
+	return _sync.target_beat_at(from) if _sync else INF
+
+
 func _warp_to_section(index: int, silent: bool = false) -> void:
 	if _hints.is_empty() or not player:
 		return
@@ -610,6 +625,7 @@ func _build_level() -> void:
 		var ring := DashRing.new()
 		ring.setup(o["pos"], o["notes"], o["tone"])
 		ring.quiet = bool(o.get("quiet", false))
+		ring.guide = bool(o.get("guide", false))
 		add_child(ring)
 	for o: Dictionary in data.get("dash_rails", []):
 		var bar := DashRail.new()
