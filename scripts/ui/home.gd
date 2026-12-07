@@ -201,6 +201,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_T and LevelData.test_index() >= 0:
 		_start_level(LevelData.test_index())
 		return
+	## 隱藏的衝刺測試關（衝刺環 vs 吸附橫條）
+	if key.physical_keycode == KEY_X and LevelData.dash_test_index() >= 0:
+		_start_level(LevelData.dash_test_index())
+		return
 	## 隱藏的五線譜關
 	if key.physical_keycode == KEY_F and LevelData.staff_index() >= 0:
 		_start_level(LevelData.staff_index())

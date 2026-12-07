@@ -123,6 +123,13 @@ var _dash_beat: float = -99.0
 var _ring_pop: bool = false
 var _ring_hit: DashRing = null
 var _ring_missed: bool = false
+## 長音橫條（衝刺測試關）：被哪一條吸住、從哪裡開始被拉、該按的那一格是第幾拍、吸附過渡進度
+var _rail: DashRail = null
+var _rail_from: Vector2 = Vector2.ZERO
+var _rail_beat: float = 0.0
+var _rail_snap: float = 0.0
+## 放開的判定窗是按下的幾倍（放開比按下難抓，給寬一點）
+const RAIL_RELEASE_SCALE := 1.5
 ## 這次衝刺按在拍子上、可以穿過的光牆（衝刺結束時恢復碰撞）
 var _gate_pass: Array[BeatGate] = []
 var _wall_dir: int = 0
@@ -206,6 +213,11 @@ func _physics_process(delta: float) -> void:
 			ride.call("ride_step", self, delta)
 		else:
 			ride = null
+		_after_move(delta)
+		return
+
+	if _rail != null:
+		_rail_step(delta)
 		_after_move(delta)
 		return
 
@@ -595,7 +607,9 @@ func _check_rings() -> void:
 			continue
 		if ring.accepts(_dash_beat):
 			var dt := ring.consume(_dash_beat)
-			_hit_feedback(ring.global_position, GameState.judge(dt), Vector2(_dash_dir, 0), Color(0.45, 0.9, 1.0))
+			var verdict := GameState.judge(dt)
+			_hit_feedback(ring.global_position, verdict, Vector2(_dash_dir, 0), Color(0.45, 0.9, 1.0))
+			GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 			_ring_hit = ring
 			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 			_dash_cooldown_timer = 0.0
@@ -609,6 +623,8 @@ func _check_rings() -> void:
 			GameState.play_sfx("miss", 0.0, -6.0)
 			_fail_puff = 0.35
 			last_miss = {"what": "ring", "beat": _dash_beat, "off": BeatPattern.offset(ring.notes, _dash_beat)}
+			var ring_off_ms: float = float(last_miss["off"]) * Conductor.sec_per_beat * 1000.0
+			GameState.log_timing(ring_off_ms, ring_off_ms, "miss")
 
 
 ## 地面、音符、蹬牆跳都是同一條固定拋物線（speed／max_time 不使用）；
@@ -667,6 +683,11 @@ func _wall_jump() -> void:
 
 
 func _try_dash(input_x: int, on_floor: bool) -> void:
+	## 長音橫條在判定窗內：不管冷卻、空中衝刺用完沒，都會把人吸上去（不是一般衝刺）
+	var rail := _catch_rail(Conductor.song_beat)
+	if rail != null:
+		_grab_rail(rail)
+		return
 	if _dash_cooldown_timer > 0.0:
 		return
 	if not on_floor and not _air_dash:
@@ -697,6 +718,106 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 	_jump_cancelable = false
 	_wall_push_timer = 0.0
 	_trail.clear()
+	_rail_miss_check()
+
+
+## 吸附範圍內、判定窗內的橫條（沒有回傳 null）
+func _catch_rail(beat: float) -> DashRail:
+	for area in _hurtbox.get_overlapping_areas():
+		var r := area as DashRail
+		if r and r.accepts(beat):
+			return r
+	return null
+
+
+func _grab_rail(r: DashRail) -> void:
+	var b := Conductor.song_beat
+	var dt := r.consume(b)
+	var verdict := GameState.judge(dt)
+	_hit_feedback(r.global_position, verdict, Vector2(1, 0), DashRail.COLOR)
+	GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
+	GameState.play_sfx("hold", GameState.next_note(), -4.0)
+	_rail = r
+	_rail_from = global_position
+	_rail_beat = b - dt / Conductor.sec_per_beat
+	_rail_snap = 0.0
+	_end_dash()
+	_jumping = false
+	_jump_buffer = 0.0
+	_launch_active = false
+	facing = 1
+	_trail.clear()
+
+
+## 吸在長音橫條上：位置只跟著拍子走（按早按晚都在同一拍到終點），放開衝刺鍵就判定
+func _rail_step(delta: float) -> void:
+	var r := _rail
+	if not is_instance_valid(r):
+		_rail = null
+		return
+	var b := Conductor.song_beat
+	var t := clampf((b - _rail_beat) / r.hold_beats, 0.0, 1.0)
+	_rail_snap = minf(_rail_snap + delta / 0.08, 1.0)
+	var on := r.point_at(t)
+	var target := _rail_from.lerp(on, _rail_snap)
+	velocity = (target - global_position) / delta
+	move_and_slide()
+	velocity = Vector2.ZERO
+	r.set_carry(t)
+	_append_trail()
+	var dt := (b - (_rail_beat + r.hold_beats)) * Conductor.sec_per_beat
+	var holding := Input.is_action_pressed("dash")
+	if GameState.free_rhythm():
+		if not holding or t >= 1.0:
+			_release_rail(0.0, t >= 0.6)
+		return
+	if not holding:
+		_release_rail(dt, dt >= -GameState.judge_early() * RAIL_RELEASE_SCALE)
+	elif dt > GameState.judge_late() * RAIL_RELEASE_SCALE:
+		_release_rail(dt, false)
+
+
+## 放開：準時 → 從橫條上起跳（固定跳躍）並補回空中衝刺；太早或太晚 → 從當下的位置掉下去
+func _release_rail(dt: float, ok: bool) -> void:
+	var r := _rail
+	_rail = null
+	r.set_carry(-1.0)
+	var off_ms := dt * 1000.0
+	if ok:
+		var verdict := "good" if GameState.free_rhythm() else \
+			("perfect" if absf(dt) <= minf(0.05, 0.5 * minf(GameState.judge_early(), GameState.judge_late())) * RAIL_RELEASE_SCALE else "good")
+		_hit_feedback(global_position, verdict, Vector2(0, -1), DashRail.COLOR)
+		GameState.log_timing(off_ms, off_ms, verdict)
+		GameState.play_sfx("pluck", GameState.next_note() + 12.0)
+		r.released(true)
+		_air_dash = true
+		_dash_cooldown_timer = 0.0
+		_wing_timer = 0.3
+		_begin_jump(0.0, 0.0, false, "rail")
+	else:
+		r.released(false)
+		GameState.break_combo()
+		GameState.play_sfx("miss", 0.0, -6.0)
+		_fail_puff = 0.35
+		last_miss = {"what": "ring", "beat": Conductor.song_beat, "off": dt / Conductor.sec_per_beat}
+		GameState.log_timing(off_ms, off_ms, "miss")
+		velocity = Vector2.ZERO
+
+
+## 碰著橫條的吸附範圍、卻不在判定窗內按衝刺：照一般衝刺出去，但算按錯
+func _rail_miss_check() -> void:
+	for area in _hurtbox.get_overlapping_areas():
+		var r := area as DashRail
+		if r == null:
+			continue
+		r.reject()
+		GameState.break_combo()
+		GameState.play_sfx("miss", 0.0, -6.0)
+		_fail_puff = 0.35
+		last_miss = {"what": "ring", "beat": _dash_beat, "off": BeatPattern.offset(r.notes, _dash_beat)}
+		var off_ms: float = float(last_miss["off"]) * Conductor.sec_per_beat * 1000.0
+		GameState.log_timing(off_ms, off_ms, "miss")
+		return
 
 
 func _check_hurtbox() -> void:
@@ -784,6 +905,9 @@ func _reset_motion() -> void:
 	_jumping = false
 	_jump_cancelable = false
 	_end_dash()
+	if _rail != null and is_instance_valid(_rail):
+		_rail.set_carry(-1.0)
+	_rail = null
 	_wall_push_timer = 0.0
 	_trail.clear()
 

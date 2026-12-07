@@ -103,6 +103,8 @@ def render_chunk(chunk):
             out.append(
                 f'\t\t\t{{"from": {z["from"]}, "to": {z["to"]}, "gravity": {z["gravity"]}}},')
         out.append("\t\t],")
+    if chunk.get("dash_rails"):
+        out.append('\t\t"dash_rails": ' + json.dumps(chunk["dash_rails"]) + ',')
     for key in ("orbs", "rings"):
         if chunk.get(key):
             out.append(f'\t\t"{key}": [')

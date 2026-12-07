@@ -162,6 +162,8 @@ func _play_level(index: int, cheat := false) -> void:
 		var reached := false
 		var died := false
 		var presses: Array[Dictionary] = []
+		## 長音橫條：H 按住衝刺、U 放開
+		var holding := false
 		var waited := false
 		var sync0: float = flag.last_sync_beat if flag != null else -INF
 		for f in 120 * 60:
@@ -189,12 +191,18 @@ func _play_level(index: int, cheat := false) -> void:
 					pr["done"] = true
 					if String(pr["act"]) == "-":
 						continue
+					if String(pr["act"]) == "H":
+						holding = true
+						continue
+					if String(pr["act"]) == "U":
+						holding = false
+						continue
 					if String(pr["act"]) in ["D", "R"]:
 						dash = true
 					else:
 						jump = true
 			_set_action("jump", jump)
-			_set_action("dash", dash)
+			_set_action("dash", dash or holding)
 			await physics_frame
 			if _args().has("--trace-swing") and f % 15 == 0 and base != INF and b < base + 14.0:
 				for sw: Node in level.get_tree().get_nodes_in_group("swing"):
