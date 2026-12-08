@@ -55,11 +55,11 @@ func _slot_beats(slot: int) -> float:
 	return float(slot) / float(subdiv)
 
 
-## 目前落在判定窗內的 x 格編號（沒有回傳 -1）
-func _active_slot() -> int:
+## 第 at 拍（預設：現在）落在判定窗內的 x 格編號（沒有回傳 -1）
+func _active_slot(at: float = NAN) -> int:
 	if GameState.free_rhythm():
 		return 0 if notes.contains("x") and _used_slot == -9999 else -1
-	var b := Conductor.song_beat
+	var b := Conductor.song_beat if is_nan(at) else at
 	var spb := Conductor.sec_per_beat
 	var n := notes.length()
 	var s0 := floori(b * float(subdiv))
@@ -71,21 +71,23 @@ func _active_slot() -> int:
 	return -1
 
 
-func is_ready() -> bool:
+## at：按下跳的那一拍（判定看「什麼時候按」，不是「什麼時候碰到」）；不給就是現在
+func is_ready(at: float = NAN) -> bool:
 	if quiet and not _awake:
 		return false
-	var s := _active_slot()
+	var s := _active_slot(at)
 	return s != -1 and (GameState.free_rhythm() or s != _used_slot)
 
 
 ## 回傳按下時離 x 格幾秒（負的是提早），給打擊評價用
-func consume() -> float:
-	var s := _active_slot()
+func consume(at: float = NAN) -> float:
+	var b := Conductor.song_beat if is_nan(at) else at
+	var s := _active_slot(b)
 	_used_slot = s
 	_burst = 1.0
 	if s == -1 or GameState.free_rhythm():
 		return 0.0
-	return (Conductor.song_beat - _slot_beats(s)) * Conductor.sec_per_beat
+	return (b - _slot_beats(s)) * Conductor.sec_per_beat
 
 
 func _physics_process(_delta: float) -> void:

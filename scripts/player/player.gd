@@ -80,6 +80,13 @@ var auto_running: bool = false
 var auto_flag_wait: bool = false
 ## 自動跑的速度倍率（沒有旗子的關卡由 SectionSync 微調，讓角色剛好在整拍抵達下一段）
 var auto_speed_scale: float = 1.0
+## 無旗關卡：衝刺只在衝刺環、長音橫條、光柱旁邊才有效，其他地方按衝刺不會動
+## （每次衝刺都多跑一段距離；亂衝會讓角色和地形、音樂對不上）
+var dash_needs_ring: bool = false
+## 衝刺環在角色前後這個範圍內才算「旁邊」（環擺在按下衝刺那一刻角色位置往前 14 px）
+const RING_NEAR_BEHIND := 40.0
+const RING_NEAR_AHEAD := 110.0
+const RING_NEAR_Y := 70.0
 ## 剛重生：下一面旗子一定停下來完整倒數（至少 CueFlag.REST_BEATS 拍），不會一出生就直接衝進段落
 var rest_after_respawn: bool = false
 var control_locked: bool = false
@@ -245,7 +252,7 @@ func _physics_process(delta: float) -> void:
 	## 在旗子前等 GO 的時候不能跳、不能衝（不能用跳或衝刺越過旗子）
 	if Input.is_action_just_pressed("jump") and not watching and not auto_flag_wait:
 		_jump_buffer = jump_buffer_time
-		_press_beat = Conductor.song_beat
+		_press_beat = Conductor.press_beat(&"jump")
 	if Input.is_action_just_pressed("dash") and not watching and not auto_flag_wait:
 		_try_dash(input_x, on_floor)
 	if Input.is_action_just_pressed("use_item") and not watching:
@@ -295,7 +302,7 @@ func _physics_process(delta: float) -> void:
 				_orb_jump(orb)
 			elif Input.is_action_just_pressed("jump"):
 				_orb_miss_feedback()
-				recent_air_presses.append(Conductor.song_beat)
+				recent_air_presses.append(_press_beat)
 				if recent_air_presses.size() > 8:
 					recent_air_presses.pop_front()
 	_tick_miss_pending()
@@ -513,7 +520,7 @@ func _ready_orb() -> Node:
 	for area in _hurtbox.get_overlapping_areas():
 		if not area.is_in_group("rhythm_orb"):
 			continue
-		if area.has_method("is_ready") and area.call("is_ready"):
+		if area.has_method("is_ready") and area.call("is_ready", _press_beat):
 			return area
 	return null
 
@@ -550,7 +557,7 @@ func _orb_jump(orb: Node) -> void:
 	_miss_pending = {}
 	var dt := 0.0
 	if orb.has_method("consume"):
-		var r: Variant = orb.call("consume")
+		var r: Variant = orb.call("consume", _press_beat)
 		if r is float:
 			dt = r
 	var verdict := GameState.judge(dt)
@@ -558,9 +565,8 @@ func _orb_jump(orb: Node) -> void:
 	if staff_snap:
 		global_position.y = (orb as Node2D).global_position.y
 	_hit_feedback((orb as Node2D).global_position, verdict, Vector2(0, -1))
-	## 判定用的 dt 是「碰到音符那一刻」算的；真正按下的時間可能更早（按早了、跳鍵先保留著）
-	var press_ms := (dt - (Conductor.song_beat - _press_beat) * Conductor.sec_per_beat) * 1000.0
-	GameState.log_timing(press_ms, dt * 1000.0, verdict)
+	## 判定用的 dt 就是「按下那一刻」離正拍多遠（按早了、跳鍵先保留著，碰到音符才跳也一樣）
+	GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 	var note := GameState.next_note() + 12.0
 	GameState.play_sfx("pluck", note)
 	_wing_timer = 0.3
@@ -584,7 +590,7 @@ func _orb_jump(orb: Node) -> void:
 func _orb_miss_feedback() -> void:
 	for area in _hurtbox.get_overlapping_areas():
 		if area is RhythmOrb:
-			var b := Conductor.song_beat
+			var b := _press_beat
 			_miss_pending = {"beat": b, "off": BeatPattern.offset((area as RhythmOrb).notes, b)}
 			return
 
@@ -688,13 +694,19 @@ func _wall_jump() -> void:
 
 func _try_dash(input_x: int, on_floor: bool) -> void:
 	## 長音橫條在判定窗內：不管冷卻、空中衝刺用完沒，都會把人吸上去（不是一般衝刺）
-	var rail := _catch_rail(Conductor.song_beat)
+	var press := Conductor.press_beat(&"dash")
+	var rail := _catch_rail(press)
 	if rail != null:
-		_grab_rail(rail)
+		_grab_rail(rail, press)
 		return
 	if _dash_cooldown_timer > 0.0:
 		return
 	if not on_floor and not _air_dash:
+		return
+	if dash_needs_ring and not _ring_near():
+		## 不是衝刺的地方：不衝，輕輕提示一下（不斷連擊）
+		GameState.play_sfx("block", 0.0, -14.0)
+		_fail_puff = 0.2
 		return
 	var dir := facing
 	if _wall_dir != 0 and not on_floor:
@@ -707,7 +719,7 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 	_dash_timer = dash_time
 	_orb_float = 1.0
 	_dash_cooldown_timer = dash_cooldown
-	_dash_beat = Conductor.song_beat
+	_dash_beat = press
 	recent_dashes.append(_dash_beat)
 	if recent_dashes.size() > 8:
 		recent_dashes.pop_front()
@@ -725,6 +737,23 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 	_rail_miss_check()
 
 
+## 前面（或剛好在身上）有衝刺環、長音橫條或光柱（光柱擋在前面，等它打開衝過去）
+func _ring_near() -> bool:
+	for group: String in ["dash_ring", "dash_rail"]:
+		for n in get_tree().get_nodes_in_group(group):
+			var d := (n as Node2D).global_position - global_position
+			if d.x >= -RING_NEAR_BEHIND and d.x <= RING_NEAR_AHEAD and absf(d.y) <= RING_NEAR_Y:
+				return true
+	## 光柱：原點在左上角，看角色是不是在它前面、高度在柱子範圍內
+	for n in get_tree().get_nodes_in_group("beat_gate"):
+		var g := n as BeatGate
+		var d := g.global_position - global_position
+		if d.x >= -RING_NEAR_BEHIND and d.x <= RING_NEAR_AHEAD \
+				and global_position.y >= g.global_position.y - 30.0 and global_position.y <= g.global_position.y + g.size.y + 30.0:
+			return true
+	return false
+
+
 ## 吸附範圍內、判定窗內的橫條（沒有回傳 null）
 func _catch_rail(beat: float) -> DashRail:
 	for area in _hurtbox.get_overlapping_areas():
@@ -734,8 +763,7 @@ func _catch_rail(beat: float) -> DashRail:
 	return null
 
 
-func _grab_rail(r: DashRail) -> void:
-	var b := Conductor.song_beat
+func _grab_rail(r: DashRail, b: float) -> void:
 	var dt := r.consume(b)
 	var verdict := GameState.judge(dt)
 	_hit_feedback(r.global_position, verdict, Vector2(1, 0), DashRail.COLOR)
@@ -776,6 +804,8 @@ func _rail_step(delta: float) -> void:
 			_release_rail(0.0, t >= 0.6)
 		return
 	if not holding:
+		## 放開的時間也用真實放開那一刻
+		dt = (Conductor.release_beat(&"dash") - (_rail_beat + r.hold_beats)) * Conductor.sec_per_beat
 		_release_rail(dt, dt >= -GameState.judge_early() * RAIL_RELEASE_SCALE)
 	elif dt > GameState.judge_late() * RAIL_RELEASE_SCALE:
 		_release_rail(dt, false)

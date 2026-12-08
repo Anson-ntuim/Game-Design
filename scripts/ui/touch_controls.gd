@@ -72,10 +72,12 @@ func _input(event: InputEvent) -> void:
 		if action == "":
 			return
 		_held[t.index] = action
+		Conductor.mark_input(action, true)
 		Input.action_press(action)
 		if _flash.has(action):
 			_flash[action] = 1.0
 	elif _held.has(t.index):
+		Conductor.mark_input(String(_held[t.index]), false)
 		Input.action_release(String(_held[t.index]))
 		_held.erase(t.index)
 	## 觸控不要再被當成滑鼠點擊傳下去（關卡裡沒有要點的東西）

@@ -71,6 +71,27 @@ const LEVELS: Array[Dictionary] = [
 	{"name": "衝刺", "desc": "衝刺測試", "stars": 1, "tags": [], "test": true, "dash_test": true, "no_flags": true,
 		"patterns": Campaign9Data.PATTERNS, "chunks": Campaign9Data.CHUNKS,
 		"background_profile": "calm_city"},
+	## 無旗版 01～06（首頁按 N 進來）：地形、機關和正式版一樣，但不放起跳旗；
+	## 段落對拍由 SectionSync 負責，倒下後邊跑邊重生（不停下、音樂不斷），衝刺只在衝刺環／長音橫條旁才有效。
+	## flagless = 對應的正式版編號（從 0 算）
+	{"name": "01", "desc": "教學・無旗", "stars": 1, "tags": [], "secret": true, "no_flags": true, "flagless": 0,
+		"patterns": Campaign1Data.PATTERNS, "chunks": Campaign1Data.CHUNKS,
+		"background_profile": "calm_city"},
+	{"name": "02", "desc": "環與平台・無旗", "stars": 2, "tags": [], "secret": true, "no_flags": true, "flagless": 1,
+		"patterns": Campaign2Data.PATTERNS, "chunks": Campaign2Data.CHUNKS,
+		"background_profile": "sakura_park"},
+	{"name": "03", "desc": "彈簧床與反拍・無旗", "stars": 2, "tags": [], "secret": true, "no_flags": true, "flagless": 2,
+		"patterns": Campaign3Data.PATTERNS, "chunks": Campaign3Data.CHUNKS,
+		"background_profile": "music_festival"},
+	{"name": "04", "desc": "雨夜鞦韆・無旗", "stars": 3, "tags": [], "secret": true, "no_flags": true, "flagless": 3,
+		"patterns": Campaign4Data.PATTERNS, "chunks": Campaign4Data.CHUNKS,
+		"background_profile": "rainy_street"},
+	{"name": "05", "desc": "破碎回憶・無旗", "stars": 3, "tags": [], "secret": true, "no_flags": true, "flagless": 4,
+		"patterns": Campaign5Data.PATTERNS, "chunks": Campaign5Data.CHUNKS,
+		"background_profile": "broken_memory"},
+	{"name": "06", "desc": "終極節奏・無旗", "stars": 3, "tags": [], "secret": true, "no_flags": true, "flagless": 5,
+		"patterns": Campaign6Data.PATTERNS, "chunks": Campaign6Data.CHUNKS,
+		"background_profile": "music_festival"},
 ]
 
 ## 選單上看得到幾關：隱藏關（unlock_after）要等指定的關卡通關才算進來；隱藏關一律排在最後
@@ -97,6 +118,25 @@ static func test_index() -> int:
 		if LEVELS[i].get("test", false):
 			return i
 	return -1
+
+
+## 無旗版：base = 正式版編號（從 0 算），回傳對應的無旗版編號（沒有就 -1）
+static func flagless_index(base: int) -> int:
+	for i in LEVELS.size():
+		if int(LEVELS[i].get("flagless", -1)) == base:
+			return i
+	return -1
+
+
+static func is_flagless(index: int) -> bool:
+	return index >= 0 and index < LEVELS.size() and LEVELS[index].has("flagless")
+
+
+## 過關後的下一關（沒有就 -1）：無旗版接下一個無旗版，正式版接選單上的下一關
+static func next_level(index: int) -> int:
+	if is_flagless(index):
+		return flagless_index(int(LEVELS[index]["flagless"]) + 1)
+	return index + 1 if index + 1 < visible_count() else -1
 
 
 ## 衝刺測試關的編號（沒有就 -1）
@@ -132,6 +172,8 @@ const MECHANIC_HINT_LIMIT := 2
 
 
 static func level_code(index: int) -> String:
+	if is_flagless(index):
+		return "%02d" % (int(LEVELS[index]["flagless"]) + 1)
 	return "%02d" % (index + 1)
 
 
@@ -155,6 +197,9 @@ static func mechanic_key(chunk: Dictionary) -> String:
 ## 統計到 level 之前，各機關已出現幾次（含更早關卡）
 static func _mechanic_counts_before(level: int) -> Dictionary:
 	var seen: Dictionary = {}
+	## 無旗版照對應正式版的位置算（教學提示照樣出現）
+	if is_flagless(level):
+		level = int(LEVELS[level]["flagless"])
 	for i in range(0, mini(maxi(level, 0), total_count())):
 		for chunk: Dictionary in level_info(i)["chunks"]:
 			var key := mechanic_key(chunk)

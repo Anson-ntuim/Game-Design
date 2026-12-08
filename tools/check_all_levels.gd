@@ -333,8 +333,12 @@ func _flow_level(index: int) -> void:
 						player.kill()
 		## 被光柱擋住（自動跑卻停在原地）：下一個正拍光柱打開時衝刺
 		if player.is_on_floor() and player.auto_running and not player.auto_flag_wait and absf(player.velocity.x) < 1.0 \
-				and b - floorf(b) < 0.01 and player._dash_cooldown_timer <= 0.0:
-			dash = true
+				and player._dash_cooldown_timer <= 0.0:
+			## 只在前面的光柱真的打開（這一下衝得過去）時衝；亂衝會被冷卻卡住，剛好錯過打開的那一拍
+			for g in level.get_tree().get_nodes_in_group("beat_gate"):
+				if absf(g.global_position.x - player.global_position.x) < 120.0 and g.accepts(b) \
+						and BeatPattern.since_hit(g.notes, b) < 0.05:
+					dash = true
 		## --mistake：每段長椅平地中間誤按一次衝刺，看調速能不能拉回來、不用停下
 		if _args().has("--mistake") and player.is_on_floor() and player.ride == null:
 			for i in hints.size():
@@ -359,6 +363,9 @@ func _flow_level(index: int) -> void:
 	print("  flag stops: ", ", ".join(waits))
 	if died:
 		print("    died at %s beat %.2f source %s" % [player.death_pos, player.death_beat, player.death_source])
+	elif not level._completed:
+		print("    stuck at %s beat %.2f auto_running %s floor %s vel %s" % [player.global_position, conductor.song_beat,
+			player.auto_running, player.is_on_floor(), player.velocity])
 	check(level._completed, "Level %02d played straight through to the goal" % [index + 1])
 	## 停不到 0.35 拍（關卡產生器刻意讓人早到一點點）算是無縫；誤按衝刺時允許多停，但要能跑完
 	var stops := 0

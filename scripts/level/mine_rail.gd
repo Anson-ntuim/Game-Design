@@ -198,7 +198,8 @@ func ride_step(p: Player, _delta: float) -> void:
 		_attack_ready_at = maxf(_attack_ready_at, b - ATTACK_BEATS + MISS_LOCK)
 		p.fail_feedback()
 	if _state == State.RIDING and Input.is_action_just_pressed("dash") and b >= _attack_ready_at:
-		_attack_at = b
+		## 攻擊判定從真實按下的那一拍算
+		_attack_at = Conductor.press_beat(&"dash")
 		_attack_hit = false
 		_attack_ready_at = b + ATTACK_COOLDOWN
 		GameState.play_sfx("clap")

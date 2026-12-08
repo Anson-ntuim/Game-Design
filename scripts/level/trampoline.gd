@@ -192,9 +192,10 @@ func _launch(p: Player) -> void:
 func ride_step(p: Player, delta: float) -> void:
 	var b := Conductor.song_beat
 	if Input.is_action_just_pressed("jump"):
-		_last_press = b
+		## 判定看真實按下的那一拍
+		_last_press = Conductor.press_beat(&"jump")
 		## 晚一點按（落地後的判定窗內）也算，補升一段
-		if not _waiting and not _landing_judged and _judged(b, _bounce_start):
+		if not _waiting and not _landing_judged and _judged(_last_press, _bounce_start):
 			_landing_judged = true
 			_tier = mini(_tier_before + 1, TIERS.size() - 1)
 			_bounce_len = float(TIERS[_tier]["beats"])

@@ -14,6 +14,8 @@ var _hints: Array[Dictionary] = []
 ## 和 _hints 一一對應的標準節奏（見 level_data.gd）
 var _plans: Array = []
 var _patterns: Dictionary = {}
+## 關卡字元地圖（無旗重生要檢查跑道是不是平地）
+var _grid: Array[String] = []
 var _level_name: String = ""
 var _stage: bool = false
 var _wave: SoundWave
@@ -83,12 +85,16 @@ func _ready() -> void:
 	## 沒有起跳旗的關卡：段落對拍（微調跑速、平移機關節奏）
 	if bool(LevelData.level_info(GameState.level_index).get("no_flags", false)):
 		var objs: Array[Node] = []
+		## 段落裡所有跟著拍子的機關：有節奏型（notes）的、盪鞦韆、雙節奏音符
 		for c in get_children():
-			if c is DashRing or c is RhythmOrb or c is DashRail:
+			if c is CueFlag or c is RestZone:
+				continue
+			if c is SwingRope or c is DualRhythmOrb or (c is Node2D and ("notes" in c or "beat_shift" in c)):
 				objs.append(c)
 		_sync = SectionSync.new()
 		_sync.setup(player, _hints, _plans, objs)
 		add_child(_sync)
+		player.dash_needs_ring = true
 
 	camera = Camera2D.new()
 	camera.limit_left = 0
@@ -255,8 +261,8 @@ func _process(delta: float) -> void:
 		## 結算動畫還在跑：第一下先直接跳到動畫結束
 		if hud.results_animating():
 			hud.skip_results_animation()
-		elif GameState.level_index + 1 < LevelData.visible_count():
-			GameState.level_index += 1
+		elif LevelData.next_level(GameState.level_index) >= 0:
+			GameState.level_index = LevelData.next_level(GameState.level_index)
 			get_tree().reload_current_scene()
 		else:
 			GameState.set_meta("home_screen", "levels")
@@ -272,7 +278,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		GameState.show_fps = not GameState.show_fps
 		return
 	var idx := key.physical_keycode - KEY_1
-	if idx >= 0 and idx < LevelData.visible_count():
+	## 在無旗版裡按數字：換到同編號的無旗版
+	if LevelData.is_flagless(GameState.level_index) and idx >= 0 and LevelData.flagless_index(idx) >= 0:
+		GameState.level_index = LevelData.flagless_index(idx)
+		get_tree().reload_current_scene()
+	elif idx >= 0 and idx < LevelData.visible_count():
 		GameState.level_index = idx
 		get_tree().reload_current_scene()
 
@@ -295,7 +305,10 @@ func _on_pause_chosen(action: String) -> void:
 	_close_pause()
 	if action == "回到長椅":
 		if not player.control_locked:
-			_do_respawn(player.checkpoint_position)
+			if _sync != null:
+				_respawn_flagless(player.global_position.x)
+			else:
+				_do_respawn(player.checkpoint_position)
 	elif action == "從頭再來":
 		get_tree().reload_current_scene()
 	elif action == "回選關":
@@ -443,7 +456,12 @@ func _on_player_died() -> void:
 			set_world_tempo(_checkpoint_tempo_bpm, false)
 		## 一律在長椅出現，下一面旗子會停下來倒數（rest_after_respawn）；
 		## 不再等某一拍才出現：音樂時鐘如果往回跳，那一拍永遠不會到，角色會一直卡在黑畫面
-		_do_respawn(player.checkpoint_position))
+		if _sync != null:
+			## 已經被別的地方放回去（例如測試直接跳段）就不要再拉回倒下的地方
+			if player.control_locked:
+				_respawn_flagless(player.death_pos.x)
+		else:
+			_do_respawn(player.checkpoint_position))
 
 
 ## 同一段倒下幾次後提示可以看示範
@@ -492,6 +510,53 @@ func _do_respawn(pos: Vector2) -> void:
 	_camera_ground_y = player.global_position.y
 
 
+## 無旗關卡的重生：不停下來、音樂不斷。
+## 把角色放在倒下那一段起點前的平地上，位置剛好是「照正常速度跑，會在某個整拍到起點」，一出現就開跑。
+## 跑道不夠長（或不是安全的平地）才退回舊做法：出現在段落起點，等不到一拍再起跑。
+const RESPAWN_LEADS: Array[float] = [1.5, 1.0, 2.5, 3.5]
+
+
+func _respawn_flagless(at_x: float) -> void:
+	var j := _sync.section_for_death(at_x)
+	if j < 0:
+		_do_respawn(player.checkpoint_position)
+		return
+	var sec: Dictionary = _sync.sections[j]
+	var hi := int(sec["hint"])
+	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
+	var xt := float(sec["x_target"])
+	var b := Conductor.song_beat
+	for lead: float in RESPAWN_LEADS:
+		var t := ceilf(b + lead)
+		var sx := xt - SectionSync.RUN_PX_PER_BEAT * (t - b)
+		if sx >= float(sec["region_from"]) - 1.0 and _safe_run(sx, xt, stand.y):
+			_do_respawn(Vector2(sx, stand.y))
+			_sync.respawn_lock(j, t)
+			return
+	_do_respawn(stand)
+
+
+## x0～x1 這段是不是同一高度、上面沒有機關的平地（角色站著的 y = stand_y）
+func _safe_run(x0: float, x1: float, stand_y: float) -> bool:
+	if _grid.is_empty():
+		return false
+	var row := int(roundf((stand_y + Player.BODY_SIZE.y * 0.5 + 1.0) / TILE))
+	if row < 2 or row >= _grid.size():
+		return false
+	for tx in range(floori((x0 - Player.BODY_SIZE.x) / TILE), floori(x1 / TILE) + 1):
+		if tx < 0 or tx >= _grid[row].length() or not (_grid[row][tx] in ["#", "%"]):
+			return false
+		for up in [1, 2]:
+			var line: String = _grid[row - up]
+			var c := line[tx] if tx < line.length() else " "
+			if c == " " or c == "C" or c == "P":
+				continue
+			if String((_patterns.get(c, {}) as Dictionary).get("kind", "")) == "flag":
+				continue
+			return false
+	return true
+
+
 func _on_checkpoint_activated(cp: Checkpoint) -> void:
 	if _tempo_pad_mode:
 		_checkpoint_tempo_bpm = Conductor.REFERENCE_BPM * Conductor._base_rate
@@ -515,7 +580,7 @@ func _on_goal_reached() -> void:
 		"score": GameState.rank_score(GameState.perfects, GameState.goods, GameState.deaths),
 		"best_score": float(best.get("score", 0.0)),
 		"new_record": new_record, "best_time": float(best["time"]), "best_deaths": int(best["deaths"]),
-		"has_next": GameState.level_index + 1 < LevelData.visible_count(),
+		"has_next": LevelData.next_level(GameState.level_index) >= 0,
 	})
 
 
@@ -586,6 +651,7 @@ func _compute_section_spawns(grid: Array[String], width: int, height: int) -> vo
 func _build_level() -> void:
 	var data := LevelData.build(GameState.level_index)
 	var grid: Array[String] = data["grid"]
+	_grid = grid
 	var width: int = data["width"]
 	var height: int = data["height"]
 	_hints = data["hints"]
@@ -781,6 +847,9 @@ func _add_pattern_tile(pat: Dictionary, grid: Array[String], x: int, y: int, run
 			sp.setup(top_left, TILE, notes, pat["kind"] == "ceiling")
 			add_child(sp)
 		"flag":
+			## 無旗關卡：不放旗子（段落對拍交給 SectionSync）
+			if bool(LevelData.level_info(GameState.level_index).get("no_flags", false)):
+				return
 			var flag := CueFlag.new()
 			flag.setup(top_left + Vector2(TILE * 0.5, TILE), pat.get("demo", ""))
 			flag.cycle_beats = float(pat.get("cycle", CueFlag.CYCLE_BEATS))

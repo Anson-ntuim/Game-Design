@@ -30,6 +30,7 @@ func setup(center: Vector2, pattern: String, semitones: float = 19.0) -> void:
 
 
 func _ready() -> void:
+	add_to_group("dash_ring")
 	collision_layer = Player.LAYER_TRIGGER
 	collision_mask = 0
 	monitoring = false

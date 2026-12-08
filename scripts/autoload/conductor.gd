@@ -132,7 +132,8 @@ const CUE_LEAD_SEC := 0.005
 ## 所以提示音要再提早一個輸出延遲，才會和音樂同時到耳朵（網頁上這段常有幾十 ms；桌機回報 0）
 var cue_beat: float:
 	get:
-		return audio_beat + (_output_latency + CUE_LEAD_SEC + _sfx_extra) * rate / sec_per_beat
+		## 一律用真實時鐘（不用物理時計）：提示音在物理步裡檢查，物理時計可能落後真實時間一點，提示音就會晚響
+		return _beat_at(_raw_position()) + (user_offset + _output_latency + CUE_LEAD_SEC + _sfx_extra) * rate / sec_per_beat
 
 ## 網頁版的提示音額外提早量。以前網頁用「串流」播放（混音和畫面同一條執行緒，畫面一卡聲音就破），
 ## 新的音效要等下一段混音才開始，實測要再提早約 40～50 ms；現在改成瀏覽器直接播放（sample），沒有這段等待，所以先歸零。
@@ -147,6 +148,14 @@ var _calib_extra: float = WEB_CALIB_EXTRA_SEC if OS.has_feature("web") else 0.0
 var calib_cue_beat: float:
 	get:
 		return cue_beat + _calib_extra * rate / sec_per_beat
+
+## 按鍵時間戳：每個動作最近一次「按下」「放開」發生在第幾拍（真實按下的那一刻，不是物理步讀到的那一刻）。
+## 判定一律用它：畫面卡一下、一幀跑好幾個物理步時，按下的時間也不會被算晚／算早
+const TIMED_ACTIONS: Array[StringName] = [&"jump", &"dash", &"up"]
+## 時間戳在這麼久內（微秒）才算是「這一下」的（觸控、自動測試沒有事件，就退回用目前的拍子）
+const PRESS_FRESH_USEC := 150000
+var _press_usec: Dictionary = {}
+var _release_usec: Dictionary = {}
 
 var _player: AudioStreamPlayer
 var _stream_length: float = 0.0
@@ -164,6 +173,7 @@ var _clock_only: bool = false
 
 func _ready() -> void:
 	process_priority = -100
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	sec_per_beat = 60.0 / bpm
 	_player = AudioStreamPlayer.new()
 	add_child(_player)
@@ -430,6 +440,54 @@ func _enable_loop(stream: AudioStream) -> void:
 		wav.loop_end = int(round(wav.get_length() * wav.mix_rate))
 	elif "loop" in stream:
 		stream.set("loop", true)
+
+
+## 真實時鐘上 usec 那一刻是第幾拍（扣掉延遲設定，和 song_beat 同一把尺）
+func beat_at_usec(usec: int) -> float:
+	if not _running:
+		return 0.0
+	if paused:
+		return song_beat
+	return _beat_at(_anchor_position + float(usec - _anchor_usec) / 1000000.0 * rate)
+
+
+func _beat_at(raw: float) -> float:
+	return (raw - first_beat_offset - user_offset * rate) / sec_per_beat
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_echo():
+		return
+	for a in TIMED_ACTIONS:
+		if event.is_action(a):
+			if event.is_pressed():
+				_press_usec[a] = Time.get_ticks_usec()
+			else:
+				_release_usec[a] = Time.get_ticks_usec()
+
+
+## 給觸控按鈕用：沒有鍵盤事件，自己記下按下／放開的時間
+func mark_input(action: StringName, pressed: bool) -> void:
+	if pressed:
+		_press_usec[action] = Time.get_ticks_usec()
+	else:
+		_release_usec[action] = Time.get_ticks_usec()
+
+
+## 動作最近一次按下是第幾拍（真實按下的時間）；剛剛沒有按下事件（自動測試等）就用目前的拍子
+func press_beat(action: StringName) -> float:
+	return _event_beat(_press_usec, action)
+
+
+func release_beat(action: StringName) -> float:
+	return _event_beat(_release_usec, action)
+
+
+func _event_beat(table: Dictionary, action: StringName) -> float:
+	var usec: int = table.get(action, -1)
+	if usec < 0 or Time.get_ticks_usec() - usec > PRESS_FRESH_USEC:
+		return song_beat
+	return beat_at_usec(usec)
 
 
 ## 目前拍子內的進度（0 = 剛好在拍點上，接近 1 = 快到下一拍）

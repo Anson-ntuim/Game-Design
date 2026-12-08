@@ -50,11 +50,12 @@ func _slot_in(notes: String, b: float) -> int:
 	return -1
 
 
-func is_ready() -> bool:
+func is_ready(at: float = NAN) -> bool:
 	if GameState.free_rhythm():
 		return not (_used3 and _used4)
-	var s3 := _slot_in(notes3, Conductor.song_beat)
-	var s4 := _slot_in(notes4, Conductor.song_beat)
+	var b := Conductor.song_beat if is_nan(at) else at
+	var s3 := _slot_in(notes3, b)
+	var s4 := _slot_in(notes4, b)
 	if s3 != -1 and not _used3:
 		return true
 	if s4 != -1 and not _used4:
@@ -62,8 +63,8 @@ func is_ready() -> bool:
 	return false
 
 
-func consume() -> void:
-	var b := Conductor.song_beat
+func consume(at: float = NAN) -> void:
+	var b := Conductor.song_beat if is_nan(at) else at
 	var s3 := _slot_in(notes3, b)
 	var s4 := _slot_in(notes4, b)
 	if s3 != -1 and not _used3:

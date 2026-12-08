@@ -116,6 +116,8 @@ func ride_step(p: Player, delta: float) -> void:
 	if not Input.is_action_just_pressed("jump"):
 		return
 	_rider = null
+	## 判定看真實按下的那一拍
+	b = Conductor.press_beat(&"jump")
 	var peak := nearest_peak(b)
 	if GameState.in_window((b - peak) * Conductor.sec_per_beat):
 		_flash = 1.0
