@@ -252,7 +252,10 @@ func _process(delta: float) -> void:
 	elif Input.is_action_just_pressed("restart"):
 		get_tree().reload_current_scene()
 	elif _completed and (Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump")):
-		if GameState.level_index + 1 < LevelData.visible_count():
+		## 結算動畫還在跑：第一下先直接跳到動畫結束
+		if hud.results_animating():
+			hud.skip_results_animation()
+		elif GameState.level_index + 1 < LevelData.visible_count():
 			GameState.level_index += 1
 			get_tree().reload_current_scene()
 		else:

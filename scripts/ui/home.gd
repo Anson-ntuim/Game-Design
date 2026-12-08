@@ -533,7 +533,7 @@ func _draw_card(i: int, r: Rect2, selected: bool) -> void:
 		var mark := GameState.rank_of(float(rec["score"])) if rec.has("score") else "✓"
 		var badge := Rect2(lr.end.x - 16 - 44, y + 10, 44, 44)
 		_round(badge, UiKit.YELLOW, 14)
-		_view.draw_string(UiKit.title_font(), Vector2(badge.position.x, badge.position.y + 34), mark, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 30, UiKit.INK)
+		_view.draw_string(UiKit.title_font(), Vector2(badge.position.x, badge.position.y + 34), mark, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 30 if mark.length() < 2 else 22, UiKit.INK)
 	UiKit.text(_view, Vector2(x, y + 78), -1, String(info.get("desc", "")), 20 if selected else 18, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.8))
 	_view.draw_set_transform(Vector2.ZERO)
 

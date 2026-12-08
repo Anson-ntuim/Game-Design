@@ -32,10 +32,9 @@ const SKINS: Array[Dictionary] = [
 ## 簡單比半拍（120 BPM 時 15 幀）還寬，提早或晚半拍也算準；音符和衝刺環最多往前找兩個半拍格，所以不能超過 30 幀。
 ## 每拍都開的光柱另外限制在打開間隔的 40%（beat_gate.gd），不然會一直開著
 const DIFFICULTIES: Array[Dictionary] = [
-	{"name": "簡單", "early": 26, "late": 26},
-	{"name": "普通", "early": 10, "late": 11},
-	{"name": "困難", "early": 4, "late": 5},
-	{"name": "自由", "early": 0, "late": 0, "free": true},
+	{"name": "簡單", "early": 28, "late": 28},
+	{"name": "普通", "early": 16, "late": 17},
+	{"name": "困難", "early": 8, "late": 9},
 ]
 const JUDGE_FPS := 60.0
 ## 畫質：不鎖幀，用減少動畫／特效量來減輕負擔（瀏覽器預設「中」）
@@ -363,16 +362,20 @@ func break_combo() -> void:
 	combo = 0
 
 
-## 評等分數（0～100）：準度 =（perfect + 0.5 × good）／打中總數，再每倒下一次扣 1 分
+## 評等分數（0～100）：準度 =（perfect + 0.75 × good）／打中總數，再每倒下一次扣 1 分
 static func rank_score(p: int, g: int, d: int) -> float:
 	var total := p + g
-	var acc := 100.0 if total == 0 else 100.0 * (float(p) + 0.5 * float(g)) / float(total)
+	var acc := 100.0 if total == 0 else 100.0 * (float(p) + 0.75 * float(g)) / float(total)
 	return clampf(acc - 1.0 * float(d), 0.0, 100.0)
 
 
-## 分數 → 等級：S ≥ 90、A ≥ 75、B ≥ 55、其餘 C
+## 分數 → 等級：滿分 100 是 SS（全 perfect、沒倒下）、S ≥ 95、A ≥ 90、B ≥ 80、C ≥ 70、其餘 F
+const RANKS := [[100.0, "SS"], [95.0, "S"], [90.0, "A"], [80.0, "B"], [70.0, "C"]]
 static func rank_of(score: float) -> String:
-	return "S" if score >= 90.0 else "A" if score >= 75.0 else "B" if score >= 55.0 else "C"
+	for r in RANKS:
+		if score >= float(r[0]) - 0.001:
+			return String(r[1])
+	return "F"
 
 
 ## 記下過關成績（時間、倒下、perfect／good、評等分數，各自留最好的），回傳是否刷新了任何一項紀錄
@@ -588,7 +591,7 @@ func in_window(dt: float) -> bool:
 	return dt >= -judge_early() and dt <= judge_late()
 
 
-## 打中之後的評價：離正拍 0.05 秒內（或判定窗一半內，取小的）是 perfect，其餘 good；自由模式一律 good
+## 打中之後的評價：離正拍 0.05 秒內（或判定窗一半內，取小的）是 perfect，其餘 good
 func judge(dt: float) -> String:
 	if free_rhythm():
 		return "good"
@@ -655,7 +658,9 @@ func _load_records() -> void:
 		quality = default_quality
 		return
 	skin = clampi(int(cfg.get_value("settings", "skin", 0)), 0, SKINS.size() - 1)
-	difficulty = clampi(int(cfg.get_value("settings", "difficulty", 1)), 0, DIFFICULTIES.size() - 1)
+	## 舊存檔選了已經拿掉的「自由」（第 3 個）就改回普通
+	var saved_difficulty := int(cfg.get_value("settings", "difficulty", 1))
+	difficulty = saved_difficulty if saved_difficulty >= 0 and saved_difficulty < DIFFICULTIES.size() else 1
 	quality = clampi(int(cfg.get_value("settings", "quality", default_quality)), 0, QUALITIES.size() - 1)
 	visual_theme = 0
 	audio_offset_ms = clampf(float(cfg.get_value("settings", "audio_offset_ms", 0.0)), AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
