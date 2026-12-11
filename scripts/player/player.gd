@@ -27,6 +27,10 @@ const LAND_STEP := 0.06
 const LAND_POSE_TIME := LAND_STEP * 3.0
 const DRUM_POSE_TIME := 0.3
 const DRUM_WINDUP := 0.07
+const FLIP_HOLD := 0.12
+const FLIP_TIME := 0.29
+const FLIP_COOLDOWN := 4.0
+const ORB_CONTACT_TIME := 0.055
 const HURT_POSE_TIME := 0.5
 const STOP_POSE_TIME := 0.14
 const START_POSE_TIME := 0.08
@@ -125,6 +129,11 @@ var _dash_beat: float = -99.0
 var _ring_pop: bool = false
 var _ring_hit: DashRing = null
 var _ring_missed: bool = false
+## 短動作只影響角色繪製；軌道的持續姿勢直接讀取 _rail。
+enum DashAccent { RING, RELEASE, DROP }
+const DASH_ACCENT_TIME := 0.16
+var _dash_accent := DashAccent.RING
+var _dash_accent_left := 0.0
 ## 長音橫條（衝刺測試關）：被哪一條吸住、從哪裡開始被拉、該按的那一格是第幾拍、吸附過渡進度
 var _rail: DashRail = null
 var _rail_from: Vector2 = Vector2.ZERO
@@ -146,6 +155,8 @@ var _wing_timer: float = 0.0
 var _fail_puff: float = 0.0
 var _land_timer: float = 0.0
 var _drum_timer: float = 0.0
+var _ground_trick_time: float = -1.0
+var _flip_cooldown_left := 0.0
 var _hurt_timer: float = 0.0
 var _stop_timer: float = 0.0
 var _start_timer: float = 0.0
@@ -331,6 +342,8 @@ func _after_move(delta: float) -> void:
 
 
 func _tick_timers(delta: float) -> void:
+	_flip_cooldown_left = maxf(0.0, _flip_cooldown_left - delta)
+	_dash_accent_left = maxf(0.0, _dash_accent_left - delta)
 	_coyote = maxf(0.0, _coyote - delta)
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	_dash_cooldown_timer = maxf(0.0, _dash_cooldown_timer - delta)
@@ -369,6 +382,7 @@ func _tick_timers(delta: float) -> void:
 
 ## 旗子把角色拉回起跑點時用：立刻停掉衝刺
 func cancel_dash() -> void:
+	_dash_accent_left = 0.0
 	if _dash_timer > 0.0:
 		_end_dash()
 
@@ -465,6 +479,7 @@ func can_ride() -> bool:
 
 
 func begin_ride(node: Node, pose: String = "apex_0") -> void:
+	_dash_accent_left = 0.0
 	ride = node
 	ride_pose = pose
 	velocity = Vector2.ZERO
@@ -613,6 +628,8 @@ func _check_rings() -> void:
 			_hit_feedback(ring.global_position, verdict, Vector2(_dash_dir, 0), Color(0.45, 0.9, 1.0))
 			GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 			_ring_hit = ring
+			_dash_accent = DashAccent.RING
+			_dash_accent_left = DASH_ACCENT_TIME
 			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 			if ring.guide:
 				continue
@@ -634,6 +651,8 @@ func _check_rings() -> void:
 ## 地面、音符、蹬牆跳都是同一條固定拋物線（speed／max_time 不使用）；
 ## 節拍鼓（kind = "pad"）才用 speed 等速上升 max_time 秒
 func _begin_jump(speed: float, max_time: float, cancelable: bool, kind: String) -> void:
+	_ground_trick_time = 0.0 if kind == "ground" and _flip_cooldown_left <= 0.0 and _has_air_tricks() else -1.0
+	_dash_accent_left = 0.0
 	_launch_active = false
 	_orb_float = 1.0
 	_jump_elapsed = 0.0
@@ -704,6 +723,7 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 	GameState.play_sfx("clap")
 	facing = dir
 	_dash_dir = dir
+	_dash_accent_left = 0.0
 	_dash_timer = dash_time
 	_orb_float = 1.0
 	_dash_cooldown_timer = dash_cooldown
@@ -742,6 +762,7 @@ func _grab_rail(r: DashRail) -> void:
 	GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 	GameState.play_sfx("hold", GameState.next_note(), -4.0)
 	_rail = r
+	_dash_accent_left = 0.0
 	_rail_from = global_position
 	_rail_beat = b - dt / Conductor.sec_per_beat
 	_rail_snap = 0.0
@@ -798,7 +819,9 @@ func _release_rail(dt: float, ok: bool) -> void:
 		_dash_cooldown_timer = 0.0
 		_wing_timer = 0.3
 		_begin_jump(0.0, 0.0, false, "rail")
+		_dash_accent = DashAccent.RELEASE
 	else:
+		_dash_accent = DashAccent.DROP
 		r.released(false)
 		GameState.break_combo()
 		GameState.play_sfx("miss", 0.0, -6.0)
@@ -806,6 +829,7 @@ func _release_rail(dt: float, ok: bool) -> void:
 		last_miss = {"what": "ring", "beat": Conductor.song_beat, "off": dt / Conductor.sec_per_beat}
 		GameState.log_timing(off_ms, off_ms, "miss")
 		velocity = Vector2.ZERO
+	_dash_accent_left = DASH_ACCENT_TIME
 
 
 ## 碰著橫條的吸附範圍、卻不在判定窗內按衝刺：照一般衝刺出去，但算按錯
@@ -836,6 +860,7 @@ func _check_hurtbox() -> void:
 
 
 func _on_landed() -> void:
+	_dash_accent_left = 0.0
 	_set_squash(Vector2(1.3, 0.75))
 	_jump_cancelable = false
 	## 低畫質略過落地過渡幀，少換貼圖
@@ -900,6 +925,8 @@ func respawn_at(pos: Vector2) -> void:
 
 
 func _reset_motion() -> void:
+	_ground_trick_time = -1.0
+	_dash_accent_left = 0.0
 	_miss_pending = {}
 	auto_running = false
 	auto_flag_wait = false
@@ -922,6 +949,17 @@ func _hit_stop(duration: float) -> void:
 
 
 func _update_visuals(delta: float) -> void:
+	if _ground_trick_time >= 0.0:
+		if is_on_floor() or is_on_ceiling() or _wall_sliding or ride != null or is_instance_valid(_rail) or _dash_timer > 0.0 or control_locked or _hurt_timer > 0.0:
+			_ground_trick_time = -1.0
+		elif _ground_trick_time < FLIP_HOLD and not Input.is_action_pressed("jump"):
+			_ground_trick_time = -1.0
+		else:
+			if _ground_trick_time < FLIP_HOLD and _ground_trick_time + delta >= FLIP_HOLD:
+				_flip_cooldown_left = FLIP_COOLDOWN
+			_ground_trick_time += delta
+			if _ground_trick_time >= FLIP_HOLD + FLIP_TIME:
+				_ground_trick_time = -1.0
 	var anim := GameState.anim_amount()
 	if anim < 0.2:
 		_squash = Vector2.ONE
@@ -953,6 +991,14 @@ func _update_visuals(delta: float) -> void:
 		1 if blink else 0,
 		1 if (_wing_timer > 0.0 or _fail_puff > 0.0) else 0,
 	]
+	if frames == 1 and _rail_hold_pose() != "":
+		# 低畫質也要重畫吸附位置與收勢，尤其是姿勢名稱相同的相鄰幀。
+		if is_instance_valid(_rail):
+			key += "|rail%d:%.2f" % [roundi(_rail_snap * 6.0), _rail.end_local.angle()]
+		elif _dash_accent_left > 0.0:
+			key += "|accent%d" % ceili(_dash_accent_left * 30.0)
+	if frames == 1 and _ground_trick_time >= FLIP_HOLD:
+		key += "|flip%.4f" % _ground_trick_time
 	if frames <= 1 and anim < 0.25 and key == _draw_key \
 			and _squash.distance_squared_to(Vector2.ONE) < 0.0004 \
 			and _trail.is_empty() and _wing_timer <= 0.0 and _fail_puff <= 0.0:
@@ -988,7 +1034,28 @@ func _draw() -> void:
 	if animated:
 		var pose := _pose()
 		var dir := _wall_dir if pose == "wall_0" else facing
-		draw_skin(self, GameState.skin, feet, Vector2(s.x * dir, s.y), 0.0, Color(1, 1, 1, alpha), pose)
+		if _rail_hold_pose() != "" and _hurt_timer <= 0.0 and not control_locked:
+			if is_instance_valid(_rail):
+				# 軌道經過角色碰撞盒中心；把滑行姿勢的腳放到軌面上。
+				var pulse := Conductor.pulse(5.0) * anim
+				feet.y -= (BODY_SIZE.y * 0.5 - 3.0) * _rail_snap
+				tilt = clampf(_rail.end_local.angle(), -0.55, 0.55) * _rail_snap
+				s *= Vector2(1.08 + 0.04 * pulse, 0.86 - 0.06 * pulse)
+			elif _dash_accent_left > 0.0:
+				var weight := smoothstep(0.0, 1.0, _dash_accent_left / DASH_ACCENT_TIME)
+				if _dash_accent == DashAccent.RING:
+					s *= Vector2(1.0 + 0.25 * weight, 1.0 - 0.16 * weight)
+				else:
+					feet.y -= (BODY_SIZE.y * 0.5 - 3.0) * weight * _rail_snap
+		if _ground_trick_time >= FLIP_HOLD:
+			var progress := clampf((_ground_trick_time - FLIP_HOLD) / FLIP_TIME, 0.0, 1.0)
+			tilt = TAU * smoothstep(0.0, 1.0, progress) * dir
+			# 讓腳底繞身體中心旋轉，碰撞盒仍沿原本的跳躍路線移動。
+			var radius := Vector2.DOWN * SKIN_HEIGHT * 0.5
+			feet += radius.rotated(tilt) - radius
+		elif _drum_timer > 0.0 and pose == "land_0" and not is_on_floor() and not is_instance_valid(_rail) and _has_air_tricks():
+			s = Vector2(1.10, 0.90)
+		draw_skin(self, GameState.skin, feet, Vector2(s.x * dir, s.y), tilt, Color(1, 1, 1, alpha), pose)
 	else:
 		# 圖片造型沒有動作幀：用拍點彈跳、跑步小跳、空中和衝刺的傾斜讓它動起來
 		var juice := anim
@@ -1013,12 +1080,32 @@ func _draw() -> void:
 			draw_circle(Vector2(px, 22.0 + t * 10.0), 5.0 * (1.0 - t) + 2.0, Color(0.6, 0.6, 0.65, 0.7 * (1.0 - t)))
 
 
+func _rail_hold_pose() -> String:
+	return GameState.SKINS[GameState.skin].get("rail_hold_pose", "")
+
+
+func _has_air_tricks() -> bool:
+	return GameState.SKINS[GameState.skin].get("air_tricks", false)
+
+
 ## 有動作幀的造型這一刻要用哪一幀
 func _pose() -> String:
 	if _hurt_timer > 0.0:
 		return "hurt_0"
 	if ride != null:
 		return ride_pose
+	var hold_pose := _rail_hold_pose()
+	if hold_pose != "" and not control_locked:
+		if is_instance_valid(_rail):
+			return "dash_0" if _rail_snap < 0.6 else hold_pose
+		if _dash_accent_left > 0.0:
+			match _dash_accent:
+				DashAccent.RING:
+					return "dash_1" if _dash_accent_left > DASH_ACCENT_TIME * 0.35 else "dash_2"
+				DashAccent.RELEASE:
+					return "jump_0" if _dash_accent_left > DASH_ACCENT_TIME * 0.6 else "orb_0"
+				DashAccent.DROP:
+					return "fall_0"
 	if _dash_timer > 0.0:
 		if pose_frames() <= 1:
 			return "dash_1"
@@ -1044,10 +1131,17 @@ func _pose() -> String:
 	if _wall_sliding:
 		return "wall_0"
 	if _drum_timer > 0.0:
+		if _has_air_tricks():
+			var elapsed := DRUM_POSE_TIME - _drum_timer
+			if elapsed < ORB_CONTACT_TIME:
+				return "land_0"
+			if elapsed < ORB_CONTACT_TIME + DRUM_WINDUP:
+				return "orb_0"
+			return "orb_1"
 		if pose_frames() <= 1:
 			return "orb_1"
 		return "orb_0" if _drum_timer > DRUM_POSE_TIME - DRUM_WINDUP else "orb_1"
-	if absf(velocity.y) < APEX_SPEED:
+	if _ground_trick_time >= FLIP_HOLD or absf(velocity.y) < APEX_SPEED:
 		return "apex_0"
 	return "jump_0" if velocity.y < 0.0 else "fall_0"
 

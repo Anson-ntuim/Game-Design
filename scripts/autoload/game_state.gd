@@ -13,10 +13,14 @@ const CHORD_ARPS: Array = [[0, 3, 7, 12], [-4, 0, 3, 8], [-2, 3, 7, 10], [-2, 2,
 const SKINS: Array[Dictionary] = [
 	{
 		"name": "菜人尾狗", "texture": "res://assets/characters/dog_side.png",
+		"rail_hold_pose": "land_0",
+		"air_tricks": true,
 		"frames": "res://assets/characters/dog/", "frame_anchor": Vector2(224, 280), "frame_height": 192.0,
 	},
 	{
 		"name": "開心小猴", "texture": "res://assets/characters/monkey_side.png",
+		"rail_hold_pose": "orb_1",
+		"air_tricks": true,
 		"frames": "res://assets/characters/monkey/", "frame_anchor": Vector2(224, 280), "frame_height": 192.0,
 	},
 	{
