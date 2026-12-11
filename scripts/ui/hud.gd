@@ -36,6 +36,7 @@ var _last_sig: Array = []
 var _message: String = ""
 var _message_timer: float = 0.0
 var _message_duration: float = 1.0
+var _checkpoint_timer := 0.0
 var _hint: String = ""
 var _hint_alpha: float = 0.0
 ## 段落提示出現多久了：顯示 HINT_SHOW 秒後淡出，不要一直擋在畫面上
@@ -97,6 +98,9 @@ func _process(delta: float) -> void:
 	if LevelData.is_test(GameState.level_index) and _results.is_empty() and Input.is_action_just_pressed("confirm"):
 		_apply_timing_test()
 	_message_timer = maxf(0.0, _message_timer - delta)
+	if _checkpoint_timer > 0.0:
+		_checkpoint_timer = maxf(0.0, _checkpoint_timer - delta)
+		_view.queue_redraw()
 	_tip_timer = maxf(0.0, _tip_timer - delta)
 	_hint_age += delta
 	var hint_on := _hint != "" and _hint_age < HINT_SHOW
@@ -191,6 +195,11 @@ func show_tip(text: String) -> void:
 	_tip_timer = TIP_TIME
 
 
+func show_checkpoint_notice() -> void:
+	_checkpoint_timer = 1.2
+	_view.queue_redraw()
+
+
 ## data：time、deaths、judge、new_record、best_time、best_deaths、has_next
 func show_results(data: Dictionary) -> void:
 	_results = data
@@ -283,6 +292,16 @@ func _draw_progress(safe: Rect2, _edge: Color, lift: float) -> void:
 			col = UiKit.YELLOW
 		var r := Rect2(box.position.x + 62 + i * (seg_w + 4.0), box.position.y + 24, seg_w, 6)
 		_capsule(r, col)
+
+	if _checkpoint_timer > 0.0:
+		var alpha := smoothstep(0.0, 0.28, _checkpoint_timer)
+		var label := "重生點已更新"
+		var tag := Rect2(box.position.x, box.end.y + 4.0, UiKit.width_of(label, 15) + 38.0, 26.0)
+		_capsule(tag, Color(UiKit.NIGHT, 0.86 * alpha))
+		var tick := tag.position + Vector2(9, 13)
+		_view.draw_polyline(PackedVector2Array([tick, tick + Vector2(4, 4), tick + Vector2(12, -5)]),
+			Color(UiKit.YELLOW, alpha), 2.5, true)
+		UiKit.text(_view, tag.position + Vector2(28, 18), -1, label, 15, Color(UiKit.TEXT, alpha))
 
 
 ## 右上：倒下次數（愛心）＋判定難度；輕重力時多一顆「輕重力」膠囊

@@ -495,6 +495,8 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 	for other in _checkpoints:
 		if other != cp:
 			other.active = false
+	hud.show_checkpoint_notice()
+	GameState.play_sfx("cue", 4.0, -16.0)
 
 
 func _on_goal_reached() -> void:
