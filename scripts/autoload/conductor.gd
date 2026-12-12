@@ -156,6 +156,8 @@ const TIMED_ACTIONS: Array[StringName] = [&"jump", &"dash", &"up"]
 const PRESS_FRESH_USEC := 150000
 var _press_usec: Dictionary = {}
 var _release_usec: Dictionary = {}
+## 自動測試用：直接指定按下／放開是第幾拍（key = 時間戳 usec）
+var _stamp_beats: Dictionary = {}
 
 var _player: AudioStreamPlayer
 var _stream_length: float = 0.0
@@ -466,12 +468,17 @@ func _input(event: InputEvent) -> void:
 				_release_usec[a] = Time.get_ticks_usec()
 
 
-## 給觸控按鈕用：沒有鍵盤事件，自己記下按下／放開的時間
-func mark_input(action: StringName, pressed: bool) -> void:
+## 給觸控按鈕用：沒有鍵盤事件，自己記下按下／放開的時間（自動測試可以直接給拍子 beat）
+func mark_input(action: StringName, pressed: bool, beat: float = NAN) -> void:
+	var now := Time.get_ticks_usec()
 	if pressed:
-		_press_usec[action] = Time.get_ticks_usec()
+		_press_usec[action] = now
 	else:
-		_release_usec[action] = Time.get_ticks_usec()
+		_release_usec[action] = now
+	if not is_nan(beat):
+		_stamp_beats[now] = beat
+		if _stamp_beats.size() > 16:
+			_stamp_beats.erase(_stamp_beats.keys()[0])
 
 
 ## 動作最近一次按下是第幾拍（真實按下的時間）；剛剛沒有按下事件（自動測試等）就用目前的拍子
@@ -487,6 +494,8 @@ func _event_beat(table: Dictionary, action: StringName) -> float:
 	var usec: int = table.get(action, -1)
 	if usec < 0 or Time.get_ticks_usec() - usec > PRESS_FRESH_USEC:
 		return song_beat
+	if _stamp_beats.has(usec):
+		return float(_stamp_beats[usec])
 	return beat_at_usec(usec)
 
 

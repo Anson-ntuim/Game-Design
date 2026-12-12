@@ -91,6 +91,8 @@ func _tick() -> void:
 func _set_action(action: String, pressed: bool) -> void:
 	if Input.is_action_pressed(action) == pressed:
 		return
+	## 按下／放開的時間戳記成這一刻的拍子（和真的按鍵一樣，判定看按下的時間）
+	conductor.mark_input(StringName(action), pressed, float(conductor.song_beat))
 	if pressed:
 		Input.action_press(action)
 	else:

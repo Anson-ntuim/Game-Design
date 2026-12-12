@@ -181,6 +181,18 @@ var _launch_vx: float = 0.0
 var _launch_gravity: float = 0.0
 ## 高音符（飄）：重力減半，飛兩拍才回到原高度；落地、衝刺、再跳就恢復
 var _orb_float: float = 1.0
+## 音符跳校正：按早／按晚了，起跳後 ORB_FIX_TIME 秒內把高度慢慢補到「剛好準時按」那條弧線上
+## （判定窗很寬，按晚 60 ms 還算 good，但每一下都晚一點會越跳越低、碰不到下一顆音符）。地面跳不校正
+const ORB_FIX_TIME := 0.1
+## 最多校正這麼多秒的早晚（更離譜的只補到這裡）
+const ORB_FIX_MAX_SEC := 0.12
+var _orb_fix_left: float = 0.0
+## 音符吸附範圍（角色中心離音符中心）：判定窗內按、在這個範圍內就踩得到
+const ORB_CATCH_X := 80.0
+const ORB_CATCH_Y := 110.0
+## 按下跳之後過了幾秒（物理時間）：按早了、跳鍵保留著等碰到音符才跳，實際起跳就沒有按下時那麼早
+var _since_jump_press: float = 0.0
+var _orb_fix_rate: float = 0.0
 ## 打中時角色閃白一下（秒）
 var _flash_t: float = 0.0
 ## 按早的那一下：等保留時間過了還沒打到音符才算按錯（見 _orb_miss_feedback）
@@ -264,12 +276,14 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("jump") and not watching and not auto_flag_wait:
 		_jump_buffer = jump_buffer_time
 		_press_beat = Conductor.press_beat(&"jump")
+		_since_jump_press = 0.0
 	if Input.is_action_just_pressed("dash") and not watching and not auto_flag_wait:
 		_try_dash(input_x, on_floor)
 	if Input.is_action_just_pressed("use_item") and not watching:
 		_try_slow_item()
 
 	if _dash_timer > 0.0:
+		_orb_fix_left = 0.0
 		velocity = Vector2(_dash_dir * dash_speed, 0.0)
 		_append_trail()
 		_check_rings()
@@ -331,7 +345,21 @@ func _physics_process(delta: float) -> void:
 	if _wall_sliding:
 		velocity.y = minf(velocity.y, wall_slide_speed)
 
+	## 音符跳校正：這一步補一點位置差（當成額外速度走，撞到地板／天花板就停止校正）
+	var fix_v := 0.0
+	if _orb_fix_left != 0.0 and delta > 0.0:
+		var step := signf(_orb_fix_left) * minf(absf(_orb_fix_left), _orb_fix_rate * delta)
+		_orb_fix_left -= step
+		fix_v = step / delta
+		velocity.y += fix_v
+
 	move_and_slide()
+
+	if fix_v != 0.0:
+		if is_on_floor() or is_on_ceiling():
+			_orb_fix_left = 0.0
+		else:
+			velocity.y -= fix_v
 
 	if is_on_ceiling() and velocity.y <= 0.0:
 		_jumping = false
@@ -352,6 +380,7 @@ func _tick_timers(delta: float) -> void:
 	_flip_cooldown_left = maxf(0.0, _flip_cooldown_left - delta)
 	_dash_accent_left = maxf(0.0, _dash_accent_left - delta)
 	_coyote = maxf(0.0, _coyote - delta)
+	_since_jump_press += delta
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	_dash_cooldown_timer = maxf(0.0, _dash_cooldown_timer - delta)
 	_wall_push_timer = maxf(0.0, _wall_push_timer - delta)
@@ -486,6 +515,7 @@ func can_ride() -> bool:
 
 
 func begin_ride(node: Node, pose: String = "apex_0") -> void:
+	_orb_fix_left = 0.0
 	_dash_accent_left = 0.0
 	ride = node
 	ride_pose = pose
@@ -537,7 +567,21 @@ func _ready_orb() -> Node:
 			continue
 		if area.has_method("is_ready") and area.call("is_ready", _press_beat):
 			return area
-	return null
+	## 沒碰到也算：音符附近（吸附範圍內）按在判定窗內就踩得到，起跳後再把高度補回準時的弧線（_start_orb_fix）。
+	## 碰到音符通常是全速落下的時候，晚 30 ms 就掉出音符外了，判定窗卻有好幾倍寬
+	var best: Node = null
+	var best_d := INF
+	for n in get_tree().get_nodes_in_group("rhythm_orb"):
+		var o := n as Node2D
+		var d := o.global_position - global_position
+		if absf(d.x) > ORB_CATCH_X or absf(d.y) > ORB_CATCH_Y:
+			continue
+		if not (o.has_method("is_ready") and o.call("is_ready", _press_beat)):
+			continue
+		if d.length() < best_d:
+			best_d = d.length()
+			best = o
+	return best
 
 
 func apply_gravity_mode(strength: float, _inverted: bool = false) -> void:
@@ -571,10 +615,15 @@ func _orb_jump(orb: Node) -> void:
 	## 按早一點、在保留時間內打中了：剛才那一下不算按錯
 	_miss_pending = {}
 	var dt := 0.0
+	var timed := false
 	if orb.has_method("consume"):
 		var r: Variant = orb.call("consume", _press_beat)
 		if r is float:
 			dt = r
+			timed = true
+	## 起跳前的垂直狀態（算「準時按」的弧線用）
+	var vy_pre := velocity.y
+	var g_pre := eff_gravity() * _orb_float
 	var verdict := GameState.judge(dt)
 	## 五線譜關：踩到音符就對齊到那條線上（每一步的積分誤差不會一路累積到下一顆音符）
 	if staff_snap:
@@ -597,6 +646,28 @@ func _orb_jump(orb: Node) -> void:
 		"down":
 			## 往下音符：往上的力道歸零，從這裡自然往下掉（掉一條線 3.5 格剛好半拍）
 			velocity.y = 0.0
+	_orb_fix_left = 0.0
+	if timed and not staff_snap and not GameState.free_rhythm() and not OS.has_environment("ORBFIX_OFF"):
+		## 只校正「按下的時間」離正拍多遠（按鍵到物理步執行的固定延遲是關卡設計本來就包含的，不補）
+		## 跳鍵保留著等了一下才跳的，實際起跳晚了那麼久
+		_start_orb_fix(dt / Conductor.sec_per_beat * WORLD_SPB + _since_jump_press, vy_pre, g_pre)
+
+
+## 實際起跳比「準時按」晚了 late_sec 秒（物理時間，負的是提早）：算出「正拍那一刻起跳」的弧線現在在哪、多快，
+## 速度直接換成那條弧線的，位置差 ORB_FIX_TIME 秒內慢慢補（不瞬移）
+func _start_orb_fix(late_sec: float, vy_pre: float, g_pre: float) -> void:
+	var e := clampf(late_sec, -ORB_FIX_MAX_SEC, ORB_FIX_MAX_SEC)
+	if absf(e) < 0.002:
+		return
+	var v0 := velocity.y
+	var g := eff_gravity() * _orb_float
+	## 正拍那一刻角色在哪（照起跳前的落下往回／往後推）
+	var y_note := -vy_pre * e + 0.5 * g_pre * e * e
+	## 正拍起跳的弧線現在的位置、速度（相對目前位置）
+	var dy := y_note + v0 * e + 0.5 * g * e * e
+	velocity.y = minf(v0 + g * e, max_fall_speed())
+	_orb_fix_left = dy
+	_orb_fix_rate = absf(dy) / ORB_FIX_TIME
 
 
 ## 碰著還沒亮（或已用過）的音符按跳：出聲提示按錯拍
@@ -657,6 +728,7 @@ func _check_rings() -> void:
 ## 地面、音符、蹬牆跳都是同一條固定拋物線（speed／max_time 不使用）；
 ## 節拍鼓（kind = "pad"）才用 speed 等速上升 max_time 秒
 func _begin_jump(speed: float, max_time: float, cancelable: bool, kind: String) -> void:
+	_orb_fix_left = 0.0
 	_ground_trick_time = 0.0 if kind == "ground" and _flip_cooldown_left <= 0.0 and _has_air_tricks() else -1.0
 	_dash_accent_left = 0.0
 	_launch_active = false
@@ -890,6 +962,7 @@ func _check_hurtbox() -> void:
 
 
 func _on_landed() -> void:
+	_orb_fix_left = 0.0
 	_dash_accent_left = 0.0
 	_set_squash(Vector2(1.3, 0.75))
 	_jump_cancelable = false
@@ -955,6 +1028,7 @@ func respawn_at(pos: Vector2) -> void:
 
 
 func _reset_motion() -> void:
+	_orb_fix_left = 0.0
 	_ground_trick_time = -1.0
 	_dash_accent_left = 0.0
 	_miss_pending = {}
