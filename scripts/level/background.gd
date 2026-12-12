@@ -365,7 +365,8 @@ func _draw_sakura_petals(tl: Vector2, size: Vector2, near: bool) -> void:
 			p - axis * radius,
 			p - normal * radius * 0.48])
 		var color := Color("ffd2e4", 0.62) if near else Color("f5b9d2", 0.34)
-		draw_colored_polygon(shape, color)
+		## 四個點直接畫，不用拆三角形（關卡後段座標很大時拆不出來，花瓣會不見），也比較省
+		draw_primitive(shape, PackedColorArray([color, color, color, color]), PackedVector2Array())
 
 
 ## 第三關：霓虹音樂祭，多層舞台視差與低干擾節拍燈光。

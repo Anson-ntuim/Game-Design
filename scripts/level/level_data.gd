@@ -27,6 +27,10 @@ const TILE := 40
 const HEIGHT := 20
 const MOVER_TRAVEL_TILES := 6
 
+## 暫時把舊版關卡（01～06、無旗版、五線譜）藏起來：選單、選關、數字鍵都只看得到新版關卡。
+## 舊關卡的資料和成績都還在，改成 false 就全部回來。
+const HIDE_OLD_LEVELS := true
+
 ## 節奏型地形：字元 → 種類與節奏型（一格 = 半拍，x = 觸發；8 格 = 1 小節、16 格 = 2 小節）
 ##   spike 地板尖刺在 x 拍彈出    ceiling 天花板尖刺在 x 拍落下
 ##   platform x 期間是實體的平台（tone = 出現時的音高）    gate 只在 x 拍打開的光牆
@@ -92,6 +96,54 @@ const LEVELS: Array[Dictionary] = [
 	{"name": "06", "desc": "終極節奏・無旗", "stars": 3, "tags": [], "secret": true, "no_flags": true, "flagless": 5,
 		"patterns": Campaign6Data.PATTERNS, "chunks": Campaign6Data.CHUNKS,
 		"background_profile": "music_festival"},
+	## 新版第一關（首頁「新版關卡」）：正式版關卡設計的新起點，教學關，配樂固定用「01 暗戀」
+	{"name": "新01", "desc": "心動節拍", "stars": 1, "tags": ["拍子", "紅色尖刺", "黃色音符", "藍色衝刺環", "消失的地板"],
+		"secret": true, "new_version": true, "code": "新01",
+		"music": "res://assets/music/story/level01_crush.wav", "music_name": "01 暗戀",
+		"patterns": Campaign10Data.PATTERNS, "chunks": Campaign10Data.CHUNKS,
+		"background_profile": "sakura_park"},
+	## 新版第二關：大音符、小音符、盪鞦韆，後半是 4 拍微循環變化的長串跑酷；配樂用原本的節拍
+	{"name": "新02", "desc": "大小音符與鞦韆", "stars": 2, "tags": ["大音符", "小音符", "盪鞦韆", "消失的地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "新02",
+		"music": "res://assets/music/beat_loop.wav", "music_name": "原本節拍",
+		"patterns": Campaign11Data.PATTERNS, "chunks": Campaign11Data.CHUNKS,
+		"background_profile": "music_festival"},
+	## 新版第二關 B side：同一首配樂、同一個 groove 的困難版
+	{"name": "新02B", "desc": "大小音符與鞦韆 B side", "stars": 3, "b_side_of": "新02", "tags": ["衝刺律動", "三連音", "鞦韆接力", "黃藍地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "新02B",
+		"music": "res://assets/music/beat_loop.wav", "music_name": "原本節拍",
+		"patterns": Campaign12Data.PATTERNS, "chunks": Campaign12Data.CHUNKS,
+		"background_profile": "rainy_street"},
+	## 新版第三關：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者替第六首歌打的 groove
+	{"name": "新03", "desc": "長音", "stars": 3, "tags": ["長音橫條", "盪鞦韆", "衝刺環", "消失的地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "新03",
+		"music": "res://assets/music/story/level06_drifting.wav", "music_name": "06 疏遠",
+		"patterns": Campaign13Data.PATTERNS, "chunks": Campaign13Data.CHUNKS,
+		"background_profile": "broken_memory"},
+	## 新版第三關 B side：groove 最密的小節，幾乎整段都在空中
+	{"name": "新03B", "desc": "長音 B side", "stars": 3, "b_side_of": "新03", "tags": ["長音連奏", "小音符", "盪鞦韆"],
+		"secret": true, "new_version": true, "code": "新03B",
+		"music": "res://assets/music/story/level06_drifting.wav", "music_name": "06 疏遠",
+		"patterns": Campaign14Data.PATTERNS, "chunks": Campaign14Data.CHUNKS,
+		"background_profile": "broken_memory"},
+	## 新版第四關：作者替第十一首歌打的 groove，前面教過的東西連成長段
+	{"name": "新04", "desc": "連續合奏", "stars": 3, "tags": ["連三衝", "長音橫條", "盪鞦韆", "消失的地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "新04",
+		"music": "res://assets/music/story/level11_collision.wav", "music_name": "11 現實與分手",
+		"patterns": Campaign15Data.PATTERNS, "chunks": Campaign15Data.CHUNKS,
+		"background_profile": "calm_city"},
+	## 新版第四關 B side：groove 最密的小節加三連音，幾乎全程不落地
+	{"name": "新04B", "desc": "連續合奏 B side", "stars": 3, "b_side_of": "新04", "tags": ["三連音", "半拍連打", "長音橫條", "盪鞦韆"],
+		"secret": true, "new_version": true, "code": "新04B",
+		"music": "res://assets/music/story/level11_collision.wav", "music_name": "11 現實與分手",
+		"patterns": Campaign16Data.PATTERNS, "chunks": Campaign16Data.CHUNKS,
+		"background_profile": "calm_city"},
+	## 新版第五關（最終關，沒有 B side）：前四關的歌各四小節，最後整首 64 拍連起來
+	{"name": "新05", "desc": "迴光返照", "stars": 3, "tags": ["最終關", "三連音", "長音橫條", "衝刺環", "盪鞦韆"],
+		"secret": true, "new_version": true, "code": "新05",
+		"music": "res://assets/music/story/level12_finale.wav", "music_name": "12 迴光返照",
+		"patterns": Campaign17Data.PATTERNS, "chunks": Campaign17Data.CHUNKS,
+		"background_profile": "sakura_park"},
 ]
 
 ## 選單上看得到幾關：隱藏關（unlock_after）要等指定的關卡通關才算進來；隱藏關一律排在最後
@@ -105,6 +157,16 @@ static func visible_count() -> int:
 			break
 		n += 1
 	return n
+
+
+## 選單和選關畫面要列出的關卡編號（依順序）
+static func menu_levels() -> Array[int]:
+	if HIDE_OLD_LEVELS:
+		return new_version_indices()
+	var out: Array[int] = []
+	for i in visible_count():
+		out.append(i)
+	return out
 
 
 ## 關卡資料（超出範圍就回傳第一關，避免舊存檔的關卡編號讓遊戲當掉）
@@ -134,9 +196,54 @@ static func is_flagless(index: int) -> bool:
 
 ## 過關後的下一關（沒有就 -1）：無旗版接下一個無旗版，正式版接選單上的下一關
 static func next_level(index: int) -> int:
+	## 新版關卡：接主線的下一關；B side 是支線，不一定要玩，打完也回主線
+	if LEVELS[index].get("new_version", false):
+		for i in range(index + 1, LEVELS.size()):
+			if LEVELS[i].get("new_version", false) and not is_b_side(i):
+				return i
+		return -1
 	if is_flagless(index):
 		return flagless_index(int(LEVELS[index]["flagless"]) + 1)
 	return index + 1 if index + 1 < visible_count() else -1
+
+
+## B side：某一關的困難延伸（支線，不影響主線進度），選關畫面從那一關往下分支
+static func is_b_side(index: int) -> bool:
+	return index >= 0 and index < LEVELS.size() and LEVELS[index].has("b_side_of")
+
+
+## 這一關的 B side 編號（沒有就 -1）
+static func b_side_index(index: int) -> int:
+	for i in LEVELS.size():
+		if String(LEVELS[i].get("b_side_of", "")) == level_code(index):
+			return i
+	return -1
+
+
+## B side 的本關編號（不是 B side 就回傳自己）
+static func a_side_index(index: int) -> int:
+	if is_b_side(index):
+		for i in LEVELS.size():
+			if String(LEVELS[i].get("code", "")) == String(LEVELS[index]["b_side_of"]):
+				return i
+	return index
+
+
+## 新版關卡的第一關編號（沒有就 -1）
+static func new_version_index() -> int:
+	for i in LEVELS.size():
+		if LEVELS[i].get("new_version", false):
+			return i
+	return -1
+
+
+## 所有新版關卡的編號（依順序）
+static func new_version_indices() -> Array[int]:
+	var out: Array[int] = []
+	for i in LEVELS.size():
+		if LEVELS[i].get("new_version", false):
+			out.append(i)
+	return out
 
 
 ## 衝刺測試關的編號（沒有就 -1）
@@ -172,6 +279,8 @@ const MECHANIC_HINT_LIMIT := 2
 
 
 static func level_code(index: int) -> String:
+	if index >= 0 and index < LEVELS.size() and LEVELS[index].has("code"):
+		return String(LEVELS[index]["code"])
 	if is_flagless(index):
 		return "%02d" % (int(LEVELS[index]["flagless"]) + 1)
 	return "%02d" % (index + 1)
@@ -200,7 +309,11 @@ static func _mechanic_counts_before(level: int) -> Dictionary:
 	## 無旗版照對應正式版的位置算（教學提示照樣出現）
 	if is_flagless(level):
 		level = int(LEVELS[level]["flagless"])
+	## 新版關卡是另一條路線，只算新版自己教過的
+	var new_only := bool(level_info(level).get("new_version", false))
 	for i in range(0, mini(maxi(level, 0), total_count())):
+		if new_only and not LEVELS[i].get("new_version", false):
+			continue
 		for chunk: Dictionary in level_info(i)["chunks"]:
 			var key := mechanic_key(chunk)
 			if key == "":
@@ -244,6 +357,7 @@ static func build(level: int) -> Dictionary:
 	var trampolines: Array[Dictionary] = []
 	var swings: Array[Dictionary] = []
 	var showcases: Array[Vector2] = []
+	var demos: Array[Dictionary] = []
 	var rails: Array[Dictionary] = []
 	## 和 hints 一一對應
 	var plans: Array = []
@@ -316,6 +430,8 @@ static func build(level: int) -> Dictionary:
 		## 音符大小展示牌：[左邊第一顆音符的 x, y]（格）
 		for s: Array in chunk.get("showcases", []):
 			showcases.append(Vector2((x_offset + float(s[0])) * TILE, float(s[1]) * TILE + y_offset))
+		for s: Array in chunk.get("demos", []):
+			demos.append({"pos": Vector2((x_offset + float(s[0])) * TILE, float(s[1]) * TILE + y_offset), "kind": String(s[2])})
 		for s: Array in chunk.get("swings", []):
 			swings.append({"anchor": Vector2((x_offset + float(s[0])) * TILE, float(s[1]) * TILE + y_offset),
 				"length": float(s[2]) * TILE,
@@ -381,4 +497,5 @@ static func build(level: int) -> Dictionary:
 		"patterns": info["patterns"], "name": level_code(level), "stage": info.get("stage", false),
 		"tempo_pads": tempo_pads, "tempo_stage": bool(info.get("tempo_stage", false)),
 		"trampolines": trampolines, "swings": swings, "rails": rails, "showcases": showcases,
+		"demos": demos,
 	}

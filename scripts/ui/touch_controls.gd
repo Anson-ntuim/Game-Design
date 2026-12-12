@@ -50,6 +50,8 @@ func _action_at(pos: Vector2) -> String:
 	var main := get_tree().get_first_node_in_group("main")
 	if main and bool(main.get("_completed")):
 		var hud: Node = main.get("hud")
+		if hud and hud.call("offset_tip_active") and (hud.call("offset_tip_rect") as Rect2).has_point(pos):
+			return "up"
 		var i: int = hud.call("result_button_at", pos) if hud else -1
 		return ["back", "restart", "confirm"][i] if i >= 0 else ""
 	if pos.distance_to(_pause_center()) <= PAUSE_R + 10.0:

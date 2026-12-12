@@ -23,14 +23,6 @@ const SKINS: Array[Dictionary] = [
 		"air_tricks": true,
 		"frames": "res://assets/characters/monkey/", "frame_anchor": Vector2(224, 280), "frame_height": 192.0,
 	},
-	{
-		"name": "陳冠貓", "texture": "res://assets/characters/cat_side.png",
-		"frames": "res://assets/characters/cat/", "frame_anchor": Vector2(224, 280), "frame_height": 192.0,
-	},
-	{
-		"name": "志玲姐姐", "texture": "res://assets/characters/giraffe_side.png",
-		"frames": "res://assets/characters/giraffe/", "frame_anchor": Vector2(224, 280), "frame_height": 192.0,
-	},
 ]
 ## 判定難度：音符、衝刺環、光柱的判定窗，以 60 fps 的幀數計（x 拍前 early 幀到後 late 幀內按下都算準）。
 ## 簡單比半拍（120 BPM 時 15 幀）還寬，提早或晚半拍也算準；音符和衝刺環最多往前找兩個半拍格，所以不能超過 30 幀。
@@ -132,6 +124,8 @@ var screen_shake: bool = false
 var audio_offset_ms: float = 0.0
 ## 做過（或跳過）聲音延遲校正：第一次開遊戲才自動跳出校正
 var calibration_done: bool = false
+var auto_quality := AutoQuality.new()
+var preloader := LevelPreloader.new()
 const AUDIO_OFFSET_MIN := -300.0
 const AUDIO_OFFSET_MAX := 300.0
 var _skin_textures: Dictionary = {}
@@ -180,8 +174,10 @@ func _ready() -> void:
 	get_window().title = GAME_TITLE
 	_setup_input()
 	_ensure_buses()
+	_preload_sfx()
 	_load_records()
 	_apply_audio_offset()
+	_apply_track()
 	_apply_quality()
 	_apply_volumes()
 	Conductor.section_changed.connect(_on_section_changed)
@@ -246,8 +242,44 @@ func save_settings() -> void:
 func set_audio_offset_ms(ms: float, persist: bool = true) -> void:
 	audio_offset_ms = clampf(ms, AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
 	_apply_audio_offset()
+	_adapt_log.clear()
 	if persist:
 		_save()
+
+
+## 網頁版的畫質以前預設中／低，現在預設高，所以另外存一格
+static func _quality_key() -> String:
+	return "quality_web2" if OS.has_feature("web") else "quality"
+
+
+## 網頁版換了新的時鐘，以前校正的數字不能沿用（那是補舊時鐘的誤差），所以另外存一格、請玩家重新校正
+static func _offset_key() -> String:
+	return "audio_offset_web2" if OS.has_feature("web") else "audio_offset_ms"
+
+
+## 照這一關實際按的早晚，建議延遲要改多少毫秒（0 = 不用改）。
+## 要按得夠多、夠穩，而且整體偏同一邊才建議；按錯的那幾下不算
+const SUGGEST_MIN_HITS := 14
+const SUGGEST_MIN_MS := 14.0
+const SUGGEST_MAX_SPREAD_MS := 30.0
+
+
+func suggested_offset_change() -> float:
+	var v: Array[float] = []
+	for e: Dictionary in timing_log:
+		if String(e["v"]) != "miss":
+			v.append(float(e["press"]))
+	if v.size() < SUGGEST_MIN_HITS:
+		return 0.0
+	v.sort()
+	var mid := v[v.size() / 2]
+	var dist: Array[float] = []
+	for e in v:
+		dist.append(absf(e - mid))
+	dist.sort()
+	if absf(mid) < SUGGEST_MIN_MS or dist[dist.size() / 2] > SUGGEST_MAX_SPREAD_MS:
+		return 0.0
+	return clampf(judge_adjust_ms + mid, -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS) - judge_adjust_ms
 
 
 func nudge_audio_offset_ms(delta_ms: float) -> void:
@@ -256,6 +288,14 @@ func nudge_audio_offset_ms(delta_ms: float) -> void:
 
 func _apply_audio_offset() -> void:
 	Conductor.user_offset = audio_offset_ms / 1000.0
+
+
+## 音效一開始就全部讀好，第一次響的時候不用讀檔
+func _preload_sfx() -> void:
+	for id: String in ["block", "clap", "cue", "hold", "hush", "miss", "pluck", "rumble", "slam", "zap"]:
+		var path := SFX_DIR + id + ".wav"
+		if ResourceLoader.exists(path):
+			_sfx_cache[id] = load(path)
 
 
 func play_sfx(id: String, semitones: float = 0.0, volume_db: float = -3.0) -> void:
@@ -291,6 +331,10 @@ func play_cue(id: String, semitones: float = 0.0, volume_db: float = -9.0) -> vo
 func next_note() -> float:
 	var step := _note_step
 	_note_step += 1
+	## 曲子有旋律表：彈「現在音樂裡的那顆旋律音」，跳躍聲和背景音樂合在一起
+	var m := Conductor.melody_semitones(Conductor.song_beat)
+	if not is_nan(m):
+		return m
 	return arp_note(step)
 
 
@@ -320,8 +364,54 @@ var timing_log: Array[Dictionary] = []
 
 func log_timing(press_ms: float, judge_ms: float, verdict: String) -> void:
 	timing_log.append({"press": press_ms, "judge": judge_ms, "v": verdict})
+	if absf(press_ms) <= ADAPT_MAX_PRESS_MS:
+		_adapt_log.append(press_ms)
+		if _adapt_log.size() > ADAPT_HITS:
+			_adapt_log.pop_front()
 	if timing_log.size() > 200:
 		timing_log.pop_front()
+
+
+## 自動對拍：校準值不準時，玩家會「每一下都偏同一邊」。倒下時看最近幾下（按錯的也算，只要離拍子不太遠），
+## 夠穩又明顯偏一邊，就把判定往玩家實際按的時機挪。忽早忽晚（只是沒按準）不會動；最多挪 ADAPT_LIMIT_MS。
+const ADAPT_HITS := 12
+const ADAPT_MIN_HITS := 8
+const ADAPT_MAX_PRESS_MS := 180.0
+const ADAPT_MIN_MS := 15.0
+const ADAPT_MAX_SPREAD_MS := 25.0
+const ADAPT_LIMIT_MS := 80.0
+var _adapt_log: Array[float] = []
+## 判定額外挪多少（負＝判定變早）。只動判定，不動畫面和音樂：畫面也跟著動的話，看畫面按的人會一直追著跑
+var judge_adjust_ms: float = 0.0
+
+
+func set_judge_adjust_ms(ms: float) -> void:
+	judge_adjust_ms = clampf(ms, -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
+	_adapt_log.clear()
+	_save()
+
+
+## 回傳這次挪了幾毫秒（負＝判定變早），0 = 沒動
+func adapt_offset() -> float:
+	if not persist_enabled or _adapt_log.size() < ADAPT_MIN_HITS:
+		return 0.0
+	var v := _adapt_log.duplicate()
+	v.sort()
+	var mid: float = v[v.size() / 2]
+	var dist: Array[float] = []
+	for e: float in v:
+		dist.append(absf(e - mid))
+	dist.sort()
+	if absf(mid) < ADAPT_MIN_MS or dist[dist.size() / 2] > ADAPT_MAX_SPREAD_MS:
+		return 0.0
+	var change := clampf(judge_adjust_ms + mid * 0.8, -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS) - judge_adjust_ms
+	if absf(change) < 5.0:
+		return 0.0
+	set_judge_adjust_ms(judge_adjust_ms + change)
+	## 先前的紀錄是用舊設定量的，換算成新設定，結算畫面的建議才不會重複修正
+	for e: Dictionary in timing_log:
+		e["press"] = float(e["press"]) - change
+	return change
 
 
 func reset_stats() -> void:
@@ -425,6 +515,8 @@ func set_quality(index: int, persist: bool = true) -> void:
 	if changed:
 		quality_changed.emit(quality)
 	if persist:
+		## 玩家自己選的
+		auto_quality.locked = true
 		_save()
 
 
@@ -567,17 +659,37 @@ func should_redraw_decor(every_key: String = "terrain_redraw_every") -> bool:
 	return every <= 1 or Engine.get_process_frames() % every == 0
 
 
+## 每一格出現的間隔要一樣長，看起來才順。
+## macOS 上引擎的垂直同步會讓間隔忽長忽短（120Hz 量到 7 ms、15 ms 交錯，平均差 6.5 ms）；
+## 系統本來就會合成畫面、不會撕裂，所以改成自己照螢幕更新率出圖（平均差 0.1 ms）。其他平台照舊用垂直同步。
+func apply_frame_pacing() -> void:
+	if OS.get_name() == "macOS" and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		var hz := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+		Engine.max_fps = roundi(hz) if hz > 1.0 else 60
+		return
+	Engine.max_fps = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+
+
+func _notification(what: int) -> void:
+	## 視窗搬到另一個螢幕（更新率可能不同）：回到視窗時重算一次
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_inside_tree():
+		apply_frame_pacing()
+
+
 func _apply_quality() -> void:
 	var q: Dictionary = QUALITIES[quality]
 	## 不鎖幀：效能靠減少動畫與裝飾密度，手感維持 120 物理步
-	Engine.max_fps = 0
+	apply_frame_pacing()
 	Engine.physics_ticks_per_second = int(q.get("physics_tps", 120))
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	auto_quality.apply_cap()
 	## 低畫質：固定用 1280×720（隨螢幕比例加寬）畫好再放大，不照螢幕原生解析度畫。
 	## 大螢幕、Windows 縮放 150% 的筆電上要畫的像素少好幾倍；網頁版聲音也和畫面同一條執行緒，畫面卡聲音就跟著卡
+	## 網頁版改由 AutoQuality 調整畫布解析度，不會整個糊掉
 	var root := get_tree().root if is_inside_tree() else null
 	if root:
-		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT if quality == 0 else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT if quality == 0 and not AutoQuality.can_scale() else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 
 
 ## 判定窗（秒）：在 x 拍前多久按下還算準
@@ -624,6 +736,38 @@ func skin_frame(pose: String, index: int = -1) -> Texture2D:
 
 ## 測試工具（機器人、截圖）把這個關掉：不寫存檔，避免同時跑好幾個測試時互相覆蓋、把假紀錄留在玩家存檔裡
 var persist_enabled: bool = true
+## 新版關卡的新動作彈出式示範（會暫停遊戲）：自動測試關掉
+var demo_popups: bool = true
+
+## 內建曲子（設定「關卡音樂」切換，所有關卡共用）：都是 120 BPM、32 秒循環
+const TRACKS: Array[Dictionary] = [
+	{"name": "原本節拍", "path": "res://assets/music/beat_loop.wav"},
+	{"name": "01 暗戀", "path": "res://assets/music/story/level01_crush.wav"},
+	{"name": "02 追求", "path": "res://assets/music/story/level02_pursuit.wav"},
+	{"name": "03 告白", "path": "res://assets/music/story/level03_confession.wav"},
+	{"name": "04 熱戀 12/8", "path": "res://assets/music/story/level04_in_love_12-8.wav"},
+	{"name": "05 日常", "path": "res://assets/music/story/level05_everyday.wav"},
+	{"name": "06 疏遠", "path": "res://assets/music/story/level06_drifting.wav"},
+	{"name": "07 現實", "path": "res://assets/music/story/level07_reality.wav"},
+	{"name": "08 分手", "path": "res://assets/music/story/level08_breakup.wav"},
+	{"name": "09 之後", "path": "res://assets/music/story/level09_after.wav"},
+	{"name": "10 自己", "path": "res://assets/music/story/level10_myself.wav"},
+	{"name": "11 現實與分手", "path": "res://assets/music/story/level11_collision.wav"},
+	{"name": "12 迴光返照", "path": "res://assets/music/story/level12_finale.wav"},
+]
+var track: int = 0
+
+
+func set_track(index: int) -> void:
+	track = posmod(index, TRACKS.size())
+	_apply_track()
+	_save()
+
+
+func _apply_track() -> void:
+	if track == 0 and Conductor.builtin_name == "內建音樂":
+		return
+	Conductor.set_builtin_track(String(TRACKS[track]["path"]), "內建音樂" if track == 0 else String(TRACKS[track]["name"]))
 
 
 func _save() -> void:
@@ -633,9 +777,14 @@ func _save() -> void:
 	cfg.set_value("settings", "level_order_version", 4)
 	cfg.set_value("settings", "skin", skin)
 	cfg.set_value("settings", "difficulty", difficulty)
-	cfg.set_value("settings", "quality", quality)
+	cfg.set_value("settings", _quality_key(), quality)
+	cfg.set_value("settings", "resolution_cap", auto_quality.cap_index)
+	cfg.set_value("settings", "quality_locked", auto_quality.locked)
 	cfg.set_value("settings", "visual_theme", visual_theme)
-	cfg.set_value("settings", "audio_offset_ms", audio_offset_ms)
+	cfg.set_value("settings", _offset_key(), audio_offset_ms)
+	cfg.set_value("settings", _offset_key() + "_judge", judge_adjust_ms)
+	cfg.set_value("settings", "track", track)
+	cfg.set_value("settings", _offset_key() + "_done", calibration_done)
 	cfg.set_value("settings", "calibration_done", calibration_done)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
@@ -655,9 +804,10 @@ func _save() -> void:
 
 func _load_records() -> void:
 	var cfg := ConfigFile.new()
-	## 手機（網頁版在手機上、或原生手機版）預設低畫質，電腦網頁中、桌機高
-	var mobile := OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")
-	var default_quality := 0 if mobile else (1 if OS.has_feature("web") else 2)
+	## 大家都從最高畫質開始，跑不動由 AutoQuality 往下調。手機解析度從 1080 起
+	var default_quality := QUALITIES.size() - 1
+	if OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		auto_quality.cap_index = 1
 	if cfg.load(SAVE_PATH) != OK:
 		quality = default_quality
 		return
@@ -665,10 +815,14 @@ func _load_records() -> void:
 	## 舊存檔選了已經拿掉的「自由」（第 3 個）就改回普通
 	var saved_difficulty := int(cfg.get_value("settings", "difficulty", 1))
 	difficulty = saved_difficulty if saved_difficulty >= 0 and saved_difficulty < DIFFICULTIES.size() else 1
-	quality = clampi(int(cfg.get_value("settings", "quality", default_quality)), 0, QUALITIES.size() - 1)
+	quality = clampi(int(cfg.get_value("settings", _quality_key(), default_quality)), 0, QUALITIES.size() - 1)
+	auto_quality.cap_index = clampi(int(cfg.get_value("settings", "resolution_cap", auto_quality.cap_index)), 0, AutoQuality.CAPS.size() - 1)
+	auto_quality.locked = bool(cfg.get_value("settings", "quality_locked", false))
 	visual_theme = 0
-	audio_offset_ms = clampf(float(cfg.get_value("settings", "audio_offset_ms", 0.0)), AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
-	calibration_done = bool(cfg.get_value("settings", "calibration_done", false))
+	audio_offset_ms = clampf(float(cfg.get_value("settings", _offset_key(), 0.0)), AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
+	judge_adjust_ms = clampf(float(cfg.get_value("settings", _offset_key() + "_judge", 0.0)), -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
+	track = clampi(int(cfg.get_value("settings", "track", 0)), 0, TRACKS.size() - 1)
+	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
 	auto_run = true
@@ -730,11 +884,15 @@ func _setup_input() -> void:
 	_add_action("move_right", [KEY_RIGHT, KEY_D], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
 	_add_action("up", [KEY_UP, KEY_W], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_LEFT_Y, -1.0]])
 	_add_action("down", [KEY_DOWN, KEY_S], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_LEFT_Y, 1.0]])
+	## PS5 手把：× 跳、R2 衝刺（長音＝按住 R2，到尾端放開）
 	_add_action("jump", [KEY_SPACE], [JOY_BUTTON_A])
-	_add_action("dash", [KEY_C, KEY_SHIFT, KEY_L], [JOY_BUTTON_B], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_add_action("dash", [KEY_C, KEY_SHIFT, KEY_L], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_add_action("restart", [KEY_R], [JOY_BUTTON_BACK])
 	_add_action("confirm", [KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_START])
-	_add_action("back", [KEY_ESCAPE], [JOY_BUTTON_GUIDE])
+	## PS5 手把：○ 返回。遊戲中 ○ 不暫停（離 ✕ 太近、容易誤按），用 Options 鍵
+	_add_action("back", [KEY_ESCAPE], [JOY_BUTTON_B])
+	_add_action("pad_cancel", [], [JOY_BUTTON_B])
+	_add_action("pad_options", [], [JOY_BUTTON_START])
 	_add_action("guide", [KEY_H, KEY_TAB], [JOY_BUTTON_Y])
 	_add_action("use_item", [KEY_V], [JOY_BUTTON_X])
 	_add_action("easier", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
@@ -745,6 +903,18 @@ func _setup_input() -> void:
 	_add_action("section_next", [KEY_PERIOD, KEY_PAGEDOWN], [])
 	_add_action("calibrate", [KEY_O], [JOY_BUTTON_RIGHT_STICK])
 	_add_action("music_setup", [KEY_M], [])
+
+
+## 最後用的是手把還是鍵盤滑鼠：畫面上的按鍵名稱跟著換（UiKit.key_text）
+var using_pad: bool = false
+
+
+## 由 Conductor 的 _input 呼叫（暫停時也要收得到）
+func note_device(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
+		using_pad = true
+	elif event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch:
+		using_pad = false
 
 
 func _add_action(action: String, keys: Array, buttons: Array, axes: Array = []) -> void:

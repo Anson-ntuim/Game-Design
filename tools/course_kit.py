@@ -221,12 +221,15 @@ def stepped_islands(script, steps, end_beat, right, final_top):
         after = jumps[j - 1]
         if air:
             b, k = air[-1]
-            after = b + (0.45 if k in ("dash", "ring") else 0.0)
+            ## 音符常在腳剛好回到地面高度時踩：從踩完、已經往上飛之後才找落點，不然地板會蓋到音符底下
+            after = b + (0.45 if k in ("dash", "ring") else 0.3 if ORB_MUST_MATTER else 0.0)
         _, _, fall = place_notes(START, solids, script, end_beat, right)
         x_cross = feet_cross(fall, top * TILE, after)
         assert x_cross is not None, ("掉不到這個高度", kind, rise, after)
         found = None
-        for c0 in (int((x_cross - 12) // TILE) - 1, int((x_cross - 12) // TILE)):
+        edge = int((x_cross - 12) // TILE)
+        ## 踩完音符才落地的地板：先試離音符遠一格的左緣
+        for c0 in ((edge, edge - 1) if ORB_MUST_MATTER and kind != "final" and air and air[-1][1] == "orb" else (edge - 1, edge)):
             if c0 * TILE <= islands[-1][1] * TILE + 2 * TILE:
                 continue
             catch = island_rect(c0, c0 + 400, top, kind)
@@ -259,6 +262,42 @@ def _floor_kinds(floor):
             return {step[0] for step in floor}
         return set(floor)
     return set()
+
+
+## 大音符一定要有意義：把它換成一般音符（地形不變）必須過不去（間隔要夠大，非跳高不可）。
+## 新版關卡打開（campaign.level11 起）；舊關卡保持原樣只印警告
+BIG_ORB_MUST_MATTER = False
+
+
+def _check_big_orbs(course, name):
+    for i, o in enumerate(course.orbs):
+        if getattr(o, "kind", "") != "high":
+            continue
+        o.kind = ""
+        res = course.outcome(course.script)
+        o.kind = "high"
+        if res is None:
+            print(f"  大音符 #{i}：換成一般音符也過得去（沒有意義）")
+            assert not BIG_ORB_MUST_MATTER, (name, "大音符換成一般音符也過得去：間隔拉大，或改放在中間", i)
+        else:
+            print(f"  大音符 #{i}：換成一般音符會失敗 ✓")
+
+
+## 音符一定要有意義：任何一顆音符不踩，接下來就不能落在任何地板上（一定掉進坑裡）。
+## 新版關卡打開；舊關卡不檢查
+ORB_MUST_MATTER = False
+
+
+def _check_orbs_needed(course, name):
+    if not ORB_MUST_MATTER:
+        return
+    for i, (b, k, _) in enumerate(course.script):
+        if k != "orb":
+            continue
+        sim = course.sim(course.script[:i], b + 6)
+        hit = first_hit(sim, course.lasers, course.pistons, hazards=course.hazards)
+        assert hit or sim.y > 18 * TILE, (name, "不踩音符也會落在地板上：移開地板或拿掉音符", b, round(sim.x / TILE, 1))
+    print("  每顆音符不踩都會掉下去 ✓")
 
 
 def section(pat, name, script, hint, *, gates=(), pistons=(), crates=(), lasers=True,
@@ -338,6 +377,10 @@ def _section_body(pat, name, script, hint, *, gates=(), pistons=(), crates=(), l
         islands = []
         for i, (x0, x1, b0, b1) in enumerate(spans):
             c0 = 0 if i == 0 else (int((x0 + 8) // TILE) if compact_islands else int((x0 - 12) // TILE) - 1)
+            ## 踩完音符才落地的中間地板：左緣貼著落點，離音符越遠越好（終點由 far_landing 往後退，再退就落不到）
+            before = [k for b, k, _ in script if b < b0 - 0.05]
+            if ORB_MUST_MATTER and not compact_islands and 0 < i < len(spans) - 1 and before and before[-1] == "orb":
+                c0 += 1
             c1 = max(c0, int((x1 - 8 if compact_islands else x1 + 12) // TILE))
             if compact_islands and i > 0:
                 previous = [k for b, k, h in script if b < b0]
@@ -400,7 +443,8 @@ def _section_body(pat, name, script, hint, *, gates=(), pistons=(), crates=(), l
                 # 整排尖刺：在島上的每一下起跳那拍彈出（人要在空中），最後一下起跳後半拍再彈一次，停下來會被刺到
                 js = [b for (b, k, _) in script if k == "jump" and b0 - 0.01 <= b <= b1 + 0.05]
                 for c in range(c0 + 1, c1 + 1):
-                    spike_beats.setdefault((c, top - 1), set()).update(js[:-1] + [js[-1] + 0.5])
+                    ## 尖刺節奏要每 4 拍重複（關卡會折成 4 拍一輪）：起跳後半拍彈出，4 拍後同一個位置再彈一次（人早就離開了）
+                    spike_beats.setdefault((c, top - 1), set()).update(js[:-1] + [js[-1] + 0.5, js[-1] + 4.5])
         elif kind == "melody":
             notes = melody_notes(b0, b1)
             course.platforms.append(MelodyPlatform(c0, c1, top, notes))
@@ -543,6 +587,8 @@ def _section_body(pat, name, script, hint, *, gates=(), pistons=(), crates=(), l
         if ev[0] == "dash" and ev[3] >= stand_y - 40.0:
             assert False, (name, "衝刺時還站在／貼近地面", round(ev[1], 2), round(ev[3] / TILE, 2))
     course.verify()
+    _check_big_orbs(course, name)
+    _check_orbs_needed(course, name)
     if audit_air:
         # 不能只看「最後有抵達」：每個譜面動作都必須真的觸發，尤其不能把音符按成地面跳。
         for b, kind, _hold in script:

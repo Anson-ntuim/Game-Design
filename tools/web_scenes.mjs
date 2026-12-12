@@ -1,0 +1,107 @@
+// web_test.mjs 的情境。進場時已經按過開頭畫面，停在「校正」或主選單。
+export async function look({ shot, sleep, key }) {
+	for (let i = 1; i < 6; i++) { await shot("look" + i); await key("Escape"); await sleep(900); }
+}
+// 校正畫面開著聽 70 秒：跨過循環，拍子有沒有滑掉
+export async function calib({ sleep, sync, shot, fps }) {
+	await shot("calib"); await sleep(3000); await sync("前 3 秒"); await sleep(30000); await sync("之後 30 秒"); await sleep(35000); await sync("再 35 秒"); await fps("校正畫面");
+}
+// 只看聲音本身：音樂每繞一圈，起音在半拍格子上的位置有沒有往後滑（舊版也能跑）
+export async function loop({ sleep, ev, med, shot, key }) {
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1500); await shot("loop"); await ev("window.__on=[]");
+	let base = null;
+	for (let i = 1; i <= 4; i++) {
+		await sleep(32000);
+		const on = JSON.parse(await ev("JSON.stringify(window.__on)")); await ev("window.__on=[]");
+		const c = base ?? on[on.length >> 1], off = on.map((t) => { const d = ((t - c) % 0.25 + 0.375) % 0.25 - 0.125; return d * 1000; });
+		base = base ?? c + med(off) / 1000;
+		console.log(`第 ${i} 圈：音樂比一開始的拍子格晚 ${med(on.map((t) => (((t - base) % 0.25 + 0.375) % 0.25 - 0.125) * 1000)).toFixed(1)} ms（${on.length} 個起音）`);
+	}
+}
+async function enter({ key, sleep, shot }, level) {
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	await key("ArrowDown"); await key("Enter"); await sleep(600);          // 選擇關卡
+	await key(`Digit${level}`); await sleep(5000); await key("Enter"); await sleep(800); await shot("lv" + level);
+}
+// 進關卡：拍子、暫停兩次、幀率。--level 是選關畫面第幾張（1 新01、2 新02、3 新02B、4 新03、5 新03B）
+export async function play(t) {
+	const { key, sleep, sync, fps, ev, shot, med } = t;
+	const i = process.argv.indexOf("--level"); await enter(t, i > 0 ? process.argv[i + 1] : 4);
+	const renderer = await ev("(()=>{const g=document.createElement('canvas').getContext('webgl2');const x=g.getExtension('WEBGL_debug_renderer_info');return g.getParameter(x.UNMASKED_RENDERER_WEBGL)})()");
+	console.log("顯示卡", renderer);
+	await ev("window.__on=[];window.__probe=[];window.__frames=[]");
+	await sleep(12000); await stats(t, "遊戲中"); await fps("遊戲中");
+	for (let n = 1; n <= 3; n++) {
+		await key("Escape"); await sleep(1500 + n * 700); await key("Escape"); await sleep(3500);
+		await ev("window.__on=[];window.__probe=[]"); await sleep(6000); await stats(t, `第 ${n} 次暫停後`);
+	}
+	await shot("play_end");
+}
+// 音樂不是每拍都有乾淨的鼓點：改看播放器的真實位置和遊戲的拍子
+async function stats({ ev, fmt }, label) {
+	const r = JSON.parse(await ev("JSON.stringify((window.__truth||(()=>[]))())"));
+	const p = JSON.parse(await ev("JSON.stringify(window.__probe||[])"));
+	const ms = p.map((x) => x[4]).filter((x) => x > 0), err = p.map((x) => x[5]).filter((x) => x !== undefined && x !== null);
+	console.log(`${label}：拍子和播放位置差（ms）${fmt(err)}；每幀腳本 ${fmt(ms)} ms`);
+	await ev("window.__probe=[]");
+}
+// 模擬玩家：聽到每一拍後固定晚 LATE 毫秒按空白鍵（等於瀏覽器沒報的藍牙延遲），校正結果應該就是 LATE
+export async function tap({ key, sleep, shot, ev, logs: t_logs }) {
+	const i = process.argv.indexOf("--late"), late = i > 0 ? Number(process.argv[i + 1]) : 120;
+	await key("KeyR"); await sleep(500); await key("Escape"); await sleep(800); await key("Escape"); await sleep(800);
+	await ev("document.getElementById('canvas').focus()");
+	await ev(`(()=>{const cv=document.getElementById('canvas');window.__tap=(code,key)=>{for(const t of ['keydown','keyup']){cv.dispatchEvent(new KeyboardEvent(t,{code,key,bubbles:true,cancelable:true}))}};
+		window.__auto=(ms)=>{let last=Math.floor((HeartAudio.heard()-ms/1000)*2);clearInterval(window.__iv);window.__iv=setInterval(()=>{const b=Math.floor((HeartAudio.heard()-ms/1000)*2);if(b>last){last=b;const h=HeartAudio.heard()*2;(window.__late=window.__late||[]).push((h-Math.round(h))*500);window.__tap('Space',' ')}},1)}})()`);
+	await key("KeyO"); await sleep(1500); await shot("tap0"); await key("Space"); await sleep(400);
+	if (process.argv.includes("--mobile")) {   // 觸控：點畫面中央
+		await ev(`(()=>{const cv=document.getElementById('canvas');window.__tap=()=>{for(const t of ['touchstart','touchend']){const o=new Touch({identifier:1,target:cv,clientX:innerWidth/2,clientY:innerHeight/2});cv.dispatchEvent(new TouchEvent(t,{touches:t==='touchstart'?[o]:[],changedTouches:[o],bubbles:true,cancelable:true}))}}})()`);
+	}
+	if (process.argv.includes("--slow")) { await ev("(()=>{const f=()=>{const e=performance.now()+30;while(performance.now()<e);requestAnimationFrame(f)};f()})()"); }
+	await ev(`window.__auto(${late})`); await sleep(11500); await ev("clearInterval(window.__iv)"); await sleep(300);
+	if (process.argv.includes("--taps")) { console.log("按下", await ev("window.__late.map(x=>x.toFixed(1)).join(' ')")); console.log("遊戲", t_logs.filter((x) => x.includes("TAP")).map((x) => x.split(" ")[2]).join(" ")); }
+	const l = JSON.parse(await ev("JSON.stringify(window.__late)")).slice(0, 12).sort((a, b) => a - b); console.log(`實際按晚了 中位 ${((l[5] + l[6]) / 2).toFixed(1)} ms（${l[0].toFixed(0)}～${l.at(-1).toFixed(0)}）`); await shot("tap1");
+}
+// 自動畫質：先讓每幀的負擔和像素量成正比（降解析度有用），再換成固定鎖 30 幀（降什麼都沒用，應該還原）
+export async function quality(t) {
+	const { ev, sleep, shot } = t, size = () => ev("document.getElementById('canvas').width+'x'+document.getElementById('canvas').height+' cap='+window.__heartCap");
+	console.log("剛開始", await size()); await enter(t, 4); console.log("進關卡", await size());
+	await ev("window.__slow=1;(()=>{const f=()=>{const c=document.getElementById('canvas'),e=performance.now()+(window.__slow===2?30:window.__slow?c.width*c.height/60000:0);while(performance.now()<e);requestAnimationFrame(f)};f()})()");
+	for (let i = 0; i < 6; i++) { await sleep(5000); console.log(`像素太多 ${(i + 1) * 5} 秒`, await size()); }
+	await shot("quality_low"); await ev("window.__slow=2");
+	for (let i = 0; i < 5; i++) { await sleep(5000); console.log(`鎖 30 幀 ${(i + 1) * 5} 秒`, await size()); }
+	await ev("window.__slow=0"); await sleep(500);
+}
+// 進關那一刻和開跑後的順暢度（--level 同上，6 新04、7 新04B、8 新05）
+export async function smooth({ key, sleep, shot, ev, fps }) {
+	const i = process.argv.indexOf("--level"), level = i > 0 ? process.argv[i + 1] : 8;
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	await key("ArrowDown"); await key("Enter"); await sleep(600); for (let k = 1; k < Number(level); k++) { await key("ArrowRight"); }
+	await sleep(2000); await ev("window.__frames=[]"); await key("Enter"); await sleep(4000); await fps("按開始後 4 秒"); await shot("smooth_" + level);
+	await sleep(9000); await fps("遊戲中 9 秒"); await shot("smooth_end_" + level);
+}
+// 進 --level 那關，第一段照「耳朵聽到的拍子」晚 --late 毫秒按空白鍵，看遊戲記下的早晚（除錯版匯出的 window.__judge）
+export async function judge({ key, sleep, shot, ev, med }) {
+	const o = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? Number(process.argv[i + 1]) : d; };
+	const level = o("level", 1), late = o("late", 0);
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	await key("ArrowDown"); await key("Enter"); await sleep(600);
+	await ev(`(()=>{const cv=document.getElementById('canvas');window.__p=[];let last=null;window.__iv=setInterval(()=>{const h=HeartAudio.heard()-(${late})/1000;if(h<0){last=null;return}const b=Math.floor(h*2);if(last!==null&&b>last){window.__p.push([performance.now(),b,(h*2-b)*500]);for(const t of ['keydown','keyup'])cv.dispatchEvent(new KeyboardEvent(t,{code:'Space',key:' ',bubbles:true,cancelable:true}))}last=b},1)})()`);
+	await key(`Digit${level}`); await sleep(25000); await shot("judge_" + level); await ev("clearInterval(window.__iv)");
+	const j = JSON.parse(await ev("JSON.stringify(window.__judge||[])"));
+	const d = j.map((b) => (b - Math.round(b)) * 500); console.log(`遊戲收到 ${j.length} 下；記成晚 ${d.length ? med(d).toFixed(1) : "?"} ms（${Math.min(...d).toFixed(1)}～${Math.max(...d).toFixed(1)}），實際晚 ${late} ms`);
+}
+// 遊戲自己發的聲音（倒數、音符提示音、打中的聲音）和音樂拍子差多少：把音樂靜音，只錄其他聲音
+export async function cues({ key, sleep, shot, ev, med }) {
+	const o = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? Number(process.argv[i + 1]) : d; };
+	const level = o("level", 8), taps = process.argv.includes("--press");
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	await key("ArrowDown"); await key("Enter"); await sleep(600); await key(`Digit${level}`); await sleep(2500);
+	await ev(`(()=>{const v=HeartAudio.volume;HeartAudio.volume=()=>v(0);v(0);window.__m=[];window.__on=[];window.__iv=setInterval(()=>{const c=window.__heartCtx;window.__m.push([c.currentTime,HeartAudio.heard()+HeartAudio.latency()])},5)})()`);
+	await sleep(1000); await ev("window.__on=[]");
+	if (taps) { await ev(`(()=>{const cv=document.getElementById('canvas');window.__pt=[];let n=0;window.__iv2=setInterval(()=>{window.__pt.push(window.__heartCtx.currentTime);for(const t of ['keydown','keyup'])cv.dispatchEvent(new KeyboardEvent(t,{code:'Space',key:' ',bubbles:true,cancelable:true}))},1310)})()`); }
+	await sleep(25000); await shot("cues_" + level);
+	const { on, m, pt } = JSON.parse(await ev("JSON.stringify({on:window.__on,m:window.__m,pt:window.__pt||[]})"));
+	if (taps) { const d = pt.map((t) => Math.min(...on.filter((x) => x > t).map((x) => x - t)) * 1000).filter((x) => x < 250); console.log(`按下到遊戲送出聲音 ${med(d).toFixed(1)} ms（${d.map((x) => x.toFixed(0)).join(" ")}）`); return; }
+	const d = on.map((t) => { const i = m.findIndex((x) => x[0] >= t); if (i < 0) { return null; } const p = m[i][1] + (t - m[i][0]); return (p * 2 - Math.round(p * 4) / 2) * 500; }).filter((x) => x !== null);
+	console.log(`提示音比音樂晚（ms）中位 ${med(d).toFixed(1)}：${d.map((x) => x.toFixed(0)).join(" ")}`);
+}

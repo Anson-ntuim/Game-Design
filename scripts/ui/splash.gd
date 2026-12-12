@@ -31,7 +31,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var pressed: bool = (event is InputEventKey and event.pressed and not event.echo) \
+	var pressed: bool = (event is InputEventJoypadButton and event.pressed) or (event is InputEventKey and event.pressed and not event.echo) \
 		or (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed)
 	if not pressed:
 		return

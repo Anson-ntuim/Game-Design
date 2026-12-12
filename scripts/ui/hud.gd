@@ -13,10 +13,8 @@ void fragment() {
 	COLOR = vec4(0.0, 0.0, 0.02, amount * 0.97 * smoothstep(radius, radius * 2.2, d));
 }
 "
-const CONTROLS_A := [[["空白鍵"], "跳"], [["C", "Shift"], "衝刺"]]
-const CONTROLS_B := [[["↑"], "看示範"], [["[", "]"], "畫質"], [["R"], "重來"], [["Esc"], "暫停"]]
-## 手機：按畫面右半邊跳、左半邊衝刺
-const CONTROLS_TOUCH := [[["右半邊"], "跳"], [["左半邊"], "衝刺"], [["上方圓鈕"], "暫停"]]
+const CONTROLS := [[["空白鍵"], "跳"], [["Shift"], "衝刺"], [["Esc"], "暫停"]]
+const PAD_CONTROLS := [[["×"], "跳"], [["R2"], "衝刺"], [["Options"], "暫停"]]
 const TIP_TIME := 6.0
 const TIP_COLOR := Color(1.0, 0.45, 0.5)
 const SAKURA_ROSE := Color("e6a0b7")
@@ -167,7 +165,7 @@ func set_gravity(strength: float) -> void:
 ## 手機上教學文字的按鍵改成觸控說法
 static func touch_text(text: String) -> String:
 	if not TouchControls.wanted():
-		return text
+		return UiKit.key_text(text)
 	return text.replace("空白鍵", "畫面右邊").replace("C／Shift", "畫面左邊").replace("Shift", "畫面左邊")
 
 
@@ -203,6 +201,8 @@ func show_checkpoint_notice() -> void:
 ## data：time、deaths、judge、new_record、best_time、best_deaths、has_next
 func show_results(data: Dictionary) -> void:
 	_results = data
+	_offset_change = GameState.suggested_offset_change()
+	_offset_applied = false
 	_results_t = 0.0
 	_results_sfx = -1
 	_gauge_passed = 0
@@ -279,12 +279,13 @@ func _draw_progress(safe: Rect2, _edge: Color, lift: float) -> void:
 	var total := int(info["total"])
 	var seg_w := 18.0
 	var segs_w := total * (seg_w + 4.0)
-	var box := Rect2(safe.position.x, safe.position.y - lift, 64.0 + segs_w + 14.0, 54.0)
+	var code := LevelData.level_code(GameState.level_index)
+	var chip_w := maxf(42.0, UiKit.width_of(code, 17) + 22.0)
+	var box := Rect2(safe.position.x, safe.position.y - lift, 22.0 + chip_w + segs_w + 14.0, 54.0)
 	_capsule(box, Color(UiKit.NIGHT, 0.8))
-	var chip := Rect2(box.position + Vector2(8, 8), Vector2(42, 38))
+	var chip := Rect2(box.position + Vector2(8, 8), Vector2(chip_w, 38))
 	_capsule(chip, UiKit.PINK)
-	_view.draw_string(UiKit.display_font(700), Vector2(chip.position.x, chip.get_center().y + 7), LevelData.level_code(GameState.level_index),
-		HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 18, UiKit.INK)
+	UiKit.text(_view, Vector2(chip.position.x, chip.get_center().y + 6), chip.size.x, code, 17, UiKit.INK, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.4))
 	var cur := int(info["index"])
 	for i in total:
 		var col := Color(1, 1, 1, 0.25)
@@ -292,7 +293,7 @@ func _draw_progress(safe: Rect2, _edge: Color, lift: float) -> void:
 			col = UiKit.PINK
 		elif i == cur:
 			col = UiKit.YELLOW
-		var r := Rect2(box.position.x + 62 + i * (seg_w + 4.0), box.position.y + 24, seg_w, 6)
+		var r := Rect2(chip.end.x + 12 + i * (seg_w + 4.0), box.position.y + 24, seg_w, 6)
 		_capsule(r, col)
 
 	if _checkpoint_timer > 0.0:
@@ -306,9 +307,8 @@ func _draw_progress(safe: Rect2, _edge: Color, lift: float) -> void:
 		UiKit.text(_view, tag.position + Vector2(28, 18), -1, label, 15, Color(UiKit.TEXT, alpha))
 
 
-## 右上：倒下次數（愛心）＋判定難度；輕重力時多一顆「輕重力」膠囊
+## 右上：倒下次數（愛心）；輕重力時多一顆「輕重力」膠囊
 func _draw_stats(safe: Rect2, _edge: Color, lift: float) -> void:
-	var judge := String(GameState.DIFFICULTIES[GameState.difficulty]["name"])
 	var deaths := str(GameState.deaths)
 	var w := 30.0 + UiKit.width_of("倒下", 15) + 8.0 + UiKit.width_of(deaths, 20) + 18.0
 	var box := Rect2(safe.end.x - w, safe.position.y - lift, w, 46)
@@ -320,10 +320,6 @@ func _draw_stats(safe: Rect2, _edge: Color, lift: float) -> void:
 	_view.draw_set_transform(Vector2.ZERO)
 	UiKit.text(_view, box.position + Vector2(38, 29), -1, "倒下", 15, UiKit.TEXT)
 	UiKit.text(_view, box.position + Vector2(46 + UiKit.width_of("倒下", 15), 30), -1, deaths, 20, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
-	var jw := UiKit.width_of(judge, 13) + 24.0
-	var jbox := Rect2(box.position.x - jw - 8, box.position.y + 8, jw, 30)
-	_capsule(jbox, Color(UiKit.NIGHT, 0.8))
-	UiKit.text(_view, Vector2(jbox.position.x, jbox.position.y + 20), jw, judge, 13, UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	var lit_g := UiKit.gravity_lightness(_gravity)
 	if lit_g > 0.02:
 		var glabel := UiKit.gravity_label(_gravity)
@@ -465,13 +461,9 @@ func _draw_controls(safe: Rect2, _edge: Color, lift: float) -> void:
 		var r := Rect2(safe.position.x, y0 - 176, sw, 30)
 		_capsule(r, Color(UiKit.NIGHT, 0.8))
 		UiKit.text(_view, Vector2(r.position.x, r.position.y + 20), sw, status, 13, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
-	if GameState.level_index == 0:
-		## 節拍軌在下方中央，按鍵說明放在它上面一點的左側
-		if TouchControls.wanted():
-			UiKit.key_hints(_view, safe.position.x + 170.0, y0 - 136, CONTROLS_TOUCH, UiKit.LINE, 0.75, HORIZONTAL_ALIGNMENT_LEFT, 12)
-		else:
-			UiKit.key_hints(_view, safe.position.x, y0 - 136, CONTROLS_A, UiKit.LINE, 0.75, HORIZONTAL_ALIGNMENT_LEFT, 12)
-			UiKit.key_hints(_view, safe.position.x, y0 - 106, CONTROLS_B, UiKit.LINE, 0.75, HORIZONTAL_ALIGNMENT_LEFT, 12)
+	## 手機的跳、衝刺、暫停按鈕上面就有字，不用再寫一次
+	if GameState.level_index == LevelData.menu_levels()[0] and not TouchControls.wanted():
+		UiKit.key_hints(_view, safe.position.x, y0 - 28, PAD_CONTROLS if GameState.using_pad else CONTROLS, UiKit.LINE, 0.9, HORIZONTAL_ALIGNMENT_LEFT, 13)
 
 
 ## 膠囊外框每幀畫好幾次：共用一個 StyleBoxFlat（draw_style_box 當下就把形狀畫進去，改參數不影響畫過的），不要每次 new
@@ -620,6 +612,42 @@ func _draw_beat_bar(safe: Rect2, _edge: Color) -> void:
 		_live.draw_circle(Vector2(x, c.y), (7.0 + 4.0 * p) if on else 4.5, Color(col, 0.95 if on else 0.3))
 
 
+## 結算：這一關整體按得偏早或偏晚時，問要不要一鍵把延遲調好（↑ 或點一下）
+var _offset_change: float = 0.0
+var _offset_applied: bool = false
+
+
+func offset_tip_rect() -> Rect2:
+	return Rect2(100, 400, 440, 92)
+
+
+func offset_tip_active() -> bool:
+	return not _results.is_empty() and not _offset_applied and absf(_offset_change) > 0.5 and not results_animating()
+
+
+func apply_offset_tip() -> void:
+	if not offset_tip_active():
+		return
+	GameState.set_judge_adjust_ms(GameState.judge_adjust_ms + _offset_change)
+	GameState.timing_log.clear()
+	_offset_applied = true
+	GameState.play_sfx("pluck", 12.0, -6.0)
+
+
+func _draw_offset_tip(k: float) -> void:
+	if absf(_offset_change) <= 0.5 or k <= 0.0:
+		return
+	var r := offset_tip_rect()
+	UiKit.panel(_view, r, UiKit.CYAN, 0.0, k, 14.0, Color(UiKit.CARD, 0.95 * k))
+	if _offset_applied:
+		UiKit.text(_view, r.position + Vector2(20, 54), -1, "調好了，下一關會更準", 20, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.7))
+		return
+	UiKit.text(_view, r.position + Vector2(20, 34), -1, "你這關整體按得偏%s %d 毫秒" % ["晚" if _offset_change > 0.0 else "早", roundi(absf(_offset_change))],
+		18, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.7))
+	UiKit.text(_view, r.position + Vector2(20, 66), -1, "點這裡幫你對準" if TouchControls.wanted() else "按 ↑ 幫你對準（常常是耳機或喇叭的延遲）",
+		15, Color(UiKit.CYAN, k))
+
+
 ## 結算畫面下方三個按鈕（選關／再玩一次／下一關）的位置；pos 落在哪一顆就回傳 0～2，都沒有回傳 -1（給觸控用）
 func result_button_at(pos: Vector2) -> int:
 	if _results.is_empty():
@@ -726,6 +754,14 @@ func _draw_results(size: Vector2, edge: Color) -> void:
 	_view.draw_string(UiKit.title_font(), Vector2.ZERO, head, HORIZONTAL_ALIGNMENT_LEFT, -1, 96, Color(UiKit.TEXT, ha))
 	_view.draw_set_transform(Vector2.ZERO)
 
+	## CLEAR! 下面：哪一關、離下一個評等還差多少
+	var sub := _res_phase(RES_CARD, 0.4)
+	UiKit.text(_view, Vector2(100, 306), -1, "%s　%s" % [LevelData.level_code(GameState.level_index),
+		String(LevelData.level_info(GameState.level_index).get("desc", ""))], 26, Color(UiKit.TEXT, sub), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+	UiKit.text(_view, Vector2(100, 344), 480, _next_rank_text(), 18, Color(UiKit.YELLOW, _res_phase(RES_RECORD, 0.4)))
+
+	_draw_offset_tip(_res_phase(RES_BUTTONS, 0.3))
+
 	## 成績卡：從右邊滑進來
 	var ck := _res_phase(RES_CARD, 0.4)
 	var slide := ease(ck, 0.25)
@@ -830,13 +866,54 @@ func _draw_results(size: Vector2, edge: Color) -> void:
 		return
 	var bw := (box.size.x - 64.0 - 20.0) / 3.0
 	var labels := ["Esc　選關", "R　再玩一次", ("Enter　下一關" if _results["has_next"] else "Enter　選關")]
+	if TouchControls.wanted():
+		labels = ["選關", "再玩一次", "下一關" if _results["has_next"] else "選關"]
+	var hover := result_button_at(_view.get_local_mouse_position()) if not TouchControls.wanted() else -1
 	for i in 3:
 		var r := Rect2(p.x + 32.0 + i * (bw + 10.0), box.end.y - 88 + (1.0 - ease(bk, 0.4)) * 20.0, bw, 56)
 		if i == 2:
-			UiKit.solid_button(_view, r, labels[i], UiKit.PINK, UiKit.PINK_DARK, 17, bk)
+			UiKit.solid_button(_view, r, labels[i], UiKit.PINK.lightened(0.12) if hover == i else UiKit.PINK, UiKit.PINK_DARK, 17, bk)
 		else:
-			UiKit.panel(_view, r, UiKit.LINE, 0.0, bk, 10.0, Color(UiKit.NIGHT, 0.9 * bk))
+			UiKit.panel(_view, r, UiKit.PINK, 1.0 if hover == i else 0.0, bk, 10.0, Color(UiKit.NIGHT, 0.9 * bk))
 			UiKit.text(_view, Vector2(r.position.x, r.position.y + 35), r.size.x, labels[i], 16, Color(UiKit.TEXT, bk), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## 離下一個評等還差幾分，以及最有效的補分方向
+func _next_rank_text() -> String:
+	var score := float(_results.get("score", 0.0))
+	for m in GAUGE_MARKS:
+		if score < float(m[0]) - 0.001:
+			var why := "少倒下幾次" if int(_results["deaths"]) > 0 else "把 GOOD 按成 PERFECT"
+			return "再 %d 分就是 %s，試著%s" % [ceili(float(m[0]) - score), String(m[1]), why]
+	return "滿分！這關已經沒有更高的評等了"
+
+
+## 滑鼠點結算畫面的按鈕＝按對應的鍵（觸控由 TouchControls 處理）
+func _input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT or _results.is_empty() or TouchControls.wanted():
+		return
+	if mb.pressed:
+		if offset_tip_active() and offset_tip_rect().has_point(mb.position):
+			apply_offset_tip()
+			return
+		var i := result_button_at(mb.position)
+		_held_action = ["back", "restart", "confirm"][i] if i >= 0 and not results_animating() else ""
+		if i < 0 or results_animating():
+			skip_results_animation()
+		if _held_action != "":
+			Input.action_press(_held_action)
+	elif _held_action != "":
+		Input.action_release(_held_action)
+		_held_action = ""
+
+
+var _held_action: String = ""
+
+
+func _exit_tree() -> void:
+	if _held_action != "":
+		Input.action_release(_held_action)
 
 
 ## 分數條（像太鼓的魂條）：0～100 分，B／A／S 三條線；填色跟著目前到達的評等變，越過 S 會閃光

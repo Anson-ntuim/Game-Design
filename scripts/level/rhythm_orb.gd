@@ -23,6 +23,9 @@ var _burst: float = 0.0
 var _last_cue_slot: int = -9999
 
 
+## 背景示範牌用：照示範自己的時間畫外圈（示範暫停時外圈也停住）
+var beat_override: float = NAN
+
 func setup(center: Vector2, pattern: String, semitones: float = 12.0, slots_per_beat: int = 2) -> void:
 	position = center
 	notes = pattern
@@ -59,7 +62,7 @@ func _slot_beats(slot: int) -> float:
 func _active_slot(at: float = NAN) -> int:
 	if GameState.free_rhythm():
 		return 0 if notes.contains("x") and _used_slot == -9999 else -1
-	var b := Conductor.song_beat if is_nan(at) else at
+	var b := (Conductor.song_beat if is_nan(beat_override) else beat_override) if is_nan(at) else at
 	var spb := Conductor.sec_per_beat
 	var n := notes.length()
 	var s0 := floori(b * float(subdiv))
@@ -81,7 +84,7 @@ func is_ready(at: float = NAN) -> bool:
 
 ## 回傳按下時離 x 格幾秒（負的是提早），給打擊評價用
 func consume(at: float = NAN) -> float:
-	var b := Conductor.song_beat if is_nan(at) else at
+	var b := (Conductor.song_beat if is_nan(beat_override) else beat_override) if is_nan(at) else at
 	var s := _active_slot(b)
 	_used_slot = s
 	_burst = 1.0
@@ -110,7 +113,7 @@ func _process(delta: float) -> void:
 
 ## 距離下一個 x 格還有幾拍
 func _beats_to_next() -> float:
-	var b := Conductor.song_beat
+	var b := Conductor.song_beat if is_nan(beat_override) else beat_override
 	var n := notes.length()
 	var s := ceili(b * float(subdiv))
 	for i in n:
@@ -130,7 +133,7 @@ func _draw() -> void:
 	if slot != -1 and slot == _used_slot:
 		tint = Color(0.6, 0.6, 0.65, 0.4)
 	## 三連音用偏暖的外圈提示
-	var ring_col := Color(1.0, 0.55, 0.4) if subdiv == 3 else base
+	var ring_col := Color(1.0, 0.55, 0.4) if subdiv >= 3 else base
 	var until := _beats_to_next()
 	if until < 1.0 and (_awake or not quiet):
 		var t := 1.0 - until
@@ -149,8 +152,8 @@ func _draw() -> void:
 		draw_texture_rect(BODY_TEX, Rect2(Vector2(-bs * 0.5, -bs * 0.5), Vector2(bs, bs)), false, tint)
 	var ns := 19.0 * k
 	draw_texture_rect(NOTE_TEX, Rect2(Vector2(-ns * 0.5, -ns * 0.52), Vector2(ns, ns)), false, Color(1, 1, 1, tint.a))
-	if subdiv == 3:
-		draw_string(ThemeDB.fallback_font, Vector2(-5, -RADIUS - 4), "3", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(ring_col, 0.85))
+	if subdiv >= 3:
+		draw_string(ThemeDB.fallback_font, Vector2(-5, -RADIUS - 4), str(subdiv), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(ring_col, 0.85))
 	if _burst > 0.0:
 		draw_arc(Vector2.ZERO, RADIUS * k + (1.0 - _burst) * 30.0, 0.0, TAU, 40, Color(1, 1, 1, _burst), 3.0, true)
 

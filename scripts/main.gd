@@ -69,6 +69,7 @@ func _ready() -> void:
 				staff.sections.append({"from": _hints[i]["from"], "to": _hints[i]["to"]})
 		add_child(staff)
 	_collect_cullable()
+	_warm_up_effects()
 	_camera_ground_y = spawn_point.y
 	bg.level_height = level_size.y
 	bg.stage = _stage
@@ -95,6 +96,11 @@ func _ready() -> void:
 		_sync.setup(player, _hints, _plans, objs)
 		add_child(_sync)
 		player.dash_needs_ring = true
+	## 新版關卡：節奏段裡只能在衝刺環旁邊衝刺（亂衝會打斷節拍），段落之間的銜接平地照常可以衝
+	if bool(LevelData.level_info(GameState.level_index).get("new_version", false)):
+		for i in _hints.size():
+			if i < _plans.size() and not (_plans[i] as Array).is_empty():
+				player.dash_block_zones.append(Vector2(float(_hints[i]["from"]), float(_hints[i]["to"])))
 
 	camera = Camera2D.new()
 	camera.limit_left = 0
@@ -105,6 +111,7 @@ func _ready() -> void:
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)
 	camera.make_current()
+	Input.joy_connection_changed.connect(_on_joy_changed)
 
 	hud = Hud.new()
 	hud.player = player
@@ -116,6 +123,12 @@ func _ready() -> void:
 	Conductor.measure.connect(_on_measure)
 	## 自訂音樂若已在播（剛過關進下一關），從頭重播會打斷曲子
 	var restart_music := not (Conductor.custom_music and Conductor.is_music_playing())
+	## 關卡指定配樂（新版關卡）就換成那一首，否則用設定裡選的曲子
+	var info := LevelData.level_info(GameState.level_index)
+	if info.has("music"):
+		Conductor.set_builtin_track(String(info["music"]), String(info.get("music_name", "")))
+	else:
+		GameState._apply_track()
 	Conductor.start(true, restart_music)
 	var start_sec := clampi(GameState.start_section, 0, maxi(0, _hints.size() - 1))
 	GameState.start_section = 0
@@ -249,12 +262,18 @@ func _process(delta: float) -> void:
 			GameState.set_quality(q)
 			hud.show_message("畫質　%s" % String(GameState.QUALITIES[q]["name"]), 1.2)
 
-	if Input.is_action_just_pressed("back"):
+	## 手把：遊戲中用 Options 暫停，○ 不暫停（容易誤按）；結算畫面 ○ 才是回選關
+	var back := Input.is_action_just_pressed("back")
+	if not _completed:
+		back = (back and not Input.is_action_just_pressed("pad_cancel")) or Input.is_action_just_pressed("pad_options")
+	if back:
 		if _completed:
 			GameState.set_meta("home_screen", "levels")
 			get_tree().change_scene_to_file(SELECT_SCENE)
 		else:
 			_open_pause()
+	elif _completed and Input.is_action_just_pressed("up"):
+		hud.apply_offset_tip()
 	elif Input.is_action_just_pressed("restart"):
 		get_tree().reload_current_scene()
 	elif _completed and (Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump")):
@@ -277,13 +296,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_F3:
 		GameState.show_fps = not GameState.show_fps
 		return
+	## 數字鍵換關是開發用的，正式版玩家誤按會直接離開這一關
+	if not OS.is_debug_build():
+		return
 	var idx := key.physical_keycode - KEY_1
 	## 在無旗版裡按數字：換到同編號的無旗版
 	if LevelData.is_flagless(GameState.level_index) and idx >= 0 and LevelData.flagless_index(idx) >= 0:
 		GameState.level_index = LevelData.flagless_index(idx)
 		get_tree().reload_current_scene()
-	elif idx >= 0 and idx < LevelData.visible_count():
-		GameState.level_index = idx
+	elif idx >= 0 and idx < LevelData.menu_levels().size():
+		GameState.level_index = LevelData.menu_levels()[idx]
 		get_tree().reload_current_scene()
 
 
@@ -301,7 +323,41 @@ func _open_pause() -> void:
 	get_tree().paused = true
 
 
+## 手把玩到一半斷線（沒電、拔線）：自動暫停
+func _on_joy_changed(_device: int, connected: bool) -> void:
+	if not connected and GameState.using_pad and is_inside_tree() and player and not _completed and not get_tree().paused:
+		_open_pause()
+
+
+## 切到別的視窗／分頁、手機接電話：自動暫停，回來再按繼續
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_APPLICATION_FOCUS_OUT and what != NOTIFICATION_APPLICATION_PAUSED \
+			and what != NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		return
+	if is_inside_tree() and player and not _completed and not get_tree().paused:
+		_open_pause()
+
+
+var _countdown: ResumeCountdown = null
+
+
+## 關掉選單，數 3 拍再接著跑
+func _resume_with_countdown() -> void:
+	_pause.queue_free()
+	_pause = null
+	_countdown = ResumeCountdown.new()
+	add_child(_countdown)
+	_countdown.finished.connect(func() -> void:
+		_countdown.queue_free()
+		_countdown = null
+		get_tree().paused = false
+		Conductor.set_paused(false))
+
+
 func _on_pause_chosen(action: String) -> void:
+	if action == "繼續":
+		_resume_with_countdown()
+		return
 	_close_pause()
 	if action == "回到長椅":
 		if not player.control_locked:
@@ -443,12 +499,16 @@ func _on_player_died() -> void:
 	if int(_section_deaths[section]) >= DEMO_HINT_DEATHS:
 		_offer_demo(section)
 	var tip := {}
-	if GameState.level_index == 0:
+	## 第一關和新版關卡：倒下時說明是太早還是太晚（平常不在角色旁邊提示按鍵）
+	if GameState.level_index == 0 or bool(LevelData.level_info(GameState.level_index).get("new_version", false)):
 		tip = DeathCoach.advise(player, _plans[section] if section < _plans.size() else [])
 	## 只有第一關（教學）倒下會說明原因；其他關不跳文字
 	if not tip.is_empty():
 		hud.show_message(String(tip["title"]), 1.4)
 		hud.show_tip(String(tip["detail"]))
+	var moved := GameState.adapt_offset()
+	if moved != 0.0:
+		hud.show_message("判定已配合你按的時機調%s %d 毫秒" % ["早" if moved < 0.0 else "晚", roundi(absf(moved))], 2.4)
 	var tw := create_tween()
 	tw.tween_interval(0.4)
 	tw.tween_callback(func() -> void:
@@ -678,6 +738,20 @@ func _build_level() -> void:
 		var show := OrbShowcase.new()
 		show.position = pos
 		add_child(show)
+	## 動作示範：前景通知卡，走近那一段（起跳旗前）滑進來，過完那段滑出去
+	var notice_entries: Array[Dictionary] = []
+	for d: Dictionary in data.get("demos", []):
+		var x := float((d["pos"] as Vector2).x)
+		var to := x + 2000.0
+		for h: Dictionary in _hints:
+			if x >= float(h["from"]) - 1.0 and x < float(h["to"]):
+				to = float(h["to"])
+		notice_entries.append({"kind": String(d["kind"]), "from": x - DemoNotice.NEAR_PX, "to": to})
+	if not notice_entries.is_empty():
+		var notice := DemoNotice.new()
+		notice.player = player
+		notice.entries = notice_entries
+		add_child(notice)
 	for s: Dictionary in data["swings"]:
 		var sw := SwingRope.new()
 		sw.setup(s["anchor"], s["length"], s["period"], s["dir"], s["offset"])
@@ -1084,7 +1158,9 @@ func _add_one_way(top_left: Vector2, width: float) -> void:
 
 
 # ---------------------------------------------------------------- 效能
-## 離鏡頭很遠的機關先隱藏：隱藏的節點不重畫（_draw 不跑），碰撞和節奏邏輯照常運作。
+## 離鏡頭很遠的機關先隱藏：隱藏的節點不重畫（_draw 不跑）。
+## 其中只有「畫面、附近才響的提示音」的（音符、環、橫條、長椅、尖刺）連每幀計算也一起停，碰撞形狀照樣在；
+## 停的距離是畫面外 900 px，角色碰得到、聽得到之前早就恢復了。
 ## 只收「畫的東西都在自己位置附近」的機關；起跳旗（示範角色會跑很遠）、雷射、軌道等大範圍的不收。
 const CULL_MARGIN := 900.0
 var _cullable: Array[Node2D] = []
@@ -1107,32 +1183,36 @@ func _cull_offscreen() -> void:
 	var cx := camera.get_screen_center_position().x
 	for n in _cullable:
 		if is_instance_valid(n):
-			n.visible = absf(n.global_position.x - cx) < half
+			var near := absf(n.global_position.x - cx) < half
+			if n.visible != near:
+				n.visible = near
+				if _can_sleep(n):
+					## 醒來時把提示音記到現在這一格，不會補響一聲遲到的
+					if near and "_last_cue_slot" in n:
+						n.set("_last_cue_slot", floori(Conductor.cue_beat * float(n.get("subdiv") if "subdiv" in n else 2)))
+					n.set_process(near)
+					n.set_physics_process(near)
 
 
-## 自動降畫質：關卡中連續幾秒平均幀率太低（低階手機、網頁），自動降一級畫質並提示一次
-const LOW_FPS := 40.0
-var _fps_avg: float = 60.0
-var _fps_low_time: float = 0.0
-var _fps_grace: float = 3.0
+func _can_sleep(n: Node2D) -> bool:
+	return n is RhythmOrb or n is DashRing or n is DashRail or n is Checkpoint or n is PatternSpike
+
+
+## 打中特效第一次出現要現做字形，會頓一下；進關那一幀先透明地畫一次
+func _warm_up_effects() -> void:
+	for grade: String in ["perfect", "good"]:
+		var fx := HitFx.new()
+		fx.grade = grade
+		fx.position = spawn_point
+		fx.modulate.a = 0.0
+		add_child(fx)
 
 
 func _watch_frame_rate(delta: float) -> void:
 	## 視窗不在前景時系統會降頻，不算
 	if delta <= 0.0 or get_tree().paused or not DisplayServer.window_is_focused():
 		return
-	## 剛進關卡、讀檔的頭幾秒不算
-	if _fps_grace > 0.0:
-		_fps_grace -= delta
-		return
-	_fps_avg = lerpf(_fps_avg, 1.0 / delta, 0.05)
-	if _fps_avg < LOW_FPS and GameState.quality > 0:
-		_fps_low_time += delta
-		if _fps_low_time > 4.0:
-			_fps_low_time = 0.0
-			_fps_avg = 60.0
-			_fps_grace = 3.0
-			GameState.set_quality(GameState.quality - 1)
-			show_message("畫面有點卡，自動把畫質降成「%s」" % String(GameState.QUALITIES[GameState.quality]["name"]), 2.4)
-	else:
-		_fps_low_time = maxf(0.0, _fps_low_time - delta)
+	## 先降解析度、再降特效，細節在 auto_quality.gd
+	var msg := GameState.auto_quality.tick(delta)
+	if msg != "":
+		show_message(msg, 2.4)

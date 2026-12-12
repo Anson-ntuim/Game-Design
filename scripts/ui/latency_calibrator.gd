@@ -14,7 +14,7 @@ enum Phase { INTRO, COUNT_IN, TAPPING, RESULT }
 const COUNT_IN_BEATS := 4
 const TAP_BEATS := 12
 ## 前幾下當暖身不算（剛開始常常抓不準）
-const WARMUP_TAPS := 2
+const WARMUP_TAPS := 4
 ## 按的時間離最近一拍超過這麼多秒就不算（大概是亂按）
 const MAX_ERR_SEC := 0.22
 ## 至少要對到幾下才算數
@@ -38,7 +38,8 @@ var _hit_err: float = 0.0
 var _opened_frame: int = 0
 var _committed: bool = false
 var _too_few: bool = false
-var _duck_before: float = 0.0
+var _unsteady: bool = false
+const UNSTEADY_SEC := 0.03
 ## 剛打開的這段時間不收輸入（上一個畫面按的鍵、點擊不要直接帶進來）
 const INPUT_GRACE := 0.6
 var _age: float = 0.0
@@ -57,13 +58,13 @@ func _ready() -> void:
 	add_child(_view)
 	_view.draw.connect(_on_view_draw)
 	_view.gui_input.connect(_on_gui_input)
-	## 校正時把背景音樂幾乎關掉，只聽得到鼓聲
-	_duck_before = Conductor.duck_target
-	Conductor.duck_target = 1.0
+	## 整首換成節拍器：鼓聲和遊戲音樂走同一條播放路徑、用同一個時鐘，量到的就是遊戲裡真正的延遲
+	Conductor.duck_target = 0.0
+	Conductor.play_calibration(true)
 
 
 func _exit_tree() -> void:
-	Conductor.duck_target = _duck_before
+	Conductor.play_calibration(false)
 	if not _committed:
 		GameState.set_audio_offset_ms(_saved_ms, true)
 
@@ -77,7 +78,8 @@ func _start() -> void:
 	_too_few = false
 	## 量測時用原本的設定當基準，量完再一次算好新的值
 	GameState.set_audio_offset_ms(_saved_ms, false)
-	_start_beat = ceili(_raw_beat())
+	## 從小節第一拍（高一點的那聲）開始數
+	_start_beat = ceili(_raw_beat() / 4.0) * 4
 	GameState.play_sfx("pluck", 7.0, -6.0)
 
 
@@ -91,31 +93,14 @@ func _on_beat(beat_index: int) -> void:
 	if beat_index == _last_beat:
 		return
 	_last_beat = beat_index
-	if _phase == Phase.RESULT:
-		## 確認頁：鼓繼續打，讓玩家對照落下的球
-		if not _too_few:
-			_drum(posmod(beat_index, 4) == 0)
-		return
-	## 說明頁也一直打鼓：一打開就聽得到「要跟的是這個聲音」（沒聲音也馬上知道要開喇叭）
-	if _phase == Phase.INTRO:
-		_drum(posmod(beat_index, 4) == 0)
-		return
-	if beat_index < _start_beat:
+	_ping = 1.0
+	if _phase != Phase.COUNT_IN and _phase != Phase.TAPPING:
 		return
 	var step := beat_index - _start_beat
-	if step < COUNT_IN_BEATS + TAP_BEATS:
-		_drum(step % 4 == 0)
 	if step == COUNT_IN_BEATS:
 		_phase = Phase.TAPPING
 	elif step >= COUNT_IN_BEATS + TAP_BEATS:
 		_finish()
-
-
-## 鼓聲：拍手＋提示音疊在一起，夠大聲、起音清楚；每小節第一下高一點
-func _drum(down: bool) -> void:
-	GameState.play_sfx("clap", 0.0, 0.0 if down else -2.0)
-	GameState.play_sfx("cue", 7.0 if down else 0.0, -1.0 if down else -3.0)
-	_ping = 1.0
 
 
 func _finish() -> void:
@@ -127,25 +112,35 @@ func _finish() -> void:
 		return
 	## 去掉暖身的前幾下，取中位數（偶爾按歪一兩下不影響）
 	var used := _errors.slice(mini(WARMUP_TAPS, _errors.size() - MIN_TAPS))
-	used.sort()
-	var mid: float = used[used.size() / 2]
-	## 鼓聲用提示音時計，已經提早了「裝置回報的輸出延遲」，和音樂同時到耳朵；
-	## 所以按鍵比拍子晚多少，就是玩家設定要補的（藍牙耳機、瀏覽器額外的延遲）。每次重算，不疊加在舊設定上
+	var mid := _median(used)
+	## 按得穩不穩：離中位數的典型距離。太散就先提醒再測一次
+	var dist: Array[float] = []
+	for e in used:
+		dist.append(absf(e - mid))
+	_unsteady = _median(dist) > UNSTEADY_SEC
+	## 裝置回報的輸出延遲時鐘已經扣掉了；剩下的（瀏覽器沒報的藍牙延遲、鍵盤和個人習慣）就是要補的。每次重算，不疊加
 	var ms := mid * 1000.0
 	_result_ms = clampf(ms, GameState.AUDIO_OFFSET_MIN, GameState.AUDIO_OFFSET_MAX)
 	GameState.set_audio_offset_ms(_result_ms, false)
 	GameState.play_sfx("cue", 12.0, -4.0)
 
 
-func _tap() -> void:
+static func _median(list: Array[float]) -> float:
+	var a := list.duplicate()
+	a.sort()
+	return a[a.size() / 2] if a.size() % 2 == 1 else (a[a.size() / 2 - 1] + a[a.size() / 2]) * 0.5
+
+
+## raw：按下那一刻是第幾拍（不扣延遲設定）
+func _tap(raw: float) -> void:
 	match _phase:
 		Phase.INTRO:
 			_start()
 		Phase.TAPPING:
-			var beat := _raw_beat()
+			var beat := raw
 			var err := (beat - roundf(beat)) * Conductor.sec_per_beat / maxf(Conductor.rate, 0.01)
 			_hit = 1.0
-			_hit_err = err
+			_hit_err = err - Conductor.user_offset
 			## 按下去不出聲：自己的按鍵聲會干擾對鼓聲的判斷
 			if absf(err) <= MAX_ERR_SEC:
 				_errors.append(err)
@@ -153,12 +148,12 @@ func _tap() -> void:
 			if _too_few:
 				_start()
 			else:
-				_test_tap()
+				_test_tap(raw)
 
 
 ## 確認頁的試按：用目前的設定（song_beat，已扣延遲）量早晚，只顯示不改設定
-func _test_tap() -> void:
-	var b := Conductor.song_beat
+func _test_tap(raw: float) -> void:
+	var b := raw - Conductor.user_offset * Conductor.rate / Conductor.sec_per_beat
 	var err := (b - roundf(b)) * Conductor.sec_per_beat / maxf(Conductor.rate, 0.01)
 	_hit = 1.0
 	_hit_err = err
@@ -194,6 +189,7 @@ func _nudge(ms: float) -> void:
 
 func _commit() -> void:
 	_committed = true
+	GameState.set_judge_adjust_ms(0.0)
 	GameState.set_audio_offset_ms(_result_ms)
 	GameState.calibration_done = true
 	GameState.save_settings()
@@ -228,21 +224,20 @@ func _on_gui_input(event: InputEvent) -> void:
 			elif _fix_rect().has_point(mb.position):
 				_apply_tests()
 			else:
-				_test_tap()
+				_test_tap(Conductor.tap_audio_beat(event))
 			return
-		_tap()
+		_tap(Conductor.tap_audio_beat(event))
 		return
 	var st := event as InputEventScreenTouch
 	## 觸控會再模擬成滑鼠點擊（上面處理），這裡只處理沒有模擬滑鼠的情況
 	if st and st.pressed and not ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", true):
-		_tap()
+		_tap(Conductor.tap_audio_beat(event))
 
 
 func _process(delta: float) -> void:
 	_hit = move_toward(_hit, 0.0, delta * 4.0)
-	## 自己追拍子（不用 Conductor.beat：那是含延遲設定的拍子）
-	## 鼓聲用提示音時計（和遊戲裡的提示音一樣提早一點點），按鍵量測照 _raw_beat
-	var rb := floori(Conductor.calib_cue_beat)
+	## 鼓聲在節拍器那首歌裡，這裡只管數到第幾下
+	var rb := floori(_raw_beat())
 	if rb != _last_beat:
 		_on_beat(rb)
 	_age += delta
@@ -258,8 +253,11 @@ func _process(delta: float) -> void:
 	if checking and Input.is_action_just_pressed("confirm"):
 		_commit()
 		return
-	if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("confirm"):
-		_tap()
+	if Input.is_action_just_pressed("jump"):
+		_tap(Conductor.press_audio_beat(&"jump"))
+		return
+	if Input.is_action_just_pressed("confirm"):
+		_tap(_raw_beat())
 		return
 	if _phase == Phase.RESULT:
 		if Input.is_action_just_pressed("restart"):
@@ -309,9 +307,9 @@ func _on_view_draw() -> void:
 	match _phase:
 		Phase.INTRO:
 			_draw_drum(drum, 1.0, 0.0)
-			_line(c.y + 110, "聽到鼓聲時，按空白鍵", 30, UiKit.TEXT)
+			_line(c.y + 110, "像打拍子一樣，跟鼓聲同時按空白鍵", 30, UiKit.TEXT)
 			_draw_speaker(Vector2(c.x + 150, drum.y - 40))
-			_line(c.y + 150, "也可以點一下畫面", 18, UiKit.MUTED)
+			_line(c.y + 150, "不是聽到才按，是一起按。也可以點畫面", 18, UiKit.MUTED)
 			_draw_key_prompt(c.y + 210, "空白鍵", "開始")
 			if first_run:
 				_line(size.y - 74, "先校正一次，節奏會比較準。之後可以在主選單按 O 再校正", 15, UiKit.MUTED)
@@ -331,7 +329,7 @@ func _on_view_draw() -> void:
 		Phase.TAPPING:
 			## 這時候畫面不跟拍子動：只有按下去的那一刻鼓會彈，才量得到耳朵的時間
 			_draw_drum(drum, 1.0, _hit)
-			_line(c.y + 110, "跟著鼓聲按", 30, UiKit.TEXT)
+			_line(c.y + 110, "跟鼓聲同時按", 30, UiKit.TEXT)
 			_draw_progress(c.y + 160)
 		Phase.RESULT:
 			if _too_few:
@@ -386,6 +384,8 @@ func _draw_check_page(c: Vector2, drum: Vector2) -> void:
 ## 結果一句話：不講毫秒，講「快／慢」
 func _verdict() -> String:
 	var ms := _result_ms
+	if _unsteady and _tests.is_empty():
+		return "剛剛按得有點不穩，建議按 R 再測一次"
 	if absf(ms) < 15.0:
 		return "你的聲音幾乎沒有延遲"
 	if ms > 0.0:

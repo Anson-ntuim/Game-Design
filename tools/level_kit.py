@@ -125,6 +125,8 @@ def render_chunk(chunk):
         out.append('\t\t"trampolines": ' + json.dumps(chunk["trampolines"]) + ',')
     if chunk.get("showcases"):
         out.append('\t\t"showcases": ' + json.dumps(chunk["showcases"]) + ',')
+    if chunk.get("demos"):
+        out.append('\t\t"demos": ' + json.dumps(chunk["demos"], ensure_ascii=False) + ',')
     if chunk.get("swings"):
         out.append('\t\t"swings": ' + json.dumps(chunk["swings"]) + ',')
     if chunk.get("mechanic"):

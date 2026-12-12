@@ -122,7 +122,26 @@ static func safe_text(s: String, f: Font = null) -> String:
 	return out
 
 
+## 用手把的時候，文字裡的按鍵名稱換成 PS5 手把的（× 跳、R2 衝刺、○ 返回）
+const PAD_WORDS := [["空白鍵", "×"], ["C／Shift", "R2"], ["C 或 Shift", "R2"], ["Shift", "R2"], ["Enter", "×"], ["Esc", "○"],
+	["R　再玩一次", "Create　再玩一次"]]
+const PAD_CAPS := {"Q": "L1", "E": "R1", "H": "△", "O": "R3"}
+
+
+static func key_text(s: String) -> String:
+	if not GameState.using_pad or TouchControls.wanted():
+		return s
+	for w: Array in PAD_WORDS:
+		s = s.replace(w[0], w[1])
+	return s
+
+
+static func _cap_text(s: String) -> String:
+	return PAD_CAPS.get(s, key_text(s)) if GameState.using_pad and not TouchControls.wanted() else s
+
+
 static func width_of(s: String, size: int, f: Font = null) -> float:
+	s = key_text(s)
 	return (f if f else font()).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 
@@ -131,6 +150,7 @@ static func text(ci: CanvasItem, pos: Vector2, width: float, s: String, size: in
 		align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, f: Font = null) -> void:
 	if f == null:
 		f = font()
+	s = key_text(s)
 	## 很淡的陰影（只給淺色字）：深色字（按鈕上的字）加陰影反而糊掉，就不加
 	if color.get_luminance() > 0.5:
 		ci.draw_string(f, pos + Vector2(0, 1), s, align, width, size, Color(0, 0, 0, color.a * 0.22))
@@ -201,8 +221,39 @@ static func solid_button(ci: CanvasItem, rect: Rect2, label: String, fill: Color
 	ci.draw_style_box(st, Rect2(rect.position + Vector2(0, 5), rect.size))
 	st.bg_color = Color(fill, alpha)
 	ci.draw_style_box(st, rect)
-	ci.draw_string(font(0.25), Vector2(rect.position.x, rect.get_center().y + size * 0.36), label,
+	ci.draw_string(font(0.25), Vector2(rect.position.x, rect.get_center().y + size * 0.36), key_text(label),
 		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, size, Color(INK, alpha))
+
+
+## 選單按鈕（主選單、設定、暫停共用）：primary 是粉色實心，其他是深色框；選到的左邊多一條黃線。
+## 字一律靠左；note 是右邊的小字
+static func menu_button(ci: CanvasItem, r: Rect2, label: String, primary: bool, on: bool, alpha: float = 1.0,
+		note: String = "", size: int = 21) -> void:
+	var ink := INK if primary else TEXT
+	if primary:
+		solid_button(ci, r, "", PINK.lightened(0.12) if on else PINK, PINK_DARK, size, alpha)
+	else:
+		panel(ci, r, PINK, 1.0 if on else 0.0, alpha, 12.0, Color(CARD if on else NIGHT, 0.92))
+	var y := r.get_center().y + size * 0.36
+	text(ci, Vector2(r.position.x + 26, y), -1, label, size, Color(ink, alpha), HORIZONTAL_ALIGNMENT_LEFT, font(0.25))
+	if note != "":
+		var used := 26.0 + width_of(label, size, font(0.25)) + 16.0
+		text(ci, Vector2(r.position.x + used, r.get_center().y + 6), r.size.x - used - 24.0, note, 16,
+			Color(ink, 0.85 * alpha), HORIZONTAL_ALIGNMENT_RIGHT)
+	if on:
+		ci.draw_rect(Rect2(r.position.x - 18, r.position.y + 14, 5, r.size.y - 28), Color(YELLOW, alpha))
+
+
+## 滑鼠下的小標籤（關卡會遇到的東西）：回傳寬度
+static func tag(ci: CanvasItem, pos: Vector2, label: String, alpha: float = 1.0) -> float:
+	var w := width_of(label, 14) + 22.0
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(13)
+	st.bg_color = Color(LINE, 0.55 * alpha)
+	ci.draw_style_box(st, Rect2(pos, Vector2(w, 27)))
+	text(ci, pos + Vector2(11, 19), -1, label, 14, Color(TEXT, alpha))
+	return w
 
 
 ## 舊的各場景主題面板：改版後統一成同一種卡片
@@ -223,6 +274,7 @@ static func keycap(ci: CanvasItem, pos: Vector2, label: String, edge: Color, alp
 		size: int = 13, soft: bool = false, sakura: bool = false,
 		festival: bool = false) -> float:
 	var f := font()
+	label = _cap_text(label)
 	var w := maxf(KEY_H, width_of(label, size, f) + 14.0)
 	var r := Rect2(pos, Vector2(w, KEY_H))
 	var st := StyleBoxFlat.new()
@@ -244,7 +296,7 @@ static func key_hints_width(items: Array, size: int = 13) -> float:
 	var total := 0.0
 	for it: Array in items:
 		for k: String in it[0]:
-			total += maxf(KEY_H, width_of(k, size) + 14.0) + 4.0
+			total += maxf(KEY_H, width_of(_cap_text(k), size) + 14.0) + 4.0
 		total += 4.0 + width_of(String(it[1]), size + 1) + 22.0
 	return total - 22.0
 

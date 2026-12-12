@@ -23,12 +23,19 @@ var rate: float = 1.0
 var world_rate: float = 1.0
 var custom_music: bool = false
 var track_name: String = "內建音樂"
+## 內建音樂（設定裡可以換曲子；都是 120 BPM、16 小節的循環，拍子位置一樣）
+var builtin_name: String = "內建音樂"
+## 內建曲子的旋律表（generate_story_music.py 輸出的 <曲子>.notes.json）：每格當下最高的旋律音（MIDI）。
+## 跳躍等音效照這個彈出「現在音樂裡那顆音」；沒有旋律表（原本節拍、自訂音樂）時是空的
+var _melody: PackedInt32Array = PackedInt32Array()
+var _melody_spb: int = 2
 ## 自訂音樂整首歌的節奏段落（疏／穩／密／爆／切分…），供對拍與 HUD 顯示
 var rhythm_sections: Array = []
 ## 開：把歌曲 BPM 對齊到 REFERENCE_BPM，關卡手感接近原設計速度（歌曲變調變速）
 var prefer_reference_tempo: bool = false
 var _gameplay: bool = true
 var _builtin_stream: AudioStream
+var _builtin_path: String = "res://assets/music/beat_loop.wav"
 var _custom_epoch: float = 0.0
 var _custom_loop_start: float = 0.0
 var _custom_loop_end: float = 0.0
@@ -64,6 +71,8 @@ var stat_snaps: int = 0
 
 ## 開始播音樂後等它真的出聲（播放位置 > 0）才開始走時計；最多等這麼久
 const AUDIO_START_TIMEOUT_USEC := 600000
+## 網頁版要等解碼（第一次播那首歌約 0.1～0.5 秒），慢的手機久一點也要等，不然整首都對不上
+const WEB_START_TIMEOUT_USEC := 6000000
 var _await_audio_until: int = 0
 
 ## 物理時計：每個物理步固定前進 delta × rate 秒，再慢慢對齊真實時鐘（差太多直接跳過去）
@@ -126,6 +135,9 @@ var audio_beat: float:
 
 ## 節奏提示音提早這麼多秒觸發：音效在畫面更新時才檢查、才送出，平均比音樂晚一點點（實測約 5 ms）
 const CUE_LEAD_SEC := 0.005
+## 網頁版：音效在畫面更新時才送出，平均晚半幀（60 Hz 約 8 ms）
+const WEB_CUE_LEAD_SEC := 0.01
+var _cue_lead: float = CUE_LEAD_SEC
 
 ## 「提示音時計」：遊戲發出的節奏提示音（旗子倒數、節拍器、音符／環的提示音、校正的鼓……）都用這個觸發。
 ## 音樂時鐘已經扣掉「輸出延遲」（現在混音的位置要再過這麼久才聽到）；音效現在送出，也要過同樣久才聽到，
@@ -133,21 +145,10 @@ const CUE_LEAD_SEC := 0.005
 var cue_beat: float:
 	get:
 		## 一律用真實時鐘（不用物理時計）：提示音在物理步裡檢查，物理時計可能落後真實時間一點，提示音就會晚響
-		return _beat_at(_raw_position()) + (user_offset + _output_latency + CUE_LEAD_SEC + _sfx_extra) * rate / sec_per_beat
+		return _beat_at(_raw_position()) + (user_offset + _output_latency + _cue_lead + _sfx_extra) * rate / sec_per_beat
 
-## 網頁版的提示音額外提早量。以前網頁用「串流」播放（混音和畫面同一條執行緒，畫面一卡聲音就破），
-## 新的音效要等下一段混音才開始，實測要再提早約 40～50 ms；現在改成瀏覽器直接播放（sample），沒有這段等待，所以先歸零。
-## 測試關可以用 [ ／ ] 即時調整，調好的數字再寫回這裡
-const WEB_SFX_EXTRA_SEC := 0.0
-## 校正的鼓再多提早這麼多：人跟著單獨的鼓聲按，比跟著音樂按晚（實測約 70 ms），不補的話量出來的設定會讓判定偏早
-const WEB_CALIB_EXTRA_SEC := 0.07
-var _sfx_extra: float = WEB_SFX_EXTRA_SEC if OS.has_feature("web") else 0.0
-var _calib_extra: float = WEB_CALIB_EXTRA_SEC if OS.has_feature("web") else 0.0
-
-## 校正鼓聲用的時計：提示音時計（網頁上）再提早一點，抵銷「跟著單獨鼓聲按會偏晚」
-var calib_cue_beat: float:
-	get:
-		return cue_beat + _calib_extra * rate / sec_per_beat
+## 測試關可以用 [ ／ ] 即時調整提示音，平常是 0
+var _sfx_extra: float = 0.0
 
 ## 按鍵時間戳：每個動作最近一次「按下」「放開」發生在第幾拍（真實按下的那一刻，不是物理步讀到的那一刻）。
 ## 判定一律用它：畫面卡一下、一幀跑好幾個物理步時，按下的時間也不會被算晚／算早
@@ -156,6 +157,8 @@ const TIMED_ACTIONS: Array[StringName] = [&"jump", &"dash", &"up"]
 const PRESS_FRESH_USEC := 150000
 var _press_usec: Dictionary = {}
 var _release_usec: Dictionary = {}
+## 類比扳機、搖桿目前是不是過了按下的門檻
+var _axis_down: Dictionary = {}
 ## 自動測試用：直接指定按下／放開是第幾拍（key = 時間戳 usec）
 var _stamp_beats: Dictionary = {}
 
@@ -171,6 +174,19 @@ var _running: bool = false
 ## 只靠計時器、不對齊音樂播放位置。以前網頁版用瀏覽器直接播（sample 模式）時播放位置不準才這樣做；
 ## 現在網頁版改由 Godot 自己混音（stream 模式），播放位置可靠，所以和電腦版一樣對齊音樂
 var _clock_only: bool = false
+## 網頁版自己的播放器和時鐘（web_audio.gd）；其他平台是 null
+var _web: WebAudio = null
+## 目前這首是不是由它播放（自訂音樂、沒有 flac 的曲子還是走 Godot 的）
+var _web_on: bool = false
+var _web_path: String = ""
+var _web_volume: float = -1.0
+var _latency_at: int = 0
+## 校正中：播節拍器那首（assets/music/calibration.wav），結束後換回來
+var _calibrating: bool = false
+var _saved_stream: AudioStream
+var _saved_path: String = ""
+## 換成節拍器之前的 [自訂音樂, bpm, 第一拍秒數]
+var _saved_song: Array = []
 
 
 func _ready() -> void:
@@ -180,6 +196,10 @@ func _ready() -> void:
 	_player = AudioStreamPlayer.new()
 	add_child(_player)
 	_output_latency = AudioServer.get_output_latency()
+	_web = WebAudio.create()
+	if _web != null:
+		_cue_lead = WEB_CUE_LEAD_SEC
+	_use_path(music_path)
 	if ResourceLoader.exists(music_path):
 		var stream := load(music_path) as AudioStream
 		if stream:
@@ -228,7 +248,14 @@ func start(gameplay: bool = true, from_beginning: bool = true) -> void:
 	_anchor_usec = _start_usec
 	_running = true
 	set_rate(recommended_rate())
-	if _player.stream:
+	if _web_on:
+		_player.stop()
+		_web.play(_web_path, 0.0, _stream_length, rate)
+		_web_volume = -1.0
+		_await_audio_until = _start_usec + WEB_START_TIMEOUT_USEC
+	elif _player.stream:
+		if _web != null:
+			_web.stop()
 		_player.play(0.0)
 		## 音樂真正開始出聲之前，節拍時計先停在起點等它（網頁版要等好幾十毫秒），
 		## 不然一開始時計跑在音樂前面，第一面旗子的倒數聲會和音樂對不上
@@ -236,7 +263,7 @@ func start(gameplay: bool = true, from_beginning: bool = true) -> void:
 
 
 func is_music_playing() -> bool:
-	return _player != null and _player.playing
+	return _running and _web_on or (_player != null and _player.playing)
 
 
 func set_rate(r: float) -> void:
@@ -279,6 +306,8 @@ func _apply_rate() -> void:
 		_anchor_usec = now
 	rate = _base_rate * _slow_mul
 	_player.pitch_scale = rate
+	if _web_on:
+		_web.set_rate(rate)
 	world_rate = bpm / REFERENCE_BPM * rate
 	Engine.time_scale = world_rate if _gameplay else 1.0
 
@@ -288,6 +317,8 @@ func stop() -> void:
 	_phys_valid = false
 	paused = false
 	_player.stop()
+	if _web != null:
+		_web.stop()
 
 
 ## 暫停／繼續：把目前位置記下來、音樂停住；繼續時從同一個位置接著走
@@ -300,6 +331,14 @@ func set_paused(on: bool) -> void:
 		_anchor_position += float(now - _anchor_usec) / 1000000.0 * rate
 	_anchor_usec = now
 	paused = on
+	if _web_on:
+		if on:
+			_web.pause()
+		else:
+			## 從時鐘停住的那個位置接著播；真的聽到聲音之前時鐘先等著
+			_web.resume(_anchor_position)
+			_await_audio_until = now + WEB_START_TIMEOUT_USEC
+		return
 	_player.stream_paused = on
 	if not on:
 		_seek_guard_until = now + 150000
@@ -309,6 +348,12 @@ func _process(_delta: float) -> void:
 	if not _running or paused:
 		return
 	var now := Time.get_ticks_usec()
+	if now - _latency_at > 500000:
+		_latency_at = now
+		_output_latency = _web.latency() if _web_on else AudioServer.get_output_latency()
+	if _web_on:
+		_process_web(now)
+		return
 	if _await_audio_until > 0:
 		if not _clock_only and _player.playing and _player.get_playback_position() <= 0.0 and now < _await_audio_until:
 			## 還沒出聲：時計停在原地
@@ -356,6 +401,80 @@ func _process(_delta: float) -> void:
 	_emit_beats()
 
 
+## 網頁版的時鐘：直接問瀏覽器「耳朵現在聽到第幾秒」，只做一點平滑（每次讀有一兩毫秒的跳動）
+func _process_web(now: int) -> void:
+	var real_dt := float(now - _anchor_usec) / 1000000.0
+	_duck = move_toward(_duck, duck_target, real_dt * 10.0)
+	var vol := (1.0 - 0.8 * _duck) * db_to_linear(AudioServer.get_bus_volume_db(maxi(AudioServer.get_bus_index("Music"), 0)))
+	if absf(vol - _web_volume) > 0.001:
+		_web_volume = vol
+		_web.set_volume(vol)
+	var heard := _web.heard()
+	now = Time.get_ticks_usec()
+	if _await_audio_until > 0:
+		if heard < _anchor_position and now < _await_audio_until:
+			_anchor_usec = now
+			_phys_valid = false
+			return
+		_await_audio_until = 0
+		_phys_valid = false
+		if heard > WebAudio.NOT_PLAYING:
+			_anchor_position = heard
+		_anchor_usec = now
+	var predicted := _anchor_position + float(now - _anchor_usec) / 1000000.0 * rate
+	if heard > WebAudio.NOT_PLAYING:
+		var error := heard - predicted
+		stat_err_ms = error * 1000.0
+		stat_err_max = maxf(stat_err_max * 0.995, absf(stat_err_ms))
+		if absf(error) > 0.08:
+			predicted = heard
+			stat_snaps += 1
+		else:
+			predicted += error * 0.1
+	_anchor_position = predicted
+	_anchor_usec = now
+	if OS.is_debug_build():
+		_web.probe((predicted - first_beat_offset) / sec_per_beat, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	_emit_beats()
+
+
+## 換成這首的時候決定由誰播
+func _use_path(path: String) -> void:
+	_web_path = path
+	_web_on = _web != null and not custom_music and _web.load_track(path)
+
+
+## 校正畫面：換成單純的節拍器，走和遊戲音樂完全一樣的播放路徑，量到的延遲才是遊戲裡真正的延遲
+func play_calibration(on: bool) -> void:
+	const PATH := "res://assets/music/calibration.wav"
+	if on == _calibrating:
+		return
+	_calibrating = on
+	if on:
+		_saved_song = [custom_music, bpm, first_beat_offset]
+		_saved_stream = _player.stream
+		_saved_path = _web_path
+		stop()
+		custom_music = false
+		bpm = REFERENCE_BPM
+		first_beat_offset = 0.0
+		var click := load(PATH) as AudioStream
+		_enable_loop(click)
+		_player.stream = click
+		_stream_length = click.get_length()
+		_use_path(PATH)
+		start(false, true)
+		return
+	stop()
+	custom_music = _saved_song[0]
+	bpm = _saved_song[1]
+	first_beat_offset = _saved_song[2]
+	_player.stream = _saved_stream
+	_stream_length = _saved_stream.get_length() if _saved_stream else 0.0
+	_use_path(_saved_path)
+	start(false, true)
+
+
 func _measured_position(now_usec: int) -> float:
 	if _player.stream == null or not _player.playing or _stream_length <= 0.0:
 		return float(now_usec - _start_usec) / 1000000.0
@@ -390,6 +509,7 @@ func _emit_beats() -> void:
 func set_music(stream: AudioStream, source_bpm: float, offset: float, name: String) -> void:
 	stop()
 	custom_music = true
+	_web_on = false
 	bpm = clampf(source_bpm, 40.0, 240.0)
 	sec_per_beat = 60.0 / bpm
 	first_beat_offset = clampf(offset, 0.0, maxf(stream.get_length() - 4.0 * sec_per_beat, 0.0))
@@ -406,10 +526,11 @@ func restore_builtin_music() -> void:
 	bpm = REFERENCE_BPM
 	sec_per_beat = 60.0 / bpm
 	first_beat_offset = 0.0
-	track_name = "內建音樂"
+	track_name = builtin_name
 	rhythm_sections = []
 	_player.stream = _builtin_stream
 	_stream_length = _builtin_stream.get_length() if _builtin_stream else 0.0
+	_use_path(_builtin_path)
 
 
 ## 依歌曲時間回傳目前節奏段落（沒有自訂分析時回空 Dictionary）
@@ -432,6 +553,65 @@ func _configure_custom_loop() -> void:
 	var cycle := 8.0 if available >= sec_per_beat * 8.0 else 4.0
 	var beats := maxf(1.0, floorf(available / (sec_per_beat * cycle)) * cycle)
 	_custom_loop_end = minf(_stream_length, _custom_loop_start + beats * sec_per_beat)
+
+
+func _load_melody(music: String) -> void:
+	_melody = PackedInt32Array()
+	var path := music.get_basename() + ".notes.json"
+	if not FileAccess.file_exists(path):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if data is Dictionary and (data as Dictionary).has("notes"):
+		_melody_spb = maxi(1, int(data.get("steps_per_beat", 2)))
+		for n: Variant in data["notes"]:
+			_melody.append(int(n))
+
+
+## 第 beat 拍音樂裡的旋律音，以 A4（MIDI 69，跳躍音效的原音高）為 0 的半音數；沒有旋律表回傳 NAN。
+## 取最接近的一格（按早一點點也是那一拍的音）
+func melody_semitones(beat: float) -> float:
+	if custom_music or _melody.is_empty():
+		return NAN
+	var i := posmod(roundi(beat * _melody_spb), _melody.size())
+	var n := _melody[i]
+	return NAN if n < 0 else float(n - 69)
+
+
+## 換內建曲子：正在播內建音樂的話，從同一個播放位置接著播新的（拍子不斷、關卡節奏不受影響）
+func set_builtin_track(path: String, name: String) -> void:
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return
+	_enable_loop(stream)
+	_builtin_stream = stream
+	_builtin_path = path
+	builtin_name = name
+	_load_melody(path)
+	if custom_music:
+		return
+	track_name = name
+	_stream_length = stream.get_length()
+	var web_was := _web_on and _running
+	_use_path(path)
+	if _web_on and (web_was or _player.playing):
+		## 所有內建曲子都是同樣長度、同樣拍子：從目前位置接著播新的
+		_player.stop()
+		_player.stream = stream
+		_web.play(path, _anchor_position, _stream_length, rate)
+		_web_volume = -1.0
+		if paused:
+			_web.pause()
+		else:
+			_await_audio_until = Time.get_ticks_usec() + WEB_START_TIMEOUT_USEC
+	elif _player.playing:
+		var pos := _player.get_playback_position()
+		var was_paused := _player.stream_paused
+		_player.stream = stream
+		_player.play(pos)
+		## 暫停選單裡換曲子：維持暫停，關掉選單才接著播
+		_player.stream_paused = was_paused
+	else:
+		_player.stream = stream
 
 
 func _enable_loop(stream: AudioStream) -> void:
@@ -458,19 +638,47 @@ func _beat_at(raw: float) -> float:
 
 
 func _input(event: InputEvent) -> void:
+	GameState.note_device(event)
 	if event.is_echo():
+		return
+	## 類比扳機（手把 R2）：壓著的時候數值會一直微微變動，每次都是一個事件；只有真的「按下／放開」那一下才記時間
+	if event is InputEventJoypadMotion:
+		for a in TIMED_ACTIONS:
+			if event.is_action(a):
+				var down := event.is_action_pressed(a)
+				if down != bool(_axis_down.get(a, false)):
+					_axis_down[a] = down
+					(_press_usec if down else _release_usec)[a] = Time.get_ticks_usec()
 		return
 	for a in TIMED_ACTIONS:
 		if event.is_action(a):
+			var at := _event_usec(event, event.is_pressed())
 			if event.is_pressed():
-				_press_usec[a] = Time.get_ticks_usec()
+				_press_usec[a] = at
 			else:
-				_release_usec[a] = Time.get_ticks_usec()
+				_release_usec[a] = at
+
+
+## 這個事件真正發生的時間。網頁版問瀏覽器（Godot 要到下一幀才收到，會晚 0～16 ms，而且每次不一樣）
+func _event_usec(event: InputEvent, pressed: bool) -> int:
+	var now := Time.get_ticks_usec()
+	if _web != null and not event is InputEventJoypadButton:
+		var age := _web.event_age_usec(event, pressed)
+		if age > 0:
+			return now - age
+	return now
+
+
+## 校正用：這一下點擊（滑鼠、觸控）發生在第幾拍，不扣玩家的延遲設定
+func tap_audio_beat(event: InputEvent) -> float:
+	return beat_at_usec(_event_usec(event, true)) + user_offset * rate / sec_per_beat
 
 
 ## 給觸控按鈕用：沒有鍵盤事件，自己記下按下／放開的時間（自動測試可以直接給拍子 beat）
 func mark_input(action: StringName, pressed: bool, beat: float = NAN) -> void:
 	var now := Time.get_ticks_usec()
+	if _web != null and is_nan(beat):
+		now = _event_usec(null, pressed)
 	if pressed:
 		_press_usec[action] = now
 	else:
@@ -479,6 +687,12 @@ func mark_input(action: StringName, pressed: bool, beat: float = NAN) -> void:
 		_stamp_beats[now] = beat
 		if _stamp_beats.size() > 16:
 			_stamp_beats.erase(_stamp_beats.keys()[0])
+
+
+## 除錯版匯出才用：把遊戲認定的「按下拍子」交給瀏覽器自動測試對照
+func probe_press(beat: float) -> void:
+	if _web != null and OS.is_debug_build():
+		JavaScriptBridge.eval("(window.__judge=window.__judge||[]).push(%f)" % beat)
 
 
 ## 動作最近一次按下是第幾拍（真實按下的時間）；剛剛沒有按下事件（自動測試等）就用目前的拍子
@@ -496,7 +710,29 @@ func _event_beat(table: Dictionary, action: StringName) -> float:
 		return song_beat
 	if _stamp_beats.has(usec):
 		return float(_stamp_beats[usec])
-	return beat_at_usec(usec)
+	return beat_at_usec(usec) + press_lead() * rate / sec_per_beat
+
+
+## 網頁版：按下之後要等「下一幀＋瀏覽器輸出延遲」（合計約 40～50 ms）才聽到自己打中的聲音。
+## 跟著音樂玩的人會把這個聲音對到拍子上，所以手會提早按；判定時把這段補回去，不然準的也會算成偏早、感覺判定太晚。
+## 只影響按下／放開的判定，畫面和音樂不動。藍牙這種很長的延遲，人不會提早那麼多，所以有上限。
+const WEB_FRAME_WAIT_SEC := 0.008
+const PRESS_LEAD_MAX_SEC := 0.05
+
+
+func press_lead() -> float:
+	var adjust := -GameState.judge_adjust_ms / 1000.0
+	if _web == null:
+		return adjust
+	return adjust + clampf(_output_latency + WEB_FRAME_WAIT_SEC, 0.0, PRESS_LEAD_MAX_SEC)
+
+
+## 校準用：這一下真正按在第幾拍（不含 press_lead；校準時按下去沒有聲音，不會提早按）
+func press_audio_beat(action: StringName) -> float:
+	var usec: int = _press_usec.get(action, -1)
+	if usec < 0 or Time.get_ticks_usec() - usec > PRESS_FRESH_USEC:
+		return audio_beat
+	return beat_at_usec(usec) + user_offset * rate / sec_per_beat
 
 
 ## 目前拍子內的進度（0 = 剛好在拍點上，接近 1 = 快到下一拍）

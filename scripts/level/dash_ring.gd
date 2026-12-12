@@ -23,6 +23,9 @@ var _burst: float = 0.0
 var _last_cue_slot: int = -9999
 
 
+## 背景示範牌用：照示範自己的時間畫外圈（示範暫停時外圈也停住）
+var beat_override: float = NAN
+
 func setup(center: Vector2, pattern: String, semitones: float = 19.0) -> void:
 	position = center
 	notes = pattern
@@ -94,7 +97,7 @@ func _process(delta: float) -> void:
 
 
 func _beats_to_next() -> float:
-	var b := Conductor.song_beat
+	var b := Conductor.song_beat if is_nan(beat_override) else beat_override
 	var n := notes.length()
 	var s := ceili(b * 2.0)
 	for i in n:
@@ -108,7 +111,7 @@ func _draw() -> void:
 	if _awake or not quiet:
 		var bounce := 1.0 + 0.14 * Conductor.pulse(9.0) * maxf(GameState.anim_amount(), 0.5)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(bounce, bounce))
-	var slot := _slot_at(Conductor.song_beat)
+	var slot := _slot_at(Conductor.song_beat if is_nan(beat_override) else beat_override)
 	var lit := slot != -1 and slot != _used_slot and (_awake or not quiet)
 	var used := slot != -1 and slot == _used_slot
 	var until := _beats_to_next()

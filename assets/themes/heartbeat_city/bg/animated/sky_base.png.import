@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/sky_base.png-47b48cd5d874baa9de83928ecb47445b
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.94
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

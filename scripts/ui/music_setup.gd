@@ -71,7 +71,7 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 	var shade := ColorRect.new()
-	shade.color = Color(0.015, 0.02, 0.06, 0.96)
+	shade.color = Color(UiKit.NIGHT, 0.96)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(shade)
 	var margin := MarginContainer.new()
@@ -81,14 +81,30 @@ func _build_ui() -> void:
 	_root.add_child(margin)
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.045, 0.11)
-	style.border_color = UiKit.FLOAT
-	style.set_border_width_all(1)
+	style.bg_color = UiKit.CARD
+	style.border_color = UiKit.LINE
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(24)
 	style.set_content_margin_all(28)
 	panel.add_theme_stylebox_override("panel", style)
 	var theme := Theme.new()
 	theme.default_font = UiKit.font()
 	theme.default_font_size = 17
+	## 按鈕和其他選單同一套：深色圓角框，滑過亮粉框，按下變粉色
+	for state: Array in [["normal", UiKit.NIGHT, UiKit.LINE], ["hover", UiKit.NIGHT, UiKit.PINK], ["pressed", UiKit.PINK, UiKit.PINK],
+			["disabled", Color(UiKit.NIGHT, 0.4), Color(UiKit.LINE, 0.4)], ["focus", Color(0, 0, 0, 0), UiKit.YELLOW]]:
+		var bs := StyleBoxFlat.new()
+		bs.bg_color = state[1]
+		bs.border_color = state[2]
+		bs.set_border_width_all(2)
+		bs.set_corner_radius_all(12)
+		bs.content_margin_left = 16
+		bs.content_margin_right = 16
+		theme.set_stylebox(String(state[0]), "Button", bs)
+	theme.set_color("font_color", "Button", UiKit.TEXT)
+	theme.set_color("font_hover_color", "Button", UiKit.TEXT)
+	theme.set_color("font_pressed_color", "Button", UiKit.INK)
+	theme.set_color("font_disabled_color", "Button", Color(UiKit.MUTED, 0.45))
 	panel.theme = theme
 	margin.add_child(panel)
 	var body := VBoxContainer.new()
@@ -96,7 +112,7 @@ func _build_ui() -> void:
 	panel.add_child(body)
 
 	var title := _label(body, "自訂音樂", 28)
-	title.add_theme_color_override("font_color", UiKit.GOLD)
+	title.add_theme_color_override("font_color", UiKit.TEXT)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -151,7 +167,7 @@ func _build_ui() -> void:
 	if OS.has_feature("web"):
 		tip_text = "選檔層可拖放。空白鍵對拍　÷2／×2／± 調 BPM　Enter 套用　Esc 返回"
 	var tip := _label(body, tip_text, 14)
-	tip.add_theme_color_override("font_color", UiKit.FLOAT)
+	tip.add_theme_color_override("font_color", UiKit.MUTED)
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)

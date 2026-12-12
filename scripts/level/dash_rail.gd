@@ -15,12 +15,20 @@ const APPROACH := 155.0
 const CATCH_BEHIND := 110.0
 const CATCH_AHEAD := 70.0
 const CATCH_HALF_H := 80.0
-const BAR_H := 12.0
-## 紫色：和青色的衝刺環一眼就分得出來
-const COLOR := Color(0.82, 0.55, 1.0)
+## 和衝刺環同一組：青藍色、酒紅外框。所有關卡共用一款，看到青藍色就是按衝刺鍵
+const COLOR := Color(0.235, 0.77, 0.925)
+const OUTLINE := Color(0.35, 0.07, 0.22)
+const FILL := Color(1.0, 0.85, 0.30)
+const BODY_TEX := preload("res://assets/ui/rails/rail_body.png")
+const START_TEX := preload("res://assets/ui/rails/rail_start.png")
+const END_TEX := preload("res://assets/ui/rails/rail_end.png")
+const ARROW_TEX := preload("res://assets/ui/rails/rail_arrow.png")
+const ART_SCALE := 0.21
 const MISS_COLOR := Color(1.0, 0.45, 0.45)
 
 var notes: String = "x......."
+## 示範牌（move_demo.gd）：用示範自己的時間，不跟音樂
+var beat_override: float = INF
 var tone: float = 19.0
 ## 從按下到放開幾拍
 var hold_beats: float = 1.0
@@ -44,6 +52,9 @@ func setup(start: Vector2, end: Vector2, pattern: String, semitones: float = 19.
 
 
 func _ready() -> void:
+	## 條身要左右重複拼接
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	collision_layer = Player.LAYER_TRIGGER
 	collision_mask = 0
 	monitoring = false
@@ -128,8 +139,12 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _now() -> float:
+	return beat_override if beat_override != INF else Conductor.song_beat
+
+
 func _beats_to_next() -> float:
-	var b := Conductor.song_beat
+	var b := _now()
 	var n := notes.length()
 	var s := ceili(b * 2.0)
 	for i in n:
@@ -138,8 +153,9 @@ func _beats_to_next() -> float:
 	return INF
 
 
+## 沒輪到＝稍微暗、輪到＝全亮、按過＝灰、按錯＝紅。條身可以是斜的
 func _draw() -> void:
-	var slot := _slot_at(Conductor.song_beat)
+	var slot := _slot_at(_now())
 	var riding := _carry >= 0.0
 	var lit := (slot != -1 and slot != _used_slot) or riding
 	var used := not riding and slot != -1 and slot == _used_slot
@@ -147,53 +163,51 @@ func _draw() -> void:
 	var t := clampf(1.0 - until, 0.0, 1.0) if until < 1.0 and not riding else 0.0
 	var pulse := Conductor.pulse(9.0) * maxf(GameState.anim_amount(), 0.5)
 	var end := end_local
-
-	## 吸附範圍：起點上下兩條淡淡的斜線，看得出「靠近就會被吸」
-	var field := Color(COLOR, 0.10 + 0.25 * t)
-	for side: float in [-1.0, 1.0]:
-		var y := side * CATCH_HALF_H
-		draw_line(Vector2(-CATCH_BEHIND * 0.5, y), Vector2(0, y * 0.35), field, 2.0, true)
+	var tint := Color(0.78, 0.78, 0.84, 0.95).lerp(Color.WHITE, 1.0 if lit else t)
+	if used:
+		tint = Color(0.55, 0.55, 0.62, 0.5)
+	tint = tint.lerp(MISS_COLOR, _miss)
 
 	## 按下的倒數：左邊一拍距離的細線，亮光從左往右填，填到起點那一拍按住
-	draw_line(Vector2(-APPROACH, 0), Vector2.ZERO, Color(COLOR, 0.18), 2.0, true)
+	draw_line(Vector2(-APPROACH, 0), Vector2.ZERO, Color(COLOR, 0.35), 2.0, true)
 	if t > 0.0:
 		var head := lerpf(-APPROACH, 0.0, t)
-		draw_line(Vector2(-APPROACH, 0), Vector2(head, 0), Color(COLOR, 0.35 + 0.55 * t), 4.0, true)
+		draw_line(Vector2(-APPROACH, 0), Vector2(head, 0), Color(OUTLINE, 0.75 * t), 8.0, true)
+		draw_line(Vector2(-APPROACH, 0), Vector2(head, 0), Color(COLOR, 0.5 + 0.5 * t), 4.0, true)
+		draw_circle(Vector2(head, 0), 7.5 + 2.0 * t, Color(OUTLINE, 0.8))
 		draw_circle(Vector2(head, 0), 5.0 + 2.0 * t, Color(1, 1, 1, 0.6 + 0.4 * t))
 
-	## 橫條本體（可以是斜的）：亮著原色、用過變灰、按錯閃紅
-	var base := COLOR
-	var alpha := 0.4 + 0.3 * t
-	if lit:
-		alpha = 0.95
-	if used:
-		base = Color(0.6, 0.6, 0.7)
-		alpha = 0.4
-	base = base.lerp(MISS_COLOR, _miss)
-	var h := BAR_H * (1.0 + (0.3 * pulse if lit and not riding else 0.0))
-	if lit:
-		draw_line(Vector2.ZERO, end, Color(base, 0.18), h + 12.0, true)
-	draw_line(Vector2.ZERO, end, Color(base, alpha), h, true)
-	## 每一拍一個刻度：一眼看出要按住幾拍
-	var beats := int(round(hold_beats))
+	## 條身：停在終點圓環的外緣，環中間保持空的
+	var bh := float(BODY_TEX.get_height())
+	var length := maxf(0.0, end.length() - 23.0)
+	var thick := ART_SCALE * (1.0 + (0.12 * pulse if lit and not riding else 0.0))
+	draw_set_transform(Vector2.ZERO, end.angle(), Vector2(ART_SCALE, thick))
+	draw_texture_rect(BODY_TEX, Rect2(0.0, -bh * 0.5, length / ART_SCALE, bh), true, tint)
+	draw_set_transform(Vector2.ZERO)
 	var dir := end.normalized()
-	var nrm := Vector2(-dir.y, dir.x)
-	for k in range(1, beats):
-		var q := end * (float(k) / hold_beats)
-		draw_line(q - nrm * (h * 0.5 + 4.0), q + nrm * (h * 0.5 + 4.0), Color(1, 1, 1, 0.55 * alpha + 0.2), 2.0, true)
-	## 按下點（實心圓）、放開點（空心圈 + 往上的箭頭 = 從這裡跳起來）
-	draw_circle(Vector2.ZERO, 8.0 + 3.0 * t, Color(base, 0.55 + 0.45 * t))
-	var near_end := clampf((_carry - 0.6) / 0.4, 0.0, 1.0) if riding else 0.0
-	draw_arc(end, 12.0 + 4.0 * near_end, 0.0, TAU, 32, Color(base.lerp(Color.WHITE, near_end), 0.5 + 0.5 * maxf(near_end, alpha - 0.4)), 3.0, true)
-	draw_polyline(PackedVector2Array([end + Vector2(-7, -18), end + Vector2(0, -27), end + Vector2(7, -18)]),
-		Color(1, 1, 1, 0.35 + 0.6 * near_end), 2.5, true)
-
-	## 角色在上面：亮光跟著角色填滿橫條，填到終點那一拍放開
 	if riding:
-		var c := clampf(_carry, 0.0, 1.0)
-		draw_line(Vector2.ZERO, end * c, Color(1, 1, 1, 0.9), h * 0.6, true)
-		draw_circle(end * c, h * 0.55, Color(1, 1, 1, 0.95))
+		## 黃色跟著角色填滿中間，填到終點那一拍放開
+		draw_line(Vector2.ZERO, dir * minf(length, end.length() * clampf(_carry, 0.0, 1.0)), FILL, 8.0, true)
+	## 每一拍一個刻度：一眼看出要按住幾拍
+	var nrm := Vector2(-dir.y, dir.x)
+	for k in range(1, int(round(hold_beats))):
+		var q := end * (float(k) / hold_beats)
+		draw_line(q - nrm * 8.0, q + nrm * 8.0, Color(OUTLINE, tint.a), 2.5, true)
+
+	## 起點的箭頭指著要滑的方向；終點是空心圈＋往上的箭頭（放開就從這裡跳起來）
+	var near_end := clampf((_carry - 0.6) / 0.4, 0.0, 1.0) if riding else 0.0
+	_draw_part(START_TEX, Vector2.ZERO, 1.0 + 0.15 * t, tint, end.angle())
+	_draw_part(END_TEX, end, 1.0 + 0.15 * near_end, tint)
+	_draw_part(ARROW_TEX, end + Vector2(0.0, -38.0 - 6.0 * near_end), 1.2 + 0.3 * near_end, tint)
 	if _burst > 0.0:
-		draw_arc(Vector2.ZERO, 10.0 + (1.0 - _burst) * 30.0, 0.0, TAU, 32, Color(1, 1, 1, _burst), 3.0, true)
+		draw_arc(Vector2.ZERO, 24.0 + (1.0 - _burst) * 30.0, 0.0, TAU, 32, Color(1, 1, 1, _burst), 3.0, true)
 	if _release_burst > 0.0:
-		draw_arc(end, 14.0 + (1.0 - _release_burst) * 36.0, 0.0, TAU, 32, Color(1, 1, 1, _release_burst), 3.0, true)
+		draw_arc(end, 28.0 + (1.0 - _release_burst) * 36.0, 0.0, TAU, 32, Color(1, 1, 1, _release_burst), 3.0, true)
+
+
+## 以 at 為中心畫一個零件
+func _draw_part(tex: Texture2D, at: Vector2, scale_by: float, tint: Color, angle: float = 0.0) -> void:
+	var sz := tex.get_size()
+	draw_set_transform(at, angle, Vector2.ONE * ART_SCALE * scale_by)
+	draw_texture_rect(tex, Rect2(-sz * 0.5, sz), false, tint)
+	draw_set_transform(Vector2.ZERO)

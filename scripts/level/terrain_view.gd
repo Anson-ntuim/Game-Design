@@ -8,6 +8,8 @@ var slick_rects: Array[Rect2] = []
 var top_edges: Array[Rect2] = []
 var side_edges: Array[Rect2] = []
 var tile: float = 40.0
+## 不照鏡頭裁切（背景示範牌裡的小地形用：座標是示範牌自己的，不是世界座標）
+var no_cull: bool = false
 
 
 func _ready() -> void:
@@ -30,6 +32,8 @@ func _draw() -> void:
 		return
 	var view_size := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.get_screen_center_position() - view_size * 0.5, view_size).grow(tile * 2.0)
+	if no_cull:
+		view = Rect2(-100000, -100000, 200000, 200000)
 
 	var ground := GameState.color("ground")
 	var edge := GameState.color("edge")

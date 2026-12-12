@@ -1,6 +1,7 @@
 class_name MechanicGuide
 extends CanvasLayer
-## 機關說明頁：選關畫面按 H／Tab 打開，←→ 換頁，Esc／H／Tab 關閉。
+## 「怎麼玩」：主選單打開（選關畫面按 H／Tab 也行），←→ 或點上面的分頁換頁，Esc 或右上角關閉。
+## 新版關卡只列新版真的有的動作，前兩頁直接重播教學彈窗的示範（MoveDemo），看到的和遊戲裡一樣。
 ## 每張卡片上方放真的機關跟著音樂動（沒有玩家所以不會發出提示音），
 ## 休止、盲拍、加速、音浪這些範圍很大的機制改用小動畫示意。
 
@@ -20,6 +21,20 @@ const LONG_PEAK := 64.0
 const SHORT_ORBS: Array[Vector2] = [Vector2(80, 100), Vector2(135, 100), Vector2(190, 100), Vector2(245, 100), Vector2(300, 100)]
 const SHORT_BEATS := 0.5
 const SHORT_PEAK := 16.0
+
+## 新版：demo = 用 MoveDemo 示範（卡片上的標題、說明、按鍵都由它畫）
+const NEW_PAGES: Array[Dictionary] = [
+	{"title": "基本動作", "cards": [{"demo": "jump"}, {"demo": "orb"}, {"demo": "ring"}]},
+	{"title": "進階動作", "cards": [{"demo": "orb_high"}, {"demo": "orb_low"}]},
+	{"title": "鞦韆與長音", "cards": [{"demo": "swing"}, {"demo": "rail"}]},
+	{"title": "場地", "cards": [
+		{"id": "beat", "name": "跟著拍子", "keys": "", "desc": "所有東西都跟著鼓聲動。畫面下方的四顆點就是現在第幾拍。"},
+		{"id": "melody", "name": "消失的地板", "keys": "", "desc": "照節奏一塊接一塊亮起，亮著的時候才踩得到。"},
+		{"id": "pattern_spike", "name": "節奏尖刺", "keys": "", "desc": "在固定的拍子彈出來，那一拍要在空中。"},
+		{"id": "bench", "name": "長椅", "keys": "", "desc": "重生點。掉進坑或碰到尖刺，就從最後經過的長椅重新開始。"},
+		{"id": "goal", "name": "終點", "keys": "", "desc": "走進門就過關，會照準度和倒下次數給評等。"},
+	]},
+]
 
 const PAGES: Array[Dictionary] = [
 	{"title": "基本操作", "cards": [
@@ -81,6 +96,7 @@ const PAGES: Array[Dictionary] = [
 ]
 
 var page: int = 0
+var _pages: Array[Dictionary] = NEW_PAGES if LevelData.HIDE_OLD_LEVELS else PAGES
 var _bg: Control
 var _font: Font
 var _previews: Node2D
@@ -95,7 +111,8 @@ func _ready() -> void:
 	_font = UiKit.font()
 	_bg = Control.new()
 	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_bg.gui_input.connect(_on_gui_input)
 	add_child(_bg)
 	_bg.draw.connect(_on_bg_draw)
 	_build_page()
@@ -107,9 +124,7 @@ func _process(delta: float) -> void:
 	if Engine.get_process_frames() == _opened_frame:
 		return
 	if Input.is_action_just_pressed("back") or Input.is_action_just_pressed("guide"):
-		GameState.play_sfx("pluck", GameState.next_note() - 12.0, -6.0)
-		closed.emit()
-		queue_free()
+		_close()
 		return
 	var step := 0
 	if Input.is_action_just_pressed("move_left"):
@@ -117,12 +132,46 @@ func _process(delta: float) -> void:
 	elif Input.is_action_just_pressed("move_right"):
 		step = 1
 	if step != 0:
-		var next := clampi(page + step, 0, PAGES.size() - 1)
-		if next != page:
-			page = next
-			_bump = 1.0
-			GameState.play_sfx("pluck", GameState.next_note(), -6.0)
-			_build_page()
+		_go_page(clampi(page + step, 0, _pages.size() - 1))
+
+
+func _close() -> void:
+	GameState.play_sfx("pluck", GameState.next_note() - 12.0, -6.0)
+	closed.emit()
+	queue_free()
+
+
+func _go_page(next: int) -> void:
+	if next == page:
+		return
+	page = next
+	_bump = 1.0
+	GameState.play_sfx("pluck", GameState.next_note(), -6.0)
+	_build_page()
+
+
+const TAB_W := 150.0
+
+
+func _tab_rect(i: int) -> Rect2:
+	return Rect2((_bg.size.x - TAB_W * _pages.size()) * 0.5 + i * TAB_W + 5, 84, TAB_W - 10, 38)
+
+
+func _close_rect() -> Rect2:
+	return Rect2(_bg.size.x - 64 - 48, 32, 48, 48)
+
+
+func _on_gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _close_rect().grow(8.0).has_point(mb.position):
+		_close()
+		return
+	for i in _pages.size():
+		if _tab_rect(i).has_point(mb.position):
+			_go_page(i)
+			return
 
 
 func _build_page() -> void:
@@ -132,7 +181,10 @@ func _build_page() -> void:
 	add_child(_previews)
 	_card_rects.clear()
 	var size := get_viewport().get_visible_rect().size
-	var cards: Array = PAGES[page]["cards"]
+	var cards: Array = _pages[page]["cards"]
+	if cards[0].has("demo"):
+		_build_demos(cards, size)
+		return
 	var total_w := COLS * CARD.x + (COLS - 1) * GAP
 	var x0 := (size.x - total_w) * 0.5
 	var y0 := maxf(140.0, (size.y - (2.0 * CARD.y + GAP)) * 0.5 + 20.0)
@@ -144,6 +196,22 @@ func _build_page() -> void:
 		root.position = rect.position
 		_previews.add_child(root)
 		_build_preview(String(cards[i]["id"]), root)
+
+
+## 一排三張示範：縮放到同寬，地面對齊同一條線
+func _build_demos(cards: Array, size: Vector2) -> void:
+	var slot := minf(400.0, (size.x - 96.0) / cards.size())
+	for i in cards.size():
+		var demo := MoveDemo.new()
+		demo.kind = String(cards[i]["demo"])
+		demo.own_clock = true
+		demo.hide_caption = true
+		_previews.add_child(demo)
+		var panel := demo.panel_rect()
+		var s := (slot - 20.0) / panel.size.x
+		demo.scale = Vector2.ONE * s
+		var cx := size.x * 0.5 + (i - (cards.size() - 1) * 0.5) * slot
+		demo.position = Vector2(cx - panel.get_center().x * s, size.y * 0.5 + 170.0 - panel.end.y * s)
 
 
 # ───────────────────────── 每張卡片的預覽 ─────────────────────────
@@ -519,48 +587,46 @@ func _paint_wave(c: CanvasItem) -> void:
 func _on_bg_draw() -> void:
 	var size := _bg.size
 	var edge := GameState.color("edge")
-	var pulse := Conductor.pulse(6.0)
-	_bg.draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.02, 0.06, 0.97))
-	_bg.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, 130), Vector2(0, 130)]),
-		PackedColorArray([Color(edge, 0.12), Color(edge, 0.12), Color(edge, 0), Color(edge, 0)]))
+	_bg.draw_rect(Rect2(Vector2.ZERO, size), Color(UiKit.NIGHT, 0.97))
+	UiKit.text(_bg, Vector2(0, 60), size.x, "怎麼玩", 34, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.9))
+	var cr := _close_rect()
+	UiKit.panel(_bg, cr, UiKit.PINK, 1.0 if cr.has_point(_bg.get_local_mouse_position()) else 0.0, 1.0, 10.0, UiKit.NIGHT)
+	for d: float in [-1.0, 1.0]:
+		_bg.draw_line(cr.get_center() + Vector2(-8, -8 * d), cr.get_center() + Vector2(8, 8 * d), UiKit.TEXT, 3.0, true)
 
-	var title := "機關說明"
-	var tw := UiKit.width_of(title, 38, UiKit.title_font())
-	UiKit.bold_text(_bg, Vector2(size.x * 0.5 - tw * 0.5, 58), -1, title, 38, Color.WHITE, edge)
-	UiKit.text(_bg, Vector2(size.x * 0.5 + tw * 0.5 + 14, 50 - pulse * 4.0), -1, "♪", 26, Color(edge, 0.8))
-
-	var tab_w := 140.0
-	var tabs_x := (size.x - tab_w * PAGES.size()) * 0.5
-	for i in PAGES.size():
-		var r := Rect2(tabs_x + i * tab_w + 5, 80, tab_w - 10, 34)
+	for i in _pages.size():
 		var on := i == page
-		var pts := UiKit.chamfer(r.grow(2.0 * _bump) if on else r, 8.0)
-		if on:
-			_bg.draw_colored_polygon(pts, edge)
-		else:
-			_bg.draw_colored_polygon(pts, Color(1, 1, 1, 0.06))
-			pts.append(pts[0])
-			_bg.draw_polyline(pts, Color(1, 1, 1, 0.18), 1.0, true)
-		_bg.draw_string(_font, r.position + Vector2(0, 23), String(PAGES[i]["title"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 17,
-			UiKit.INK if on else Color(1, 1, 1, 0.55))
-	if page > 0:
-		UiKit.keycap(_bg, Vector2(tabs_x - 34, 85), "←", edge, 0.8)
-	if page < PAGES.size() - 1:
-		UiKit.keycap(_bg, Vector2(tabs_x + tab_w * PAGES.size() + 10, 85), "→", edge, 0.8)
+		var hover := _tab_rect(i).has_point(_bg.get_local_mouse_position())
+		var r := _tab_rect(i).grow(2.0 * _bump) if on else _tab_rect(i)
+		UiKit.panel(_bg, r, UiKit.PINK, 1.0 if on or hover else 0.0, 1.0, 10.0, UiKit.PINK if on else UiKit.CARD)
+		UiKit.text(_bg, r.position + Vector2(0, r.size.y * 0.5 + 6), r.size.x, String(_pages[i]["title"]), 17,
+			UiKit.INK if on else UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 
-	var cards: Array = PAGES[page]["cards"]
+	var cards: Array = _pages[page]["cards"]
 	for i in mini(cards.size(), _card_rects.size()):
 		_draw_card(_card_rects[i], cards[i], edge)
 
-	UiKit.key_hints(_bg, size.x * 0.5, size.y - 34, [[["←", "→"], "換頁"], [["Esc", "H"], "關閉"]], edge, 0.85)
+	## 示範卡下面的說明
+	if cards[0].has("demo"):
+		var slot := minf(400.0, (size.x - 96.0) / cards.size())
+		for i in cards.size():
+			var caption := Hud.touch_text(String(MoveDemo.INFO[String(cards[i]["demo"])]["caption"]))
+			var cx := size.x * 0.5 + (i - (cards.size() - 1) * 0.5) * slot
+			_bg.draw_multiline_string(_font, Vector2(cx - slot * 0.5 + 16, size.y * 0.5 + 200.0), caption,
+				HORIZONTAL_ALIGNMENT_CENTER, slot - 32, 17, 3, UiKit.TEXT)
+
+	if not TouchControls.wanted():
+		UiKit.key_hints(_bg, size.x * 0.5, size.y - 44, [[["←", "→"], "換頁"], [["Esc"], "關閉"]], edge, 1.0)
 
 
 func _draw_card(rect: Rect2, info: Dictionary, edge: Color) -> void:
-	UiKit.panel(_bg, rect, edge, 0.0, 1.0, 14.0, Color(0.05, 0.05, 0.11, 0.96))
-	var shot := UiKit.chamfer(Rect2(rect.position + Vector2(1, 1), Vector2(rect.size.x - 2, PREVIEW_H)), 13.0)
-	shot.remove_at(3)
-	shot.set(2, Vector2(rect.end.x - 1, rect.position.y + PREVIEW_H + 1))
-	_bg.draw_colored_polygon(shot, Color(0.08, 0.09, 0.17))
+	UiKit.panel(_bg, rect, edge, 0.0, 1.0, 14.0, Color(UiKit.CARD, 0.98))
+	var shot := StyleBoxFlat.new()
+	shot.anti_aliasing = true
+	shot.corner_radius_top_left = 18
+	shot.corner_radius_top_right = 18
+	shot.bg_color = UiKit.NIGHT
+	_bg.draw_style_box(shot, Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x - 6, PREVIEW_H - 2)))
 	_bg.draw_line(Vector2(rect.position.x + 1, rect.position.y + PREVIEW_H + 1), Vector2(rect.end.x - 1, rect.position.y + PREVIEW_H + 1),
 		Color(edge, 0.35), 1.0)
 	var x := rect.position.x + 18.0

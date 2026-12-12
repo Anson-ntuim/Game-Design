@@ -253,10 +253,11 @@ def fold_cycle(pat, chunks):
         for c in used:
             users.setdefault(c, set()).add(cyc)
         if cyc == CYCLE:
-            for key in ("orbs", "rings"):
+            for key in ("orbs", "rings", "dash_rails"):
                 for item in ch.get(key, []):
                     sub = item[4] if key == "orbs" and len(item) > 4 else 2
-                    item[2] = _fold(item[2], int(CYCLE * sub))
+                    at = 4 if key == "dash_rails" else 2
+                    item[at] = _fold(item[at], int(CYCLE * sub))
     for c, spec in list(pat.items.items()):
         cyc = max(users.get(c, {CYCLE}))
         if spec.get("kind") == "flag":
@@ -1074,6 +1075,406 @@ def level9(pat):
     out[-1] = goal("終點")
     return seamless(pat, out)
 
+def level10(pat):
+    """新版第一關・教學（配「01 暗戀」）：拍子 → 連跳 → 紅色尖刺 → 黃色音符 → 藍色衝刺環 → 消失的地板，
+    教完再接 4／8／12／16 拍的合奏段（學過的東西照旋律混在一起）。沒有光柱。"""
+    k = "new_"
+    t = lambda key, title, body: tut(k + key, title, body)
+
+    def teach(ch, demo=None):
+        """教學段：demo = 動作示範（前景通知卡，走近這段時滑進來）；倒下時會說明太早或太晚"""
+        if demo:
+            ## 前景通知卡：位置只用來決定「走到哪裡出現」（起跳旗那一欄）
+            ch["demos"] = [[0, 0, demo]]
+        return ch
+    return seamless(pat, [
+        intro("新版第一關・心動節拍\n角色會自己往前跑，你只要跟著拍子按空白鍵跳、Shift 衝刺"),
+        teach(sec(pat, "跟著大鼓跳", [J(0), J(2)],
+                t("beat", "跟著大鼓跳", "每一拍都有一聲大鼓。GO 後走一拍，大鼓響就按空白鍵跳；跳一下剛好一拍落地"), **F), "jump"),
+        bench(),
+        teach(sec(pat, "一拍一跳", [J(0), J(1), J(2), J(3)],
+                t("hops", "一拍一跳", "落地那一拍就是下一下：大鼓每響一聲就跳一次，連跳四下"), **F)),
+        bench(),
+        teach(sec(pat, "紅色尖刺", [J(1), J(3), J(5), J(7)],
+                t("spike", "紅色尖刺", "地上的紅色尖刺會在第 1、3、5、7 拍彈出，前半拍尖端先冒出來閃：看到它冒出來就跳"),
+                floor="ground", spikes=[1, 3, 5, 7], flow=True, **F)),
+        bench(),
+        teach(far_landing(sec(pat, "黃色音符", [J(0), O(1), O(2)],
+                t("orb", "黃色音符", "音符浮在坑上：正拍起跳，外圈縮到音符上那一拍再按空白鍵，踩著音符再跳一次"), **FO)), "orb"),
+        bench(),
+        teach(sec(pat, "藍色衝刺環", [J(0), R(0.5)],
+                t("ring", "藍色衝刺環", "坑太寬跳不過：先跳起來，到最高點外圈縮到環上那一拍按 Shift，穿過環往前衝"), **FR), "ring"),
+        bench(),
+        teach(sec(pat, "消失的地板", [J(0), J(2), J(4), J(6)],
+                t("melody", "消失的地板", "地板照旋律一塊接一塊亮起、亮一下就消失：每兩拍跳到下一塊，停著就會掉下去"),
+                floor="melody", flow=True, final_rise=2, **F)),
+        bench(),
+        far_landing(sec(pat, "合奏・4 拍", [J(0), O(1), O(2), R(2.5)], "合奏・4 拍",
+                **dict(FO, require_ring_use=False))),
+        bench(),
+        sec(pat, "合奏・8 拍", [J(0), R(0.5), J(2), J(3), J(5), J(7)], "合奏・8 拍",
+                floor="melody", flow=True, final_rise=2, **FR),
+        bench(),
+        far_landing(sec(pat, "合奏・12 拍", [J(0), J(1), J(2), O(3), O(4), R(4.5), J(6), J(7), J(8), O(9), O(10), O(11)],
+                "合奏・12 拍", **dict(FO, require_ring_use=False))),
+        bench(),
+        far_landing(sec(pat, "合奏・16 拍", [J(0), O(1), O(2), R(2.5), J(4), J(6), J(8), O(9), O(10), O(11), R(11.5), J(13), O(14), O(15)],
+                "合奏・16 拍", **dict(FO, require_ring_use=False))),
+        goal("終點"),
+    ])
+
+
+def level11(pat):
+    """新版第二關（配「原本節拍」）：大音符 → 小音符 → 盪鞦韆，教完先做幾個簡單串接，
+    後半是長串跑酷，照作者在律動輸入頁（tools/groove_pad.html）打的跳點：每小節第 1、2½、3½ 拍。
+    以跳為主，難度和最後的鞦韆差不多；衝刺只在最長那段的結尾出現一次。"""
+    k = "new_"
+    t = lambda key, title, body: tut(k + key, title, body)
+
+    def teach(ch, demo=None):
+        if demo:
+            ch["demos"] = [[0, 0, demo]]
+        return ch
+
+    ## 範本（輸入的第 2、3 小節）：第 1 拍跳 → 第 2½ 拍跳 → 第 3½ 拍踩音符，落地接下一小節
+    def groove(b):
+        return [J(b), J(b + 1.5), O(b + 2.5)]
+
+    ## 變化一（第 6 小節）：中間那一下晚半拍，第 1、3、3½ 拍
+    def groove_late(b):
+        return [J(b), J(b + 2), O(b + 2.5)]
+
+    ## 變化二（第 4、5 小節）：多一下第 1½ 拍，整小節在空中踩音符
+    def groove_extra(b):
+        return [J(b), O(b + 0.5), O(b + 1.5), O(b + 2.5)]
+
+    ## 變化三：範本最後補上第 4 拍的衝刺
+    def groove_dash(b):
+        return groove(b) + [R(b + 3)]
+
+    import course_kit
+    course_kit.BIG_ORB_MUST_MATTER = True
+    try:
+        return _level11_chunks(pat, t, teach, groove, groove_late, groove_extra, groove_dash)
+    finally:
+        course_kit.BIG_ORB_MUST_MATTER = False
+
+
+def _level11_chunks(pat, t, teach, groove, groove_late, groove_extra, groove_dash):
+    return seamless(pat, [
+        intro("新版第二關・大小音符與鞦韆\n音符有大有小：大的跳很高、小的跳很矮；還有會跟著拍子擺的鞦韆"),
+        teach(far_landing(sec(pat, "大音符", [J(0), OH(1), O(3)],
+                t("orb_high", "大音符", "大顆的音符：踩下去跳得比較高"), **FO)), "orb_high"),
+        bench(),
+        teach(far_landing(sec(pat, "小音符", [J(0), O(0.5), OL(1.5), OL(2), O(2.5)],
+                t("orb_low", "小音符", "小顆的音符：踩下去跳得比較矮"), **FO)), "orb_low"),
+        bench(),
+        teach(swing(pat, t("swing", "盪鞦韆", "GO 後一拍按空白鍵跳上鞦韆，會自動抓住。盪到最前面最高、光圈縮到座椅那一拍再按空白鍵放手")), "swing"),
+        bench(),
+        far_landing(sec(pat, "大小音符", [J(0), O(0.5), OH(1.5), O(3.5), OL(4.5), O(5)], "大小音符", **FO)),
+        bench(),
+        swing(pat, "鞦韆接音符", after=[("O", 1), ("O", 2)]),
+        bench(),
+        chain_swing(pat, "音符接鞦韆", [("O", 0.5), ("O", 1.5)], [("O", 1), ("OH", 2), ("O", 4)]),
+        bench(),
+        ## 長串跑酷：照輸入的跳點，先熟悉範本，之後每段只加一種變化
+        far_landing(sec(pat, "律動・8 拍", groove(0) + groove(4), "律動・8 拍", **FO)),
+        bench(),
+        far_landing(sec(pat, "律動・12 拍", groove(0) + groove_late(4) + groove(8), "律動・12 拍",
+                floor=[("pit", 0, 1), ("melody", 0, 1), ("pit", 0, 1), ("melody", 0, 1), ("pit", 0, 1)], **FO)),
+        bench(),
+        swing(pat, "鞦韆換氣", after=[("O", 1), ("O", 2)]),
+        bench(),
+        far_landing(sec(pat, "律動・12 拍 II", groove(0) + groove_extra(4) + groove(8), "律動・12 拍 II",
+                floor=[("pit", 0, 1), ("melody", 0, 1), ("row", 0, 1), ("pit", 0, 1)], **FO)),
+        bench(),
+        far_landing(sec(pat, "律動・16 拍", groove(0) + groove_extra(4) + groove_late(8) + groove_dash(12), "律動・16 拍", **FO)),
+        bench(),
+        chain_swing(pat, "最後的鞦韆", [("O", 0.5), ("OL", 1.5), ("O", 2)], [("O", 1), ("OH", 2), ("O", 4)]),
+        bench(),
+        goal("終點"),
+    ], hops=False)
+
+
+def level12(pat):
+    """新版第二關 B side（配樂同第二關「原本節拍」）：作者在律動輸入頁打的 groove 的困難版。
+    跳點（第 1、2½、3½ 拍）和衝刺（第 2、4 拍）都照 groove；不教新動作，
+    用第一、二關教過的東西堆難度，另外加三個變化：三連音、黃藍輪流的地板、鞦韆接力。"""
+    import course_kit
+    t = lambda key, title, body: tut("new_" + key, title, body)
+    ## 每個都是一小節（4 拍），照 groove 的拍點
+    def jump(b):        ## 跳・跳・音符
+        return [J(b), J(b + 1.5), O(b + 2.5)]
+
+    def jump_late(b):   ## 中間晚半拍（輸入的第 6 小節）
+        return [J(b), J(b + 2), O(b + 2.5)]
+
+    def air(b):         ## 多一下第 1½ 拍，整小節踩音符（第 4、5 小節）
+        return [J(b), O(b + 0.5), O(b + 1.5), O(b + 2.5)]
+
+    def dash(b):        ## 第 2、4 拍衝刺
+        return [J(b), O(b + 0.5), R(b + 1), O(b + 1.5), O(b + 2.5), R(b + 3)]
+
+    def dash_late(b):
+        return [J(b), O(b + 0.5), R(b + 1), O(b + 2), O(b + 2.5), R(b + 3)]
+
+    def dash_low(b):    ## 衝刺後先踩小音符
+        return [J(b), O(b + 0.5), R(b + 1), OL(b + 1.5), O(b + 2), O(b + 2.5), R(b + 3)]
+
+    def dash_high(b):   ## 衝刺後踩大音符，最高點再衝一次
+        return [J(b), O(b + 0.5), R(b + 1), OH(b + 1.5), R(b + 2.5)]
+
+    def air_triplet(b): ## 第 3 拍改成三連音，往上爬完再踩兩顆一般音符下來
+        return [J(b), O(b + 0.5), O(b + 1.5), O(b + 2 + 1 / 3), O(b + 2 + 2 / 3), O(b + 4), O(b + 5)]
+
+    one = lambda *kinds: [(k, 0, 1) for k in kinds]
+    GR = dict(FO, require_ring_use=False)
+    run = lambda name, script, hint=None, **kw: far_landing(sec(pat, name, script, hint or name, **dict(GR, **kw)))
+    course_kit.BIG_ORB_MUST_MATTER = True
+    try:
+        return seamless(pat, [
+            intro("新版第二關 B side"),
+            run("B・熱身", jump(0) + air(4)),
+            bench(),
+            run("B・衝刺", dash(0) + dash(4)),
+            bench(),
+            swing(pat, t("relay", "鞦韆接力", "放手後會在空中抓住第二座：放手、數三拍、再放手"),
+                  relay=True, after=[("O", 1), ("D", 1.5), ("O", 2.5)]),
+            bench(),
+            run("B・12 拍", dash(0) + dash_low(4) + dash_late(8), floor="melody"),
+            bench(),
+            run("B・三連音", jump(0) + air_triplet(4),
+                t("triplet", "三連音", "標著 3 的音符比較密：一拍平均按三下，噠噠噠")),
+            bench(),
+            chain_swing(pat, "B・鞦韆長串", [("O", 0.5), ("R", 1), ("O", 1.5), ("O", 2.5)],
+                        [("O", 1), ("OH", 2), ("O", 4), ("O", 4.5), ("O", 5.5)]),
+            bench(),
+            run("B・尖刺 16 拍", air(0) + jump(4) + air(8) + dash(12), floor=one("row", "melody", "row", "melody")),
+            bench(),
+            run("B・黃藍 16 拍", dash(0) + dash_high(4) + dash(8) + dash_late(12),
+                t("beat_floor", "黃藍地板", "黃色和藍色的地板每兩拍輪流出現，照著拍子跳就會剛好踩到"), floor="beat"),
+            bench(),
+            chain_swing(pat, "B・最後的鞦韆", [("O", 0.5), ("O", 1), ("OL", 2), ("O", 2.5)],
+                        [("O", 1), ("D", 1.5), ("O", 2.5), ("OH", 3.5), ("O", 5.5)]),
+            bench(),
+            run("B・24 拍", jump(0) + dash(4) + air(8) + dash_high(12) + jump_late(16) + dash(20)),
+            bench(),
+            goal("終點"),
+        ], hops=False)
+    finally:
+        course_kit.BIG_ORB_MUST_MATTER = False
+
+
+## ---------------------------------------------------------------- 第三關：長音橫條
+## 拍點來自作者在律動輸入頁替「06 疏遠」打的 groove（tools/grooves/level06_drifting.json），每小節用到的拍子：
+##   A = 1、2、2½、3½、4      B = 1、1½、2、2½、3½、4      C = 1、1½、2½、3、4
+##   D = 每半拍一下（到第 4 拍）      另外第 8、14、16 小節有 1/4 拍的密集點
+## 每一個拍點都有事做，但做什麼由關卡決定：起跳、踩音符、衝刺環、按住長音、放開長音、抓或放鞦韆都可以。
+
+def level13(pat):
+    """新版第三關：教長音橫條（按住衝刺、到尾端放開），接著和音符、衝刺環、鞦韆串起來；難度在第二關和它的 B side 之間。"""
+    from flight import J, O, R, H, S, flight, shift
+    t = lambda key, title, body: tut("new_" + key, title, body)
+    ## 兩小節、三小節的組合
+    ab = [J(0), H(1, 0.5, 1), O(2.5), J(4), O(5), R(5.5), H(6.5, 0.5, -1)]
+    aba = [J(0), H(1, 0.5, 1), O(2.5), J(4), H(4.5, 1, -3), O(6.5), J(8), O(9), R(9.5), H(10.5, 0.5, -1.5)]
+    bca = [J(0), H(0.5, 1, -3), O(2.5), J(4), R(4.5), H(5.5, 0.5, -1.5), O(7), J(8), H(9, 0.5, -1), O(10.5)]
+    down = [J(0), H(1, 0.5, 2), J(2.5), H(3, 1, -5), R(4.5), H(5, 0.5, -2), R(6.5), O(7)]
+    sway = [J(0), H(0.5, 0.5, -1), S(2), R(4.5), H(5.5, 1, -4), O(7)]
+    sway_a = [J(0), H(0.5, 0.5, -1), S(2), H(4.5, 1, -5), O(6.5), J(8), O(9), R(9.5), H(10.5, 0.5, 1)]
+
+    def kinds(ev, *ks):
+        """中間的落腳處依序換成旋律平台（亮一下就消失）或起跳後彈刺的地板"""
+        ks, out = list(ks), []
+        for e in ev:
+            if e[0] == "J" and e[1] > 0 and ks:
+                e = J(e[1], e[2], ks.pop(0))
+            out.append(e)
+        return out
+    run = lambda name, ev, hint=None, **kw: flight(pat, name, ev, hint or name, **kw)
+    return seamless(pat, [
+        intro("新版第三關・長音\n這首歌有拉長的音：按住衝刺，沿著橫條滑到尾端再放開"),
+        run("長音橫條", [J(0), H(0.5, 1)], t("rail", "長音橫條", "到起點那一拍按住衝刺不放，滑到尾端那一拍放開，會自動跳起來"), demo="rail"),
+        bench(),
+        run("長音・有長有短", [J(0), H(0.5, 1, 1), J(3), H(3.5, 1.5, -1)],
+            t("rail_len", "有長有短", "橫條越長就按越久；放得太早或太晚都會掉下去")),
+        bench(),
+        run("長音接音符", [J(0), O(1), H(1.5, 1), O(3)],
+            t("rail_orb", "放開就是跳", "放開長音的那一下會自動起跳，下一拍再按跳踩音符")),
+        bench(),
+        run("長音接衝刺環", ab),
+        bench(),
+        run("長音與鞦韆", sway, t("rail_swing", "長音接鞦韆", "放開長音會直接跳上鞦韆，盪到最前面再按跳放手")),
+        bench(),
+        run("律動・12 拍", kinds(aba, "melody", "melody")),
+        bench(),
+        run("往下滑", down, t("rail_down", "往下的長音", "橫條會往上或往下斜，按法一樣：看亮光滑到尾端再放開")),
+        bench(),
+        run("律動・尖刺 12 拍", kinds(bca, "row", "row")),
+        bench(),
+        run("鞦韆律動・12 拍", kinds(sway_a, "melody")),
+        bench(),
+        run("最後合奏・24 拍", kinds(bca + shift(sway_a, 12), "melody", "row", "melody", "row")),
+        bench(),
+        goal("終點"),
+    ], hops=False)
+
+
+def level14(pat):
+    """新版第三關 B side：同一個 groove 的密集小節（每半拍一下；不用三連音和 1/4 拍，標著 3、4 的音符看不懂），幾乎整段都在空中，長音連著長音。"""
+    from flight import J, O, OL, R, H, S, flight, shift
+    t = lambda key, title, body: tut("new_" + key, title, body)
+    dense = [J(0), O(0.5), OL(1), H(1.5, 1.5, -2), O(4), H(4.5, 1, -5), R(6), H(6.5, 0.5, -1.5)]
+    dense_low = [J(0), H(0.5, 0.5, -2), R(1.5), H(2.5, 0.5, -1), J(4), H(5, 0.5, 1), OL(6.5), O(7)]
+    chain = [J(0), H(0.5, 0.5, -2), R(1.5), H(2.5, 0.5, -1.5), H(4, 0.5, 1), J(5.5), H(6, 1, -5)]
+    low = [J(0), H(0.5, 0.5, 1.5), R(1.5), OL(2), H(2.5, 1.5, -2), OL(5), O(5.5), H(6.5, 0.5, 1)]
+    high = [J(0), H(0.5, 0.5, 1), R(1.5), OL(2), H(2.5, 0.5, -1.5), R(4), H(4.5, 1, -5), J(6.5), O(7)]
+    sway = [J(0), H(0.5, 0.5, -1.5), OL(1.5), R(2), H(2.5, 0.5, 1), S(4), O(7), H(8, 0.5, -1), R(9), H(9.5, 1.5, -4)]
+    fast = [J(0), H(0.5, 1.5, -2), H(2.5, 1.5, -3), H(4.5, 0.5, -1.5), R(5.5), H(6, 1, -5), S(8), OL(10.5), H(11, 0.5, -1)]
+    trip = [J(0), H(0.5, 1.5, -3), OL(2.5), O(3), H(4, 1, -1), R(5.5), H(6.5, 0.5, -1)]
+    all16 = [J(0), H(0.5, 0.5, 1.5), H(1.5, 0.5, -2), S(3), R(5.5), OL(6.5), H(7, 1, -4), R(8.5), OL(9), R(9.5), H(10, 1, -1),
+             R(12), H(12.5, 1, -5), O(14), R(14.5), H(15, 0.5, -1.5)]
+    ## 長音連奏 ＋ 鞦韆 ＋ 低空：前一段落在比較高的地板上，橫條多往下斜一點把高度收回來
+    slope = {8.5: -4.5, 10.5: -1, 16: -3, 17.5: -5, 20.5: -2, 22.5: -3, 25: 1}
+    final = [H(e[1], e[2], slope[e[1]]) if e[0] == "H" and e[1] in slope else e
+             for e in chain + shift(sway, 8) + shift(dense_low, 20)]
+    run = lambda name, ev, hint=None, **kw: flight(pat, name, ev, hint or name, **kw)
+    return seamless(pat, [
+        intro("新版第三關 B side"),
+        run("B・長音連奏", chain, t("rail_chain", "長音連奏", "放開一條之後馬上又要按住下一條")),
+        bench(),
+        run("B・半拍", dense),
+        bench(),
+        run("B・低空", dense_low),
+        bench(),
+        run("B・長音接音符", trip),
+        bench(),
+        run("B・忽高忽低", low),
+        bench(),
+        run("B・鞦韆 12 拍", sway),
+        bench(),
+        run("B・高空", high),
+        bench(),
+        run("B・快板 12 拍", fast),
+        bench(),
+        run("B・整段不落地 16 拍", all16),
+        bench(),
+        run("B・最後合奏 28 拍", final),
+        bench(),
+        goal("終點"),
+    ], hops=False)
+
+
+def _swap_kinds(ev, *ks):
+    """中間的落腳處依序換成旋律平台（亮一下就消失）或起跳後彈刺的地板"""
+    from flight import J
+    ks = list(ks)
+    return [J(e[1], e[2], ks.pop(0)) if e[0] == "J" and e[1] > 0 and ks else e for e in ev]
+
+
+def level15(pat):
+    """新版第四關：配樂 11 現實與分手。作者打的 groove 照小節用（四分之一拍吸到最近的半拍）：
+    5～7 小節的「跳、跳、按住、放開、跳、衝」當主題，第 8 小節的連三衝、第 9 小節的連跳往後加。"""
+    from flight import J, O, OL, R, H, S, DASH_REAL, flight
+    t = lambda key, title, body: tut("new_" + key, title, body)
+    run = lambda name, ev, hint=None, **kw: flight(pat, name, ev, hint or name, dash_t=DASH_REAL, **kw)
+    theme = [J(0), OL(0.5), H(1, 0.5, 0.5), O(2.5), R(3)]
+    two = [J(0), O(0.5), H(1, 0.5, 0), OL(2), R(3), J(4), OL(4.5), H(5, 0.5, -0.25), O(6.5), R(7)]
+    triple = [J(0), O(0.5), R(1), O(2), R(3), OL(4), O(4.5), OL(5.5), R(6), R(6.5), R(7)]
+    hold2 = [J(0), OL(0.5), H(1, 0.5, -1.5), OL(2), H(2.5, 0.5, -2), R(3.5), OL(4), O(4.5), H(5, 0.5, -3), O(6.5), R(7)]
+    long12 = [J(0), O(0.5), H(1, 0.5, -2), OL(2), R(3), J(4), H(4.5, 1, 0.5), OL(6), R(7), O(8), O(8.5), H(9, 0.5, 1), OL(10.5), R(11)]
+    sway = [J(0), H(0.5, 0.5, 0), S(2), R(4.5), H(5.5, 0.5, -2), OL(6.5), R(7), O(8), OL(8.5), H(9, 0.5, -0.5), O(10), R(11)]
+    air16 = [J(0), O(0.5), H(1, 0.5, -1.5), O(2), R(3), OL(4), O(4.5), H(5, 0.5, -2.5), OL(6), H(6.5, 0.5, -3), R(7.5), OL(8), OL(8.5), OL(9.5), R(10), R(10.5), R(11), O(12), OL(12.5), H(13, 0.5, -1.5), O(14.5), R(15)]
+    final = [J(0), O(0.5), H(1, 0.5, -2.75), O(2), R(3), O(4), H(4.5, 1, -0.25), OL(6), R(7), OL(8), O(8.5), OL(9.5), R(10), R(10.5), R(11), O(12), H(12.5, 0.5, -0.25), S(14), R(16.5), H(17.5, 0.5, -0.25), OL(18.5), R(19), J(20), O(20.5), OL(21.5), R(22), R(22.5), R(23), OL(24), OL(24.5), H(25, 0.5, -1.5), O(26.5), R(27)]
+    return seamless(pat, [
+        intro("新版第四關\n動作和前面一樣，但是一組接一組，中間很少落地"),
+        run("主題", theme),
+        bench(),
+        run("主題・兩次", _swap_kinds(two, "melody")),
+        bench(),
+        run("連三衝", triple, t("ring3", "連三衝", "三個衝刺環連在一起，每半拍按一次衝刺")),
+        bench(),
+        run("兩條長音", hold2),
+        bench(),
+        run("合奏・12 拍", _swap_kinds(long12, "row")),
+        bench(),
+        run("鞦韆合奏・12 拍", sway),
+        bench(),
+        run("不落地・16 拍", air16),
+        bench(),
+        run("最後合奏・28 拍", _swap_kinds(final, "melody")),
+        bench(),
+        goal("終點"),
+    ], hops=False)
+
+
+def level16(pat):
+    """新版第四關 B side：groove 最密的第 9～16 小節，每半拍一下，再加三連音（標 3 的音符），幾乎全程不落地。"""
+    from flight import J, O, OL, R, H, S, DASH_REAL, flight
+    t = lambda key, title, body: tut("new_" + key, title, body)
+    run = lambda name, ev, hint=None, **kw: flight(pat, name, ev, hint or name, dash_t=DASH_REAL, **kw)
+    tri = [J(0), OL(0 + 1 / 3), OL(0 + 2 / 3), H(1, 0.5, -1.5), O(2), OL(2 + 1 / 3), OL(2 + 2 / 3), H(3, 0.5, -3)]
+    dense = [J(0), OL(0.5), R(1), O(1.5), OL(2), O(2.5), R(3), O(3.5)]
+    p3x = [J(0), OL(0.5), H(1, 0.5, -3), OL(2), O(2 + 1 / 3), O(2 + 2 / 3), R(3), OL(4), OL(4.5), R(5), OL(5.5), OL(6), O(6.5), R(7), O(7.5)]
+    z3 = [J(0), OL(0.5), R(1), R(1.5), OL(2), OL(2.5), R(3), R(3.5), OL(4), OL(4.5), H(5, 0.5, -3), O(6), O(6 + 1 / 3), OL(6 + 2 / 3), R(7)]
+    wax = [J(0), H(0.5, 0.5, 0.5), S(2), R(4.5), H(5.5, 0.5, -2), OL(6.5), R(7), OL(8), OL(8.5), R(9), O(9.5), O(10), OL(10.5), R(11), O(11.5)]
+    xl = [J(0), OL(0.5), R(1), OL(1.5), OL(2), OL(2 + 1 / 3), OL(2 + 2 / 3), R(3), O(3.5), OL(4), H(4.5, 1, -3), OL(6), OL(6 + 1 / 3), OL(6 + 2 / 3), R(7), O(7.5)]
+    air16 = [J(0), OL(0.5), R(1), R(1.5), OL(2), OL(2.5), R(3), R(3.5), O(4), OL(4.5), H(5, 0.5, -5), OL(6), OL(6 + 1 / 3), OL(6 + 2 / 3), R(7), OL(8), OL(8.5), R(9), OL(9.5), OL(10), OL(10.5), R(11), O(11.5), OL(12), OL(12 + 1 / 3), OL(12 + 2 / 3), H(13, 0.5, -5), OL(14), OL(14 + 1 / 3), OL(14 + 2 / 3), H(15, 0.5, -5)]
+    air20 = [J(0), OL(0.5), H(1, 0.5, -4), O(2), OL(2 + 1 / 3), O(2 + 2 / 3), R(3), OL(4), OL(4.5), R(5), OL(5.5), OL(6), OL(6.5), R(7), OL(7.5), O(8), H(8.5, 0.5, -5), S(10), R(12.5), H(13.5, 0.5, -4), OL(14.5), R(15), OL(16), O(16.5), R(17), OL(17.5), O(18), OL(18 + 1 / 3), OL(18 + 2 / 3), R(19), O(19.5)]
+    final = [J(0), OL(0.5), H(1, 0.5, -4), O(2), OL(2 + 1 / 3), O(2 + 2 / 3), R(3), OL(4), OL(4.5), R(5), OL(5.5), OL(6), OL(6.5), R(7), OL(7.5), O(8), H(8.5, 0.5, -4.75), S(10), R(12.5), H(13.5, 0.5, -4), OL(14.5), R(15), J(16), OL(16.5), R(17), R(17.5), OL(18), OL(18.5), R(19), R(19.5), OL(20), OL(20.5), H(21, 0.5, -5), OL(22), OL(22 + 1 / 3), OL(22 + 2 / 3), R(23), OL(24), OL(24.5), R(25), OL(25.5), OL(26), OL(26.5), R(27), O(27.5), OL(28), OL(28 + 1 / 3), OL(28 + 2 / 3), H(29, 0.5, -5), OL(30), OL(30 + 1 / 3), OL(30 + 2 / 3), H(31, 0.5, -5)]
+    return seamless(pat, [
+        intro("新版第四關 B side"),
+        run("B・半拍連打", dense),
+        bench(),
+        run("B・三連音", tri, t("triplet4", "三連音回來了", "標著 3 的音符：一拍平均按三下，噠噠噠，接著馬上按住長音")),
+        bench(),
+        run("B・三連音接連打", p3x),
+        bench(),
+        run("B・雙衝", z3),
+        bench(),
+        run("B・鞦韆接連打 12 拍", wax),
+        bench(),
+        run("B・兩次三連音", xl),
+        bench(),
+        run("B・不落地 16 拍", air16),
+        bench(),
+        run("B・鞦韆不落地 20 拍", air20),
+        bench(),
+        run("B・最後合奏 32 拍", _swap_kinds(final, "melody")),
+        bench(),
+        goal("終點"),
+    ], hops=False)
+
+
+def level17(pat):
+    """新版第五關（最終關）：配樂 12 迴光返照，前四關的歌各四小節。拍點照作者打的 groove 一小節一小節排
+    （四分之一拍的快速連打換成三連音），四段各 16 拍不落地，最後整首 64 拍連起來，是整個遊戲最難的一段。"""
+    from flight import J, O, OL, R, H, S, DASH_REAL, flight
+    run = lambda name, ev, hint=None, **kw: flight(pat, name, ev, hint or name, dash_t=DASH_REAL, **kw)
+    swing = [J(0), H(0.5, 0.5, 0.25), S(2), R(4.5), H(5.5, 0.5, -4.5), O(6.5), R(7), OL(8), OL(8.5), OL(9), R(9.5), O(10), O(10 + 1 / 3), OL(10 + 2 / 3), H(11, 0.5, -0.75)]
+    v1 = [J(0), O(0.5), O(1.5), H(2, 0.5, -4.25), OL(3), R(3.5), O(4), R(5), OL(6), O(6.5), R(7), OL(8), R(8.5), O(9), H(9.5, 0.5, -5), O(10.5), H(11, 0.5, -3.25), OL(12), OL(12.5), R(13), OL(13.5), R(14), OL(14.5), R(15)]
+    v2 = [J(0), O(0.5), R(1), O(2), R(3), O(3.5), O(4), R(5), OL(6), R(6.5), R(7), OL(8), OL(8.5), OL(9), R(9.5), O(10), O(10 + 1 / 3), OL(10 + 2 / 3), H(11, 0.5, -2.25), OL(12), OL(12.5), OL(13), H(13.5, 0.5, -4.5), R(14.5), R(15), O(15.5)]
+    v3 = [J(0), O(0.5), H(1, 0.5, -3.75), O(2), R(3), O(4), R(5), OL(5.5), OL(6), OL(6.5), R(7), O(8), R(8.5), O(9), H(9.5, 0.5, -4), R(10.5), O(11), OL(12), O(12.5), R(13), OL(13.5), OL(14), OL(14.5), R(15)]
+    v4 = [J(0), OL(0.5), R(1), OL(1.5), R(2), O(2.5), R(3), O(3.5), OL(4), R(5), O(5.5), R(6), OL(6.5), R(7), OL(8), R(8.5), OL(9), H(9.5, 0.5, -4.5), OL(10.5), R(11), O(11.5), OL(12), OL(12.5), OL(13), R(13.5), OL(14), OL(14 + 1 / 3), OL(14 + 2 / 3), H(15, 0.5, -4.25)]
+    whole = [J(0), O(0.5), O(1.5), H(2, 0.5, -4.25), OL(3), R(3.5), O(4), R(5), OL(6), O(6.5), R(7), OL(8), R(8.5), O(9), H(9.5, 0.5, -5), O(10.5), H(11, 0.5, -3.25), OL(12), OL(12.5), R(13), OL(13.5), R(14), OL(14.5), R(15), J(16), OL(16.5), R(17), OL(18), R(19), O(19.5), OL(20), R(21), O(22), R(22.5), R(23), O(24), OL(24.5), OL(25), R(25.5), OL(26), OL(26 + 1 / 3), OL(26 + 2 / 3), H(27, 0.5, -2), OL(28), OL(28.5), OL(29), H(29.5, 0.5, -5), R(30.5), R(31), O(31.5), OL(32), O(32.5), H(33, 0.5, -5), O(34), R(35), OL(36), R(37), OL(37.5), OL(38), OL(38.5), R(39), O(40), R(40.5), OL(41), H(41.5, 0.5, -3.75), R(42.5), O(43), OL(44), O(44.5), R(45), OL(45.5), OL(46), OL(46.5), R(47), J(48), OL(48.5), R(49), OL(49.5), R(50), O(50.5), R(51), OL(51.5), OL(52), R(53), O(53.5), R(54), OL(54.5), R(55), OL(56), R(56.5), OL(57), H(57.5, 0.5, -5), OL(58.5), R(59), O(59.5), OL(60), OL(60.5), OL(61), R(61.5), OL(62), OL(62 + 1 / 3), OL(62 + 2 / 3), H(63, 0.5, -4.75)]
+    return seamless(pat, [
+        intro("最終關・迴光返照\\n前四關的歌再走一遍，最後整首一口氣跑完"),
+        run("熱身・12 拍", swing),
+        bench(),
+        run("第一段回憶・16 拍", v1),
+        bench(),
+        run("第二段回憶・16 拍", v2),
+        bench(),
+        run("第三段回憶・16 拍", v3),
+        bench(),
+        run("第四段回憶・16 拍", v4),
+        bench(),
+        run("迴光返照・整首 64 拍", _swap_kinds(whole, "melody", "melody")),
+        bench(),
+        goal("終點"),
+    ], hops=False)
+
+
 LEVELS = {
     1: (level1, "Campaign1Data", "正式版第一關・教學：自動前進、固定跳躍、尖刺預告、空中衝刺、光柱、黃色音符。"),
     2: (level2, "Campaign2Data", "正式版第二關：衝刺環、節拍平台、旋律平台，後半和第一關的東西混合。"),
@@ -1082,21 +1483,62 @@ LEVELS = {
     5: (level5, "Campaign5Data", "正式版第五關（破碎回憶）：大音符、小音符，鞦韆夾在音符串中間。"),
     6: (level6, "Campaign6Data", "正式版第六關（隱藏關）：三連音、大中小音符上下、超長段落。"),
     7: (level7, "Campaign7Data", "測試關：整關一拍一顆黃色音符，量按鍵早晚（首頁按 T）。"),
+    10: (level10, "Campaign10Data", "新版第一關・教學（配樂 01 暗戀）：拍子、連跳、紅色尖刺、黃色音符、藍色衝刺環、消失的地板，再接 4／8／12／16 拍合奏。"),
+    11: (level11, "Campaign11Data", "新版第二關（配樂 原本節拍）：大音符、小音符、盪鞦韆，簡單串接後照作者輸入的跳點（第 1、2½、3½ 拍）做長串跑酷，夾消失平台和尖刺地板。"),
+    12: (level12, "Campaign12Data", "新版第二關 B side（配樂 原本節拍）：作者輸入的 groove 困難版，第 2、4 拍衝刺，加三連音、黃藍地板、鞦韆接力。"),
+    13: (level13, "Campaign13Data", "新版第三關（配樂 06 疏遠）：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者打的 groove。"),
+    14: (level14, "Campaign14Data", "新版第三關 B side（配樂 06 疏遠）：同一個 groove 最密的小節，長音連著長音，加小音符。"),
+    15: (level15, "Campaign15Data", "新版第四關（配樂 11 現實與分手）：照作者打的 groove，長音、音符、衝刺環、鞦韆連成長段。"),
+    16: (level16, "Campaign16Data", "新版第四關 B side（配樂 11 現實與分手）：groove 最密的小節加三連音，幾乎全程不落地。"),
+    17: (level17, "Campaign17Data", "新版第五關・最終關（配樂 12 迴光返照）：照作者打的 groove，四段 16 拍不落地，最後整首 64 拍連起來。"),
     9: (level9, "Campaign9Data", "衝刺測試關：前半衝刺環（點一下），後半長音橫條（按住、放開）（首頁按 X）。"),
 }
 
 
+## 新版關卡（10 起，除了測試關）：音符左右這麼多格以內、下方不能有地板，不然直接走上去就好、音符沒有意義
+NEW_LEVELS = (10, 11, 12, 13, 14, 15, 16, 17)
+ORB_CLEAR = 1.5
+
+
+def check_orb_clearance(chunks):
+    """最後畫面上的地形（含 far_landing、鞦韆段落）逐顆音符檢查，違反就報錯"""
+    bad = []
+    for c in chunks:
+        rows = c["rows"]
+        for o in c.get("orbs", []):
+            x, y = float(o[0]), float(o[1])
+            for r in range(int(y), len(rows)):
+                for col, ch in enumerate(rows[r]):
+                    ## 旗子、尖刺、長椅不是地板：地板都在第 16 列以下，或是實心／平台字元
+                    if ch == " " or (r < 16 and ch not in "#%=AB"):
+                        continue
+                    gap = max(col - x, x - (col + 1), 0.0)
+                    ## 剛起跳的那塊地板在左下方遠處（低兩格以上）不算：人是從那裡跳過來的
+                    behind = col + 1 <= x and r - y >= 2.0
+                    if gap < (0.5 if behind else ORB_CLEAR):
+                        bad.append((c["hint"].split("\n")[0], x, y, "地板在第", col, "格"))
+                        break
+                else:
+                    continue
+                break
+    assert not bad, ("音符太靠近地板", bad)
+
+
 def main():
+    import course_kit
     wanted = [int(a) for a in sys.argv[1:] if a.isdigit()] or list(LEVELS)
     ## 每一關都依序產生（教學文字「第一次出現」是跨關算的），只寫出指定的關
     for n in sorted(LEVELS):
         build, cls, desc = LEVELS[n]
+        course_kit.ORB_MUST_MATTER = n in NEW_LEVELS
         if n not in wanted:
             build(Patterns())
             continue
         print(f"═════ 正式版第 {n} 關 ═════")
         pat = Patterns()
         chunks = fold_cycle(pat, build(pat))
+        if n in NEW_LEVELS:
+            check_orb_clearance(chunks)
         text = render_level(cls, [desc, "地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。"],
                             pat.items, chunks)
         if "--write" in sys.argv:
