@@ -27,6 +27,13 @@ func _args() -> PackedStringArray:
 	return OS.get_cmdline_user_args()
 
 
+func _arg_float(name: String) -> float:
+	var at := _args().find(name)
+	if at >= 0 and at + 1 < _args().size():
+		return float(_args()[at + 1])
+	return 0.0
+
+
 func _run() -> void:
 	await process_frame
 	root.size = Vector2i(1280, 720)
@@ -188,8 +195,16 @@ func _play_level(index: int, cheat := false) -> void:
 						and level.get("_sync") == null:
 					base = b + 0.5
 				if base != INF:
+					## --shift MS：每一下都早／晚 MS 毫秒（負的是早）；--jitter MS：每一下隨機早晚 ±MS（長音放開、落地標記不動）
+					var spb: float = conductor.sec_per_beat
 					for step: Array in plan:
-						presses.append({"beat": base + float(step[0]), "act": String(step[1]), "done": false})
+						var off := _arg_float("--shift") / 1000.0
+						var jit := _arg_float("--jitter") / 1000.0
+						if jit > 0.0:
+							off += randf_range(-jit, jit)
+						if String(step[1]) in ["-", "U"]:
+							off = 0.0
+						presses.append({"beat": base + float(step[0]) + off / spb, "act": String(step[1]), "done": false})
 			var jump := false
 			var dash := false
 			for pr: Dictionary in presses:
