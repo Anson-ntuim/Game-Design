@@ -52,8 +52,13 @@ static func safe_rect(view_size: Vector2) -> Rect2:
 	return Rect2(pad_l, pad_t, view_size.x - pad_l - pad_r, view_size.y - pad_t - pad_b)
 
 
-## 字型檔固定 600 字重，標題用 embolden 加粗
+## 字型檔本身就是 600 字重（已經是粗體）。中文筆畫多，再加粗會糊成一團，所以最多只加到 MAX_BOLD；
+## 標題要有份量就把字放大，不要加粗
+const MAX_BOLD := 0.12
+
+
 static func font(embolden: float = 0.0) -> Font:
+	embolden = minf(embolden, MAX_BOLD)
 	var key := "%.2f" % embolden
 	if not _fonts.has(key):
 		var f: Font = load(FONT_PATH)
@@ -75,12 +80,12 @@ static func display_font(weight: int = 700) -> Font:
 	var key := "display%d" % weight
 	if not _fonts.has(key):
 		if not ResourceLoader.exists(DISPLAY_FONT_PATH):
-			_fonts[key] = font(0.9)
+			_fonts[key] = font(MAX_BOLD)
 		else:
 			var fv := FontVariation.new()
 			fv.base_font = load(DISPLAY_FONT_PATH)
 			fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
-			fv.fallbacks = [font(0.9)]
+			fv.fallbacks = [font(MAX_BOLD)]
 			_fonts[key] = fv
 	return _fonts[key]
 

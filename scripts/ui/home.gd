@@ -2,7 +2,6 @@ extends Node2D
 ## 主選單與選關（照設計稿「Heart Beat UI 改版提案」的主選單、選擇關卡兩個畫面）。
 ##   主選單：大標題、角色、四個按鈕（開始遊戲＝接續上次的關、選擇關卡、怎麼玩、設定）。
 ##   選擇關卡：地圖（level_map.gd），角色沿著路走到選中的關卡；下面是那一關的成績和開始按鈕。
-##   判定難度：第一次進遊戲時選（difficulty_picker.gd），之後在設定裡改。
 ##   B side 平常不出現，選到有 B side 的關卡再按 B side 鍵（B）才從地圖上長出來。
 ##   設定：用暫停選單同一個面板（PauseMenu），左邊換成返回、延遲校正、機關說明。
 ## 從遊戲裡「回選關」會直接進到選擇關卡（GameState 的 meta "home_screen"）。
@@ -83,13 +82,11 @@ func _ready() -> void:
 	Conductor.start()
 	var tw := create_tween()
 	tw.tween_property(self, "_fade", 0.0, 0.6).set_ease(Tween.EASE_OUT)
-	## 第一次開遊戲：先做聲音延遲校正，接著選畫面品質、判定難度
+	## 第一次開遊戲：先做聲音延遲校正，接著選畫面品質
 	if not GameState.calibration_done:
 		_open_calibrator()
 		_calibrator.first_run = true
 		_calibrator.closed.connect(_open_quality_picker)
-	elif not GameState.difficulty_chosen:
-		_open_difficulty_picker()
 
 
 ## 停在哪一關就先讀哪一關，其他關接著慢慢讀（網頁版只讀選到的和下一關，省手機記憶體）
@@ -152,13 +149,6 @@ func _continue_level() -> int:
 
 func _open_quality_picker() -> void:
 	_quality_picker = QualityPicker.new()
-	if not GameState.difficulty_chosen:
-		_quality_picker.closed.connect(_open_difficulty_picker)
-	add_child.call_deferred(_quality_picker)
-
-
-func _open_difficulty_picker() -> void:
-	_quality_picker = DifficultyPicker.new()
 	_quality_picker.closed.connect(func() -> void: _input_lock = 0.25)
 	add_child.call_deferred(_quality_picker)
 
@@ -294,7 +284,7 @@ func _open_settings() -> void:
 	if not OS.has_feature("web"):
 		acts.append("離開遊戲")
 	_settings.actions = acts
-	_settings.settings = ["music", "sfx", "latency", "judge", "quality", "shake"]
+	_settings.settings = ["music", "sfx", "latency", "quality", "shake"]
 	add_child(_settings)
 	_settings.chosen.connect(_on_settings_chosen)
 	GameState.play_sfx("pluck", 7.0, -6.0)

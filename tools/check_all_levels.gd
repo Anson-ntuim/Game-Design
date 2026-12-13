@@ -5,7 +5,7 @@ extends SceneTree
 ##   --level N        只測第 N 個（1～9 = 1、2、2B、3、3B、4、4B、5、5B）
 ##   --flow           從頭一口氣跑到終點，段落之間不能多停；加 --respawn 中途倒下一次
 ##   --shift MS       每一下都早／晚 MS 毫秒（負的是早）；--jitter MS 每一下隨機早晚 ±MS
-##   --difficulty D   判定難度 0 簡單／1 普通（預設）／2 困難
+##   --skip-one       漏一個就要倒：每一顆音符、每個環、每條長音輪流漏掉（其他照按），都不能過關（很久，配 --level 用）
 ##   --trace          印出每一下按鍵時角色的位置
 
 
@@ -49,8 +49,6 @@ func _run() -> void:
 	var state := root.get_node("GameState")
 	## 測試不寫存檔（同時跑好幾個也不會把假紀錄留給玩家）
 	state.persist_enabled = false
-	## 判定難度不吃玩家存檔：預設普通，--difficulty 0／1／2 指定
-	state.difficulty = int(_arg_float("--difficulty")) if _args().has("--difficulty") else 1
 	state.demo_popups = false
 	var only := -1
 	var at := _args().find("--level")
@@ -63,6 +61,8 @@ func _run() -> void:
 			continue
 		if _args().has("--flow"):
 			await _flow_level(index)
+		elif _args().has("--skip-one"):
+			await _play_level(index, false, true)
 		else:
 			await _play_level(index)
 			await _cheat_level(index)
@@ -109,7 +109,7 @@ func _cheat_level(index: int) -> void:
 	await _play_level(index, true)
 
 
-func _play_level(index: int, cheat := false) -> void:
+func _play_level(index: int, cheat := false, skip_one := false) -> void:
 	root.get_node("GameState").level_index = index
 	var data_script = load("res://scripts/level/level_data.gd")
 	var chunks: Array = data_script.level_info(index)["chunks"]
@@ -123,13 +123,32 @@ func _play_level(index: int, cheat := false) -> void:
 	var player = level.player
 	var hints: Array = level._hints
 	print("Level %02d: %d chunks" % [index + 1, chunks.size()])
+	## 要玩的場次：[第幾段, 漏掉第幾下（-1 = 不漏）]
+	var runs: Array = []
 	for i in chunks.size():
+		if not skip_one:
+			runs.append([i, -1])
+			continue
+		var steps: Array = chunks[i].get("plan", [])
+		for k in steps.size():
+			if String(steps[k][1]) in ["O", "o", "R", "H"]:
+				runs.append([i, k])
+	for run: Array in runs:
+		var i: int = run[0]
 		var chunk: Dictionary = chunks[i]
 		var plan: Array = chunk.get("plan", [])
 		if plan.is_empty():
 			continue
 		var hint: Dictionary = hints[i]
 		var title := String(chunk["hint"]).split("\n")[0]
+		if skip_one:
+			var gone: Array = plan[run[1]]
+			title += " 漏掉第 %.2f 拍 %s" % [float(gone[0]), gone[1]]
+			plan = plan.duplicate()
+			plan.remove_at(run[1])
+			## 沒按住就沒有放開
+			if String(gone[1]) == "H":
+				plan.remove_at(run[1])
 		if cheat:
 			## 偷懶玩法：黃色音符全部不踩，改在第一顆音符前半拍空中衝刺一次
 			var orbs := plan.filter(func(st: Array) -> bool: return String(st[1]) in ["O", "o"])
@@ -206,9 +225,11 @@ func _play_level(index: int, cheat := false) -> void:
 		_set_action("jump", false)
 		_set_action("dash", false)
 		await physics_frame
-		if died:
+		if died and not skip_one:
 			print("    died at %s beat %.2f (plan base %.2f) source %s" % [player.death_pos, player.death_beat, base, player.death_source])
-		if cheat:
+		if skip_one:
+			check(not reached, "Level %02d「%s」can be missed and still passed" % [index + 1, title])
+		elif cheat:
 			check(not reached, "Level %02d「%s」cannot be skipped with one jump + dash (pos %s)" % [index + 1, title, player.global_position])
 		else:
 			check(reached, "Level %02d「%s」passable with auto-run (pos %s)" % [index + 1, title, player.global_position])

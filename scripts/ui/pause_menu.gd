@@ -9,18 +9,17 @@ extends CanvasLayer
 signal chosen(action: String)
 
 var actions: Array = ["繼續", "重跑這一段", "從頭再來", "回選關"]
-var settings: Array = ["music", "sfx", "latency", "judge", "shake"]
+var settings: Array = ["music", "sfx", "latency", "shake"]
 var title: String = "暫停"
 const SETTING_LABEL := {"music": "音樂音量", "sfx": "音效音量", "shake": "畫面晃動",
-	"judge": "判定難度", "quality": "畫質", "latency": "聲音延遲"}
+	"quality": "畫質", "latency": "聲音延遲"}
 ## 設定分組：同一組排在一起，組名畫在第一列上面
 const SETTING_GROUP := {"music": "聲音", "sfx": "聲音", "latency": "聲音",
-	"judge": "遊戲", "quality": "畫面", "shake": "畫面"}
+	"quality": "畫面", "shake": "畫面"}
 ## 面板最下面一行：目前選到的項目是做什麼的
 const HELP := {
 	"music": "背景音樂的大小", "sfx": "跳躍、音符、鼓聲這些音效的大小",
 	"latency": "聲音比畫面晚就按「延後」，比較早就按「提早」；用藍牙耳機建議先校正",
-	"judge": "早按或晚按多少還算準：簡單最寬鬆，困難最嚴格",
 	"shake": "倒下和衝刺時畫面會不會晃，容易暈就關掉",
 	"quality": "畫面卡頓就調低，不影響判定",
 	"繼續": "倒數 3 拍後接著跑", "重跑這一段": "回到這一段的開頭，前面的進度保留",
@@ -90,8 +89,6 @@ func _adjust(step: int) -> void:
 			GameState.set_sfx_volume(GameState.sfx_volume + 0.1 * step)
 		"shake":
 			GameState.set_screen_shake(not GameState.screen_shake)
-		"judge":
-			GameState.set_difficulty(clampi(GameState.difficulty + step, 0, GameState.DIFFICULTIES.size() - 1))
 		"latency":
 			GameState.nudge_audio_offset_ms(5.0 * step)
 		"quality":
@@ -177,15 +174,12 @@ func _click_setting(id: String, r: Rect2, pos: Vector2) -> void:
 			_drag = id
 			_set_volume_at(id, pos.x, false)
 			return
-		"quality", "judge":
+		"quality":
 			if pos.x < right.position.x:
 				return
-			var n := _choices(id).size()
+			var n := GameState.QUALITIES.size()
 			var k := clampi(int((pos.x - right.position.x) / (right.size.x / n)), 0, n - 1)
-			if id == "quality":
-				GameState.set_quality(k)
-			else:
-				GameState.set_difficulty(k)
+			GameState.set_quality(k)
 		"shake":
 			GameState.set_screen_shake(not GameState.screen_shake)
 		"latency":
@@ -242,8 +236,8 @@ func _on_draw() -> void:
 				_view.draw_style_box(st, sw)
 				_view.draw_circle(Vector2(sw.end.x - 18 if value else sw.position.x + 18, sw.get_center().y), 14.0, Color(UiKit.TEXT, k))
 				UiKit.text(_view, Vector2(right.position.x, cy + 6), right.size.x - 80, "開" if value else "關", 15, Color(UiKit.MUTED, k))
-			"quality", "judge":
-				_draw_choices(_choices(id), GameState.quality if id == "quality" else GameState.difficulty, right, k)
+			"quality":
+				_draw_choices(GameState.QUALITIES, GameState.quality, right, k)
 			"latency":
 				## 聲音延遲：−／＋ 和目前數值；邊玩邊聽，聲音比畫面晚就加、早就減
 				var half := (right.size.x - 140.0) * 0.5
@@ -265,11 +259,7 @@ func _on_draw() -> void:
 		UiKit.key_hints(_view, size.x * 0.5, size.y - 52, [[["↑", "↓"], "選擇"], [["←", "→"], "調整"], [["Enter"], "確定"], [["Esc"], String(actions[0])]], UiKit.LINE, k)
 
 
-## 一排選一個的設定（畫質、判定難度）有哪些選項
-func _choices(id: String) -> Array[Dictionary]:
-	return GameState.QUALITIES if id == "quality" else GameState.DIFFICULTIES
-
-
+## 一排選一個的設定（畫質）
 func _draw_choices(choices: Array[Dictionary], picked: int, right: Rect2, k: float) -> void:
 	var w := (right.size.x - 6.0 * (choices.size() - 1)) / choices.size()
 	for i in choices.size():

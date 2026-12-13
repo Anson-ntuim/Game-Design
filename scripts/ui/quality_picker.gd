@@ -20,30 +20,13 @@ var _open_t: float = 0.0
 
 func _ready() -> void:
 	layer = 22
-	_sel = _current()
+	_sel = GameState.quality
 	_view = Control.new()
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_view)
 	_view.draw.connect(_on_draw)
 	_view.gui_input.connect(_on_gui_input)
-
-
-## 難度選擇（difficulty_picker.gd）用同一個畫面，只換下面這四個
-func _cards() -> Array:
-	return CARDS
-
-
-func _heading() -> String:
-	return "選擇畫面品質"
-
-
-func _current() -> int:
-	return GameState.quality
-
-
-func _apply(i: int, final: bool) -> void:
-	GameState.set_quality(i, final)
 
 
 func _card_rect(i: int) -> Rect2:
@@ -55,13 +38,13 @@ func _card_rect(i: int) -> Rect2:
 
 
 func _pick(i: int) -> void:
-	_sel = clampi(i, 0, _cards().size() - 1)
-	_apply(_sel, false)
+	_sel = clampi(i, 0, CARDS.size() - 1)
+	GameState.set_quality(_sel, false)
 	GameState.play_sfx("pluck", 4.0 + _sel * 3.0, -8.0)
 
 
 func _confirm() -> void:
-	_apply(_sel, true)
+	GameState.set_quality(_sel, true)
 	GameState.play_sfx("pluck", 12.0, -6.0)
 	closed.emit()
 	queue_free()
@@ -73,7 +56,7 @@ func _on_gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
-	for i in _cards().size():
+	for i in CARDS.size():
 		if _card_rect(i).has_point(mb.position):
 			## 點已選的那張＝確定；點別張＝先選它
 			if i == _sel:
@@ -108,9 +91,9 @@ func _on_draw() -> void:
 	var size := _view.size
 	var k := ease(_open_t, -2.0)
 	_view.draw_rect(Rect2(Vector2.ZERO, size), UiKit.NIGHT)
-	UiKit.text(_view, Vector2(0, size.y * 0.5 - 170.0), size.x, _heading(), 34, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
-	for i in _cards().size():
-		var c: Dictionary = _cards()[i]
+	UiKit.text(_view, Vector2(0, size.y * 0.5 - 170.0), size.x, "選擇畫面品質", 34, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
+	for i in CARDS.size():
+		var c: Dictionary = CARDS[i]
 		var r := _card_rect(i)
 		var on := i == _sel
 		var st := StyleBoxFlat.new()

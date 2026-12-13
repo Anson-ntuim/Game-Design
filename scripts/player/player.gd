@@ -104,11 +104,6 @@ var _ride_cooldown: float = 0.0
 var _launch_active: bool = false
 ## 在空中撞到地板側面了：不貼牆、不會被推上平台
 var _bumped: bool = false
-## 衝刺取消：剛穿過的環在第幾拍；取消後水平位置要補多少 px（按早按晚、衝刺被截短的差），在 CANCEL_FIX_TIME 秒內補完
-const CANCEL_FIX_TIME := 0.1
-var _ring_beat: float = -INF
-var _cancel_fix: float = 0.0
-var _cancel_fix_t: float = 0.0
 const BUMP_SPEED := 70.0
 var _launch_vx: float = 0.0
 ## 高音符（飄）：重力減半，飛兩拍才回到原高度；落地、衝刺、再跳就恢復
@@ -193,17 +188,6 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("dash") and not count_in:
 		_try_dash(input_x, on_floor)
 
-	## 衝刺取消：衝刺環後 1/4 或 1/3 拍的音符，衝到一半就能跳
-	if _jump_buffer > 0.0 and not on_floor:
-		var cut := _cancel_orb()
-		if cut:
-			var late: float = (_press_beat - cut.call("_active_slot", _press_beat) / float(cut.subdiv)) * Conductor.sec_per_beat
-			_cancel_fix = clampf(cut.global_position.x + run_speed * late - global_position.x, -70.0, 70.0)
-			_cancel_fix_t = CANCEL_FIX_TIME
-			_end_dash()
-			_ring_beat = -INF
-			_orb_jump(cut)
-
 	if dash_left > 0.0:
 		velocity = Vector2(_dash_dir * dash_speed, 0.0)
 		if ring_align and is_instance_valid(_ring_hit):
@@ -225,9 +209,6 @@ func _physics_process(delta: float) -> void:
 		velocity.x = -facing * BUMP_SPEED if _bumped else input_x * run_speed * auto_speed_scale
 		if input_x != 0:
 			facing = input_x
-		if _cancel_fix_t > 0.0:
-			velocity.x += _cancel_fix / CANCEL_FIX_TIME
-			_cancel_fix_t -= delta
 
 	if _jump_buffer > 0.0:
 		if on_floor or _coyote > 0.0:
@@ -339,21 +320,6 @@ func fail_feedback() -> void:
 	_look.failed()
 
 
-## 剛穿過的衝刺環後面不到半拍的那顆音符（衝得快，碰撞範圍很容易一閃而過，所以按拍子認、不用剛好碰著）
-func _cancel_orb() -> RhythmOrb:
-	if _ring_beat == -INF or _press_beat < _ring_beat:
-		return null
-	for node in get_tree().get_nodes_in_group("rhythm_orb"):
-		var orb := node as RhythmOrb
-		if orb == null or orb.subdiv < 3 or not orb.is_ready(_press_beat):
-			continue
-		var gap := orb._active_slot(_press_beat) / float(orb.subdiv) - _ring_beat
-		var d := orb.global_position - global_position
-		if gap > 0.1 and gap < 0.45 and absf(d.x) < 120.0 and absf(d.y) < 45.0:
-			return orb
-	return null
-
-
 func _ready_orb() -> Node:
 	for area in _hurtbox.get_overlapping_areas():
 		if not area.is_in_group("rhythm_orb"):
@@ -414,7 +380,7 @@ func _tick_miss_pending() -> void:
 
 ## 衝刺中穿過衝刺環：按下衝刺的時間在環的拍子上，就清掉冷卻、補回空中衝刺，衝刺結束時往上彈
 func _check_rings() -> void:
-	## 一次衝刺只算一個環：連衝時尾巴會碰到下一個環，寬鬆的難度會把它提早用掉，輪到它按就沒反應
+	## 一次衝刺只算一個環：連衝時尾巴會碰到下一個環，會把它提早用掉，輪到它按就沒反應
 	if _ring_hit != null:
 		return
 	for area in _hurtbox.get_overlapping_areas():
@@ -427,7 +393,6 @@ func _check_rings() -> void:
 			_hit_feedback(ring.global_position, verdict, Vector2(_dash_dir, 0), Color(0.45, 0.9, 1.0))
 			GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 			_ring_hit = ring
-			_ring_beat = _dash_beat - dt / Conductor.sec_per_beat
 			_look.accent(PlayerLook.DashAccent.RING)
 			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 			if ring.guide:
@@ -658,8 +623,6 @@ func respawn_at(pos: Vector2) -> void:
 
 
 func _reset_motion() -> void:
-	_ring_beat = -INF
-	_cancel_fix_t = 0.0
 	_miss_pending = {}
 	auto_running = false
 	count_in = false

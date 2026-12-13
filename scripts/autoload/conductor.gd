@@ -103,8 +103,9 @@ var audio_beat: float:
 	get:
 		return song_beat + user_offset / sec_per_beat
 
-## 節奏提示音提早這麼多秒觸發：音效在畫面更新時才檢查、才送出，平均比音樂晚一點點（實測約 5 ms）
-const CUE_LEAD_SEC := 0.005
+## 節奏提示音提早（正）或延後（負）這麼多秒觸發。把音樂和音效分開錄下來量：+5 ms 時提示音比音樂早 12 ms，
+## 按下的聲音又晚 3 ms，兩聲錯開，按得很準聽起來也像慢了；-7 ms 時三個疊在一起
+const CUE_LEAD_SEC := -0.007
 ## 網頁版：音效在畫面更新時才送出，平均晚半幀（60 Hz 約 8 ms）
 const WEB_CUE_LEAD_SEC := 0.01
 var _cue_lead: float = CUE_LEAD_SEC
