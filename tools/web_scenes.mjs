@@ -171,3 +171,18 @@ export async function calibshots({ key, sleep, shot, ev, cdp, med }) {
 	if (fx.length === 2) { await touch(fx[0], fx[1]); await sleep(400); await shot("c4c_fixed"); }
 	const p = o("ok", "").split(",").map(Number); if (p.length === 2) { await touch(p[0], p[1]); await sleep(1500); await shot("c5_after"); }
 }
+// 轉場順不順：量按下後 2 秒內每一格的間隔，並連拍（網址要加 #all）
+export async function wipes({ key, sleep, shot, ev }) {
+	await ev("window.__g=[];(()=>{let l=performance.now();const f=(t)=>{__g.push(t-l);l=t;requestAnimationFrame(f)};requestAnimationFrame(f)})();0");
+	const go = async (name, k, snaps = []) => { await ev("__g.length=0;0"); await key(k); let at = 0; for (const s of snaps) { await sleep(s - at); at = s; await shot(`w_${name}_${s}`); } if (!snaps.length) { await sleep(2000); const g = JSON.parse(await ev("JSON.stringify(__g)")); console.log(`${name}：${g.length} 格，超過 25ms 的 ${g.filter((x) => x > 25).map((x) => x.toFixed(0)).join(" ") || "沒有"}`); } };
+	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(1300); }
+	await go("回主選單", "Escape"); await key("ArrowDown"); await sleep(300); await go("到地圖", "Enter");
+	await go("進第1關", "Enter");
+	for (let n = 1; n <= 7; n += 2) { await key("Digit" + n); await sleep(2500); await go(`第 ${n} 個關卡重來`, "KeyR"); await go("lv" + n, "KeyR", [130, 420]); await sleep(1800); }
+	await shot("w_end");
+}
+// 主選單和工作人員名單（網址要加 #all）
+export async function credits({ key, sleep, shot }) {
+	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(1300); }
+	await shot("k0_menu"); await key("ArrowUp"); await sleep(300); await key("Enter"); await sleep(2600); await shot("k1_credits"); await key("Escape"); await sleep(1500); await shot("k2_back");
+}

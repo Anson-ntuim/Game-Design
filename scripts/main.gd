@@ -145,6 +145,9 @@ func _process(delta: float) -> void:
 			player.kill_y = float(h["kill_y"])
 			break
 	hud.start_count = _sync.count_left() if not player.control_locked else -1.0
+	## 轉場中不收按鍵
+	if SceneWipe.busy():
+		return
 
 	var quality_step := 0
 	if Input.is_action_just_pressed("quality_down"):
@@ -163,24 +166,38 @@ func _process(delta: float) -> void:
 		back = (back and not Input.is_action_just_pressed("pad_cancel")) or Input.is_action_just_pressed("pad_options")
 	if back:
 		if _completed:
-			GameState.set_meta("home_screen", "levels")
-			get_tree().change_scene_to_file(SELECT_SCENE)
+			_go_select()
 		else:
 			_open_pause()
 	elif _completed and Input.is_action_just_pressed("up"):
 		hud.results.apply_offset_tip()
 	elif Input.is_action_just_pressed("restart"):
-		get_tree().reload_current_scene()
+		_go_restart()
 	elif _completed and (Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump")):
 		## 結算動畫還在跑：第一下先直接跳到動畫結束
 		if hud.results.animating():
 			hud.results.skip_animation()
 		elif LevelData.next_level(GameState.level_index) >= 0:
-			GameState.level_index = LevelData.next_level(GameState.level_index)
-			get_tree().reload_current_scene()
+			var next := LevelData.next_level(GameState.level_index)
+			var tree := get_tree()
+			SceneWipe.to_level(self, next, func() -> void:
+				GameState.level_index = next
+				tree.reload_current_scene())
 		else:
-			GameState.set_meta("home_screen", "levels")
-			get_tree().change_scene_to_file(SELECT_SCENE)
+			_go_select()
+
+
+## 回選關、從頭再來：轉場蓋住畫面之後才真的換
+func _go_select() -> void:
+	var tree := get_tree()
+	SceneWipe.to_menu(self, func() -> void:
+		GameState.set_meta("home_screen", "levels")
+		tree.change_scene_to_file(SELECT_SCENE))
+
+
+func _go_restart() -> void:
+	var tree := get_tree()
+	SceneWipe.to_level(self, GameState.level_index, func() -> void: tree.reload_current_scene(), true)
 
 
 ## 數字鍵 1、2… 直接切換關卡
@@ -225,7 +242,7 @@ func _notification(what: int) -> void:
 	if what != NOTIFICATION_APPLICATION_FOCUS_OUT and what != NOTIFICATION_APPLICATION_PAUSED \
 			and what != NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		return
-	if is_inside_tree() and player and not _completed and not get_tree().paused:
+	if is_inside_tree() and player and not _completed and not get_tree().paused and not SceneWipe.busy():
 		_open_pause()
 
 
@@ -262,17 +279,20 @@ func _on_pause_chosen(action: String) -> void:
 	if action == "繼續":
 		_resume_with_countdown()
 		return
+	## 要離開這一關：選單留著、關卡繼續停住，轉場蓋住後才換（離開場景時會解除暫停）
+	if action in ["從頭再來", "回選關"]:
+		_pause.process_mode = Node.PROCESS_MODE_DISABLED
+		if action == "從頭再來":
+			_go_restart()
+		else:
+			_go_select()
+		return
 	_close_pause()
 	if action == "重跑這一段":
 		if not player.control_locked:
 			## 連擊也重新算，不然反覆重跑同一段連擊會一直加上去
 			GameState.break_combo()
 			_respawn_in_section(player.global_position.x)
-	elif action == "從頭再來":
-		get_tree().reload_current_scene()
-	elif action == "回選關":
-		GameState.set_meta("home_screen", "levels")
-		get_tree().change_scene_to_file(SELECT_SCENE)
 
 
 func _close_pause() -> void:

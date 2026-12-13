@@ -43,7 +43,8 @@ func _next() -> void:
 		_phase = 1
 		_t = 0.0
 	else:
-		get_tree().change_scene_to_file(HOME_SCENE)
+		var tree := get_tree()
+		SceneWipe.to_menu(self, func() -> void: tree.change_scene_to_file(HOME_SCENE))
 
 
 func _process(delta: float) -> void:

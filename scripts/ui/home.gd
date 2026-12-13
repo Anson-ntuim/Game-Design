@@ -32,15 +32,15 @@ var _selected: int = 0
 ## 選單上列出的關卡編號
 var _levels: Array[int] = LevelData.menu_levels()
 var _map := LevelMap.new(_mains(), LevelData.main_line().size())
-const MENU: Array[String] = ["開始遊戲", "選擇關卡", "怎麼玩", "設定"]
+const MENU: Array[String] = ["開始遊戲", "選擇關卡", "怎麼玩", "設定", "工作人員"]
 var _view: Control
 var _camera: Camera2D
 var _fade: float = 1.0
-var _fade_out: float = 0.0
 var _bump: float = 0.0
 var _input_lock: float = 0.35
 var _starting: bool = false
 var _guide: MechanicGuide
+var _credits: Credits
 var _calibrator: LatencyCalibrator
 var _settings: PauseMenu
 var _quality_picker: QualityPicker
@@ -80,6 +80,9 @@ func _ready() -> void:
 	GameState.reset_stats()
 	Conductor.set_track(_map_music())
 	Conductor.start()
+	## 有轉場蓋著進來的就不用再淡入
+	if SceneWipe.busy():
+		_fade = 0.0
 	var tw := create_tween()
 	tw.tween_property(self, "_fade", 0.0, 0.6).set_ease(Tween.EASE_OUT)
 	## 第一次開遊戲：先做聲音延遲校正，接著選畫面品質
@@ -129,12 +132,7 @@ func _process(delta: float) -> void:
 	_follow_music()
 	_skin_bump = move_toward(_skin_bump, 0.0, delta * 4.0)
 	_view.queue_redraw()
-	if _fade_out > 0.0:
-		_fade_out = minf(1.0, _fade_out + delta * 2.4)
-		if _fade_out >= 1.0 and _starting:
-			get_tree().change_scene_to_file(MAIN_SCENE)
-		return
-	if _starting or _fade > 0.05 or _input_lock > 0.0 or _overlay_open():
+	if _starting or SceneWipe.busy() or _fade > 0.05 or _input_lock > 0.0 or _overlay_open():
 		return
 	if Input.is_action_just_pressed("guide"):
 		_open_guide()
@@ -147,7 +145,7 @@ func _process(delta: float) -> void:
 
 
 func _overlay_open() -> bool:
-	return is_instance_valid(_guide) or is_instance_valid(_calibrator) \
+	return is_instance_valid(_guide) or is_instance_valid(_credits) or is_instance_valid(_calibrator) \
 		or is_instance_valid(_settings) or is_instance_valid(_quality_picker)
 
 
@@ -205,19 +203,19 @@ func _activate_menu(i: int) -> void:
 		"開始遊戲":
 			_start_level(_continue_level())
 		"選擇關卡":
-			_screen = Screen.LEVELS
-			_input_lock = 0.15
+			_show_screen(Screen.LEVELS)
 			GameState.play_sfx("pluck", 7.0, -6.0)
 		"怎麼玩":
 			_open_guide()
 		"設定":
 			_open_settings()
+		"工作人員":
+			_open_credits()
 
 
 func _handle_levels() -> void:
 	if Input.is_action_just_pressed("back"):
-		_screen = Screen.MAIN
-		_input_lock = 0.15
+		_show_screen(Screen.MAIN)
 		GameState.play_sfx("pluck", 2.0, -8.0)
 		return
 	## 左右沿著地圖的路走；在 B side 上按就走到隔壁的主線關卡
@@ -258,7 +256,7 @@ func _toggle_b_side() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if _starting or _overlay_open() or key == null or not key.pressed or key.echo:
+	if _starting or SceneWipe.busy() or _overlay_open() or key == null or not key.pressed or key.echo:
 		return
 	var digit := key.physical_keycode - KEY_1
 	## 數字鍵直接進主線第幾關（B side 要先在地圖上叫出來）
@@ -274,13 +272,30 @@ func _start_level(idx: int) -> void:
 	_starting = true
 	GameState.level_index = idx
 	GameState.play_sfx("cue", 0.0, -4.0)
-	_fade_out = 0.01
+	var tree := get_tree()
+	SceneWipe.to_level(self, idx, func() -> void: tree.change_scene_to_file(MAIN_SCENE))
+
+
+## 主選單和地圖互換
+func _show_screen(s: Screen) -> void:
+	SceneWipe.to_menu(self, func() -> void:
+		if is_inside_tree():
+			_screen = s
+			_input_lock = 0.1, true)
 
 
 func _open_guide() -> void:
 	_guide = MechanicGuide.new()
 	add_child(_guide)
 	GameState.play_sfx("pluck", 7.0, -6.0)
+
+
+func _open_credits() -> void:
+	GameState.play_sfx("pluck", 7.0, -6.0)
+	SceneWipe.to_menu(self, func() -> void:
+		_credits = Credits.new()
+		_credits.closed.connect(func() -> void: _input_lock = 0.2)
+		add_child(_credits), true)
 
 
 func _open_calibrator() -> void:
@@ -317,8 +332,8 @@ func _on_settings_chosen(action: String) -> void:
 
 func _menu_rect(i: int) -> Rect2:
 	if i == 0:
-		return Rect2(88, 352, 380, 76)
-	return Rect2(88, 440 + (i - 1) * 64.0, 380, 54)
+		return Rect2(88, 318, 380, 74)
+	return Rect2(88, 406 + (i - 1) * 62.0, 380, 52)
 
 
 func _on_gui_input(event: InputEvent) -> void:
@@ -329,7 +344,7 @@ func _on_gui_input(event: InputEvent) -> void:
 				_menu_row = i
 		return
 	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or _overlay_open() or _starting:
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or _overlay_open() or _starting or SceneWipe.busy():
 		return
 	if _screen == Screen.MAIN:
 		if _latency_rect().has_point(mb.position):
@@ -350,7 +365,7 @@ func _on_gui_input(event: InputEvent) -> void:
 				return
 		return
 	if Rect2(64, 48, 48, 48).has_point(mb.position):
-		_screen = Screen.MAIN
+		_show_screen(Screen.MAIN)
 		return
 	if _settings_rect().has_point(mb.position):
 		_open_settings()
@@ -383,8 +398,6 @@ func _on_view_draw() -> void:
 		_draw_levels(size)
 	if _fade > 0.0:
 		_view.draw_rect(Rect2(Vector2.ZERO, size), Color(UiKit.NIGHT, _fade))
-	if _fade_out > 0.0:
-		_view.draw_rect(Rect2(Vector2.ZERO, size), Color(UiKit.NIGHT, _fade_out))
 
 
 func _round(r: Rect2, fill: Color, radius: float, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> void:
@@ -437,7 +450,7 @@ func _draw_main(size: Vector2) -> void:
 	_round(nr, Color(UiKit.NIGHT, 0.9), 22, UiKit.PINK, 3)
 	UiKit.text(_view, Vector2(nr.position.x, nr.position.y + 30), nr.size.x, skin_name, 22, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
 
-	## 四個按鈕
+	## 主選單的按鈕
 	var cont := _continue_level()
 	for i in MENU.size():
 		var r := _menu_rect(i)
