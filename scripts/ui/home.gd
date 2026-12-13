@@ -1,7 +1,8 @@
 extends Node2D
 ## 主選單與選關（照設計稿「Heart Beat UI 改版提案」的主選單、選擇關卡兩個畫面）。
 ##   主選單：大標題、角色、四個按鈕（開始遊戲＝接續上次的關、選擇關卡、自訂音樂、設定）。
-##   選擇關卡：地圖（level_map.gd），角色沿著路走到選中的關卡；下面是那一關的資料、判定難度和開始按鈕。
+##   選擇關卡：地圖（level_map.gd），角色沿著路走到選中的關卡；下面是那一關的成績和開始按鈕。
+##   判定難度：第一次進遊戲時選（difficulty_picker.gd），之後在設定裡改。
 ##   B side 平常不出現，選到有 B side 的關卡再按 B side 鍵（B）才從地圖上長出來。
 ##   設定：用暫停選單同一個面板（PauseMenu），左邊換成返回、延遲校正、機關說明。
 ## 從遊戲裡「回選關」會直接進到選擇關卡（GameState 的 meta "home_screen"）。
@@ -20,6 +21,9 @@ const THUMBS := {
 }
 
 enum Screen { MAIN, LEVELS }
+
+## 這次開遊戲之後進過首頁了沒
+static var _booted: bool = false
 
 var _screen: Screen = Screen.MAIN
 var _menu_row: int = 0
@@ -44,6 +48,7 @@ var _calibrator: LatencyCalibrator
 var _music_setup: MusicSetup
 var _settings: PauseMenu
 var _quality_picker: QualityPicker
+var _board: ScoreBoard
 var _skin_bump: float = 0.0
 
 
@@ -55,6 +60,11 @@ static func _menu_items() -> Array[String]:
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
+	## 剛開遊戲：直接進地圖，站在下一個還沒通關的關卡（主選單按 Esc 或左上角返回）
+	if not _booted:
+		_booted = true
+		_screen = Screen.LEVELS
+		GameState.level_index = _continue_level()
 	_selected = maxi(0, _levels.find(GameState.level_index))
 	GameState.level_index = _levels[_selected]
 	_map.snap_to(_levels[_selected])
@@ -85,12 +95,13 @@ func _ready() -> void:
 	Conductor.start(false, not (Conductor.custom_music and Conductor.is_music_playing()))
 	var tw := create_tween()
 	tw.tween_property(self, "_fade", 0.0, 0.6).set_ease(Tween.EASE_OUT)
-	## 第一次開遊戲：先做聲音延遲校正
-	## 第一次開遊戲：先做聲音延遲校正，接著選畫面品質
+	## 第一次開遊戲：先做聲音延遲校正，接著選畫面品質、判定難度
 	if not GameState.calibration_done:
 		_open_calibrator()
 		_calibrator.first_run = true
 		_calibrator.closed.connect(_open_quality_picker)
+	elif not GameState.difficulty_chosen:
+		_open_difficulty_picker()
 
 
 ## 停在哪一關就先讀哪一關，其他關接著慢慢讀（網頁版只讀選到的和下一關，省手機記憶體）
@@ -141,7 +152,7 @@ func _process(delta: float) -> void:
 
 func _overlay_open() -> bool:
 	return is_instance_valid(_guide) or is_instance_valid(_calibrator) or is_instance_valid(_music_setup) \
-		or is_instance_valid(_settings) or is_instance_valid(_quality_picker)
+		or is_instance_valid(_settings) or is_instance_valid(_quality_picker) or is_instance_valid(_board)
 
 
 ## 「開始遊戲」接續的關卡：主線還沒通關的第一關，全破就是上次玩的那關
@@ -155,6 +166,14 @@ func _continue_level() -> int:
 
 func _open_quality_picker() -> void:
 	_quality_picker = QualityPicker.new()
+	if not GameState.difficulty_chosen:
+		_quality_picker.closed.connect(_open_difficulty_picker)
+	add_child.call_deferred(_quality_picker)
+
+
+func _open_difficulty_picker() -> void:
+	_quality_picker = DifficultyPicker.new()
+	_quality_picker.closed.connect(func() -> void: _input_lock = 0.25)
 	add_child.call_deferred(_quality_picker)
 
 
@@ -232,10 +251,9 @@ func _handle_levels() -> void:
 		_select_level(mains[clampi(col + step, 0, mains.size() - 1)])
 	elif Input.is_action_just_pressed("b_side"):
 		_toggle_b_side()
-	if Input.is_action_just_pressed("easier") or Input.is_action_just_pressed("harder"):
-		var d := GameState.difficulty + (-1 if Input.is_action_just_pressed("easier") else 1)
-		GameState.set_difficulty(clampi(d, 0, GameState.DIFFICULTIES.size() - 1))
-		GameState.play_sfx("pluck", 7.0, -8.0)
+	elif Input.is_action_just_pressed("board"):
+		_open_board()
+		return
 	if Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump"):
 		_start_level(_levels[_selected])
 
@@ -305,6 +323,19 @@ func _start_level(idx: int) -> void:
 func _open_guide() -> void:
 	_guide = MechanicGuide.new()
 	add_child(_guide)
+	GameState.play_sfx("pluck", 7.0, -6.0)
+
+
+## 本機排行榜：從選中的那一關開始看
+func _open_board() -> void:
+	_board = ScoreBoard.new()
+	_board.levels = _levels
+	_board.at = _selected
+	_board.closed.connect(func() -> void:
+		_board.queue_free()
+		_board = null
+		_input_lock = 0.2)
+	add_child(_board)
 	GameState.play_sfx("pluck", 7.0, -6.0)
 
 
@@ -396,6 +427,12 @@ func _on_gui_input(event: InputEvent) -> void:
 	if Rect2(64, 48, 48, 48).has_point(mb.position):
 		_screen = Screen.MAIN
 		return
+	if _settings_rect().has_point(mb.position):
+		_open_settings()
+		return
+	if _board_rect().has_point(mb.position):
+		_open_board()
+		return
 	var hit := _map.level_at(mb.position)
 	if hit >= 0 and not _detail_rect().has_point(mb.position):
 		if hit == _levels[_selected]:
@@ -407,11 +444,6 @@ func _on_gui_input(event: InputEvent) -> void:
 		_toggle_b_side()
 		return
 	var panel := _detail_rect()
-	var n := GameState.DIFFICULTIES.size()
-	for d in n:
-		if _difficulty_rect(panel, d, n).has_point(mb.position):
-			GameState.set_difficulty(d)
-			return
 	if _start_rect(panel).has_point(mb.position):
 		_start_level(_levels[_selected])
 
@@ -527,20 +559,27 @@ func _mains() -> Array[int]:
 ## 地圖下面的資訊卡
 func _detail_rect() -> Rect2:
 	var w := minf(_view.size.x - 128.0, 1240.0)
-	return Rect2((_view.size.x - w) * 0.5, _view.size.y - 226.0, w, 158.0)
+	return Rect2((_view.size.x - w) * 0.5, _view.size.y - 186.0, w, 118.0)
 
 
-func _difficulty_rect(panel: Rect2, d: int, n: int) -> Rect2:
-	var w := (330.0 - 6.0 * (n - 1)) / n
-	return Rect2(panel.position.x + 440 + d * (w + 6.0), panel.position.y + 102, w, 40)
+## 地圖右上的「設定」
+func _settings_rect() -> Rect2:
+	return Rect2(_view.size.x - 52 - 112, 48, 112, 48)
+
+
+## 設定左邊的「排行」
+func _board_rect() -> Rect2:
+	var r := _settings_rect()
+	r.position.x -= r.size.x + 12.0
+	return r
 
 
 func _start_rect(panel: Rect2) -> Rect2:
-	return Rect2(panel.end.x - 24 - 160, panel.position.y + 42, 160, 72)
+	return Rect2(panel.end.x - 24 - 160, panel.position.y + 22, 160, 72)
 
 
 func _b_side_rect(panel: Rect2) -> Rect2:
-	return Rect2(_start_rect(panel).position.x - 16 - 152, panel.position.y + 42, 152, 72)
+	return Rect2(_start_rect(panel).position.x - 16 - 152, panel.position.y + 22, 152, 72)
 
 
 func _draw_levels(size: Vector2) -> void:
@@ -553,31 +592,30 @@ func _draw_levels(size: Vector2) -> void:
 	UiKit.text(_view, Vector2(back.position.x, back.position.y + 33), back.size.x, "‹", 24, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
 	UiKit.text(_view, Vector2(128, 83), -1, "選擇關卡", 30, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.9))
 
+	for b: Array in [[_board_rect(), "排行"], [_settings_rect(), "設定"]]:
+		var sr: Rect2 = b[0]
+		_round(sr, Color(UiKit.NIGHT, 0.82), 18, UiKit.PINK if sr.has_point(_view.get_local_mouse_position()) else UiKit.LINE, 2)
+		UiKit.text(_view, Vector2(sr.position.x, sr.position.y + 32), sr.size.x, b[1], 20, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.45))
+
 	_draw_detail(_detail_rect())
 	if not TouchControls.wanted():
-		var hints := [[["←", "→"], "選關"], [["Q", "E"], "判定難度"], [["Enter"], "開始"], [["Esc"], "返回"]]
+		var hints := [[["←", "→"], "選關"], [["Enter"], "開始"], [["L"], "排行"], [["Esc"], "返回"]]
 		if _b_side_open(_levels[_selected]):
 			hints.insert(1, [["B"], "回本關" if LevelData.is_b_side(_levels[_selected]) else "B side"])
 		_round(Rect2(_detail_rect().position.x, size.y - 56, UiKit.key_hints_width(hints) + 32, 40), Color(UiKit.NIGHT, 0.8), 14)
 		UiKit.key_hints(_view, _detail_rect().position.x + 16, size.y - 49, hints, UiKit.LINE, 1.0, HORIZONTAL_ALIGNMENT_LEFT)
 
 
-## 三欄：左邊關名和會遇到的東西，中間成績和判定難度，右邊 B side 和開始
+## 三欄：左邊關名和曲名，中間成績，右邊 B side 和開始
 func _draw_detail(panel: Rect2) -> void:
 	var i := _levels[_selected]
 	var info := LevelData.level_info(i)
 	var on_b := LevelData.is_b_side(i)
 	_round(panel, Color(Color("3A1640") if on_b else UiKit.CARD, 0.96), 24, UiKit.PINK if on_b else UiKit.LINE, 3)
 	var p := panel.position
-	UiKit.text(_view, p + Vector2(26, 42), 400, String(info.get("desc", "")), 26, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.9))
+	UiKit.text(_view, p + Vector2(28, 54), 400, String(info.get("desc", "")), 28, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.45))
 	if info.has("music_name"):
-		UiKit.text(_view, p + Vector2(26, 66), 400, "♪ " + String(info["music_name"]), 14, UiKit.YELLOW)
-	## 這一關會遇到的東西
-	var at := p + Vector2(26, 80)
-	for label: String in info.get("tags", []):
-		if at.x + UiKit.width_of(label, 14) + 22.0 > p.x + 420.0:
-			at = Vector2(p.x + 26, at.y + 33.0)
-		at.x += UiKit.tag(_view, at, label) + 6.0
+		UiKit.text(_view, p + Vector2(28, 84), 400, "♪ " + String(info["music_name"]), 16, UiKit.YELLOW)
 	var rec: Dictionary = GameState.records.get(i, {})
 	var tiles := [
 		["最佳時間", _fmt_time(float(rec["time"])) if not rec.is_empty() else "—"],
@@ -585,18 +623,10 @@ func _draw_detail(panel: Rect2) -> void:
 		["最佳評等", GameState.rank_of(float(rec["score"])) if rec.has("score") else "—"],
 	]
 	for k in 3:
-		var r := Rect2(p.x + 440 + k * 112.0, p.y + 16, 106, 56)
+		var r := Rect2(p.x + 440 + k * 112.0, p.y + 25, 106, 68)
 		_round(r, UiKit.NIGHT, 14)
-		UiKit.text(_view, r.position + Vector2(12, 20), -1, tiles[k][0], 12, UiKit.MUTED)
-		UiKit.text(_view, r.position + Vector2(12, 46), -1, tiles[k][1], 22, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
-	UiKit.text(_view, p + Vector2(440, 94), 330, "判定難度：" + ["早晚半拍都算準", "大致跟著拍子就好", "要準準踩在拍點上"][clampi(GameState.difficulty, 0, 2)], 13, UiKit.MUTED)
-	var n := GameState.DIFFICULTIES.size()
-	for d in n:
-		var r := _difficulty_rect(panel, d, n)
-		var on := d == GameState.difficulty
-		_round(r, UiKit.PINK if on else Color(0, 0, 0, 0), 12, UiKit.PINK if on else UiKit.LINE, 2)
-		UiKit.text(_view, Vector2(r.position.x, r.position.y + 27), r.size.x, String(GameState.DIFFICULTIES[d]["name"]), 15,
-			UiKit.INK if on else UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
+		UiKit.text(_view, r.position + Vector2(12, 24), -1, tiles[k][0], 12, UiKit.MUTED)
+		UiKit.text(_view, r.position + Vector2(12, 54), -1, tiles[k][1], 22, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
 	var b := _b_side_rect(panel)
 	if _b_side_open(i):
 		UiKit.solid_button(_view, b, "回本關" if on_b else "B side", UiKit.CYAN, Color("2A8E9C"), 22)

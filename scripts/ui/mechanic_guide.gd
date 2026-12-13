@@ -41,13 +41,11 @@ const PAGES: Array[Dictionary] = [
 		{"id": "jump", "name": "跳躍：高度固定", "keys": "空白鍵",
 			"desc": "角色會自己往右跑，你只管跳和衝刺。跳躍高度固定（約 3.5 格），平地起跳剛好一拍落地；按多久都一樣，只要決定哪一拍跳。"},
 		{"id": "dash", "name": "衝刺", "keys": "C 或 Shift",
-			"desc": "按 C 或 Shift 往前快速衝約 4 格，空中也能衝一次；落地、碰到音符或衝刺環才補回。兩種鍵效果相同。"},
+			"desc": "只有靠近衝刺環或長音橫條時按 C 或 Shift 才會衝刺，其他地方按了不會動。"},
 		{"id": "beat", "name": "跟著拍子", "keys": "",
 			"desc": "所有機關都跟著鼓聲動。畫面下方的節拍條和背景的閃光就是拍點，跟著鼓聲按就對了。"},
-		{"id": "flag", "name": "起跳旗", "keys": "↑ 看示範",
-			"desc": "自動前進會在旗子前停下，倒數 3、2、1，GO! 就自己出發，先走一拍才要按。站在旗子旁按 ↑ 先看示範。"},
 		{"id": "bench", "name": "長椅", "keys": "R 重來",
-			"desc": "存檔點。碰到任何機關都會直接倒下，回到最後坐過的長椅。"},
+			"desc": "存檔點。倒下後會回到那一段的開頭，倒數 3、2、1 再出發。"},
 		{"id": "goal", "name": "終點", "keys": "",
 			"desc": "走進門就通關，會記下通關時間和死亡次數。"},
 	]},
@@ -224,11 +222,6 @@ func _build_preview(id: String, root: Node2D) -> void:
 			_sketch(root, _paint_dash)
 		"beat":
 			_sketch(root, _paint_beat)
-		"flag":
-			_ground(root)
-			var flag := CueFlag.new()
-			flag.setup(Vector2(190, FLOOR_Y), "")
-			root.add_child(flag)
 		"bench":
 			_ground(root)
 			var cp := Checkpoint.new()

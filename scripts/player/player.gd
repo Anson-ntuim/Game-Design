@@ -27,10 +27,7 @@ const LAND_STEP := 0.06
 const LAND_POSE_TIME := LAND_STEP * 3.0
 const DRUM_POSE_TIME := 0.3
 const DRUM_WINDUP := 0.07
-const FLIP_HOLD := 0.12
-const FLIP_TIME := 0.29
-const FLIP_COOLDOWN := 4.0
-## 反跟斗：從大音符、標準音符、衝刺條、盪鞦韆飛出來，到最高點開始往下掉時往後翻一圈。
+## 前空翻：只有踩大音符飛起來，過了最高點開始往下掉時往前翻一圈。
 ## 在落回起跳高度前翻完（下一個動作通常在那一刻），最長 FALL_FLIP_MAX 秒
 const FALL_FLIP_MAX := 0.42
 const ORB_CONTACT_TIME := 0.055
@@ -87,11 +84,9 @@ var auto_running: bool = false
 var auto_flag_wait: bool = false
 ## 自動跑的速度倍率（沒有旗子的關卡由 SectionSync 微調，讓角色剛好在整拍抵達下一段）
 var auto_speed_scale: float = 1.0
-## 無旗關卡：衝刺只在衝刺環、長音橫條、光柱旁邊才有效，其他地方按衝刺不會動
+## 新版關卡、無旗關卡：衝刺只在衝刺環、長音橫條、光柱旁邊才有效，其他地方按衝刺不會動
 ## （每次衝刺都多跑一段距離；亂衝會讓角色和地形、音樂對不上）
 var dash_needs_ring: bool = false
-## 節奏段（groove）的 x 範圍：在這些範圍裡只有衝刺環旁邊才能衝刺，段落之間的銜接平地（長椅、間奏）照常可以衝
-var dash_block_zones: Array[Vector2] = []
 ## 衝刺環在角色前後這個範圍內才算「旁邊」（環擺在按下衝刺那一刻角色位置往前 14 px）
 const RING_NEAR_BEHIND := 40.0
 const RING_NEAR_AHEAD := 110.0
@@ -167,9 +162,7 @@ var _wing_timer: float = 0.0
 var _fail_puff: float = 0.0
 var _land_timer: float = 0.0
 var _drum_timer: float = 0.0
-var _ground_trick_time: float = -1.0
-var _flip_cooldown_left := 0.0
-## 反跟斗：_fall_flip_armed = 這次飛出來、掉下去時要翻；_fall_flip_time < 0 = 沒有在翻
+## 前空翻：_fall_flip_armed = 這次飛出來、掉下去時要翻；_fall_flip_time < 0 = 沒有在翻
 var _fall_flip_armed := false
 var _fall_flip_time := -1.0
 var _fall_flip_len := 0.25
@@ -185,6 +178,9 @@ var ride_pose: String = "apex_0"
 var _ride_cooldown: float = 0.0
 ## 從機關被拋出去時保留的水平速度，落地、碰牆、衝刺或再次起跳就結束
 var _launch_active: bool = false
+## 在空中撞到地板側面了：不貼牆、不會被推上平台
+var _bumped: bool = false
+const BUMP_SPEED := 70.0
 var _launch_vx: float = 0.0
 ## 被拋出去期間用的重力（0 = 一般）：彈簧床的拋物線要剛好一拍到最高點，重力和一般跳不同
 var _launch_gravity: float = 0.0
@@ -264,7 +260,9 @@ func _physics_process(delta: float) -> void:
 			_on_landed()
 	_was_on_floor = on_floor
 
-	_wall_dir = 0 if on_floor else _detect_wall()
+	_wall_dir = _detect_wall() if can_wall_jump and not on_floor else 0
+	if on_floor:
+		_bumped = false
 	if can_wall_jump and _wall_dir != 0:
 		_air_dash = true
 		_launch_active = false
@@ -303,7 +301,8 @@ func _physics_process(delta: float) -> void:
 		if input_x != 0 and signf(input_x) != signf(_launch_vx):
 			velocity.x = _launch_vx * 0.5
 	else:
-		velocity.x = input_x * run_speed * auto_speed_scale
+		## 撞到地板側面之後不再往牆上推：彈開一點、往下掉，直到落地或做了下一個動作
+		velocity.x = -facing * BUMP_SPEED if _bumped else input_x * run_speed * auto_speed_scale
 		if input_x != 0:
 			facing = input_x
 
@@ -342,6 +341,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = minf(velocity.y, wall_slide_speed)
 
 	move_and_slide()
+	if not is_on_floor() and not can_wall_jump and is_on_wall() and get_wall_normal().x * facing < -0.7:
+		_bumped = true
 
 	if is_on_ceiling() and velocity.y <= 0.0:
 		_jumping = false
@@ -359,7 +360,6 @@ func _after_move(delta: float) -> void:
 
 
 func _tick_timers(delta: float) -> void:
-	_flip_cooldown_left = maxf(0.0, _flip_cooldown_left - delta)
 	_dash_accent_left = maxf(0.0, _dash_accent_left - delta)
 	_coyote = maxf(0.0, _coyote - delta)
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
@@ -529,7 +529,8 @@ func end_ride(launch: Vector2, carry: bool = true, launch_gravity: float = 0.0) 
 	_was_on_floor = false
 	if launch.y < -1.0:
 		_set_squash(Vector2(0.8, 1.25))
-	_arm_fall_flip(launch.y < -1.0)
+	_arm_fall_flip(false)
+	_bumped = false
 
 
 ## 搭乘機關用：目前的左右輸入（含自動跑）
@@ -603,9 +604,9 @@ func _orb_jump(orb: Node) -> void:
 	match String(orb.get("jump_kind")):
 		"high":
 			_orb_float = 0.5
+			_arm_fall_flip(true)
 		"low":
 			velocity.y *= 0.5
-			_arm_fall_flip(false)
 		"down":
 			_arm_fall_flip(false)
 			## 往下音符：往上的力道歸零，從這裡自然往下掉（掉一條線 3.5 格剛好半拍）
@@ -637,9 +638,12 @@ func _tick_miss_pending() -> void:
 
 ## 衝刺中穿過衝刺環：按下衝刺的時間在環的拍子上，就清掉冷卻、補回空中衝刺，衝刺結束時往上彈
 func _check_rings() -> void:
+	## 一次衝刺只算一個環：連衝時尾巴會碰到下一個環，寬鬆的難度會把它提早用掉，輪到它按就沒反應
+	if _ring_hit != null:
+		return
 	for area in _hurtbox.get_overlapping_areas():
 		var ring := area as DashRing
-		if ring == null or ring == _ring_hit:
+		if ring == null:
 			continue
 		if ring.accepts(_dash_beat):
 			var dt := ring.consume(_dash_beat)
@@ -651,12 +655,13 @@ func _check_rings() -> void:
 			_dash_accent_left = DASH_ACCENT_TIME
 			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 			if ring.guide:
-				continue
+				return
 			_dash_cooldown_timer = 0.0
 			_air_dash = true
 			## 往上輕彈是為了連續穿環維持高度；重重力時關掉，手感才會真的「往下沉」
 			_ring_pop = _gravity_strength < 3000.0
 			_wing_timer = 0.3
+			return
 		elif not _ring_missed:
 			_ring_missed = true
 			GameState.break_combo()
@@ -670,8 +675,8 @@ func _check_rings() -> void:
 ## 地面、音符、蹬牆跳都是同一條固定拋物線（speed／max_time 不使用）；
 ## 節拍鼓（kind = "pad"）才用 speed 等速上升 max_time 秒
 func _begin_jump(speed: float, max_time: float, cancelable: bool, kind: String) -> void:
-	_ground_trick_time = 0.0 if kind == "ground" and _flip_cooldown_left <= 0.0 and _has_air_tricks() else -1.0
-	_arm_fall_flip(kind == "orb" or kind == "rail")
+	_arm_fall_flip(false)
+	_bumped = false
 	_dash_accent_left = 0.0
 	_launch_active = false
 	_orb_float = 1.0
@@ -736,7 +741,7 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 		return
 	if not on_floor and not _air_dash:
 		return
-	if (dash_needs_ring or _in_dash_block_zone()) and not _ring_near():
+	if dash_needs_ring and not _ring_near():
 		## 不是衝刺的地方：不衝，輕輕提示一下（不斷連擊）
 		GameState.play_sfx("block", 0.0, -14.0)
 		_fail_puff = 0.2
@@ -751,6 +756,7 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 	_dash_dir = dir
 	_dash_accent_left = 0.0
 	_dash_timer = dash_time
+	_bumped = false
 	_orb_float = 1.0
 	_dash_cooldown_timer = dash_cooldown
 	_dash_beat = press
@@ -772,14 +778,6 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 
 
 ## 前面（或剛好在身上）有衝刺環、長音橫條或光柱（光柱擋在前面，等它打開衝過去）
-func _in_dash_block_zone() -> bool:
-	var x := global_position.x
-	for z: Vector2 in dash_block_zones:
-		if x >= z.x and x < z.y:
-			return true
-	return false
-
-
 func _ring_near() -> bool:
 	for group: String in ["dash_ring", "dash_rail"]:
 		for n in get_tree().get_nodes_in_group(group):
@@ -816,6 +814,7 @@ func _grab_rail(r: DashRail, b: float) -> void:
 	_rail_from = global_position
 	_rail_beat = b - dt / Conductor.sec_per_beat
 	_rail_snap = 0.0
+	_bumped = false
 	_end_dash()
 	_jumping = false
 	_jump_buffer = 0.0
@@ -977,7 +976,6 @@ func respawn_at(pos: Vector2) -> void:
 
 
 func _reset_motion() -> void:
-	_ground_trick_time = -1.0
 	_dash_accent_left = 0.0
 	_miss_pending = {}
 	auto_running = false
@@ -1026,17 +1024,6 @@ func _tick_fall_flip(delta: float) -> void:
 
 func _update_visuals(delta: float) -> void:
 	_tick_fall_flip(delta)
-	if _ground_trick_time >= 0.0:
-		if is_on_floor() or is_on_ceiling() or _wall_sliding or ride != null or is_instance_valid(_rail) or _dash_timer > 0.0 or control_locked or _hurt_timer > 0.0:
-			_ground_trick_time = -1.0
-		elif _ground_trick_time < FLIP_HOLD and not Input.is_action_pressed("jump"):
-			_ground_trick_time = -1.0
-		else:
-			if _ground_trick_time < FLIP_HOLD and _ground_trick_time + delta >= FLIP_HOLD:
-				_flip_cooldown_left = FLIP_COOLDOWN
-			_ground_trick_time += delta
-			if _ground_trick_time >= FLIP_HOLD + FLIP_TIME:
-				_ground_trick_time = -1.0
 	var anim := GameState.anim_amount()
 	if anim < 0.2:
 		_squash = Vector2.ONE
@@ -1074,8 +1061,6 @@ func _update_visuals(delta: float) -> void:
 			key += "|rail%d:%.2f" % [roundi(_rail_snap * 6.0), _rail.end_local.angle()]
 		elif _dash_accent_left > 0.0:
 			key += "|accent%d" % ceili(_dash_accent_left * 30.0)
-	if frames == 1 and _ground_trick_time >= FLIP_HOLD:
-		key += "|flip%.4f" % _ground_trick_time
 	if _fall_flip_time >= 0.0:
 		key += "|back%.4f" % _fall_flip_time
 	if frames <= 1 and anim < 0.25 and key == _draw_key \
@@ -1126,12 +1111,9 @@ func _draw() -> void:
 					s *= Vector2(1.0 + 0.25 * weight, 1.0 - 0.16 * weight)
 				else:
 					feet.y -= (BODY_SIZE.y * 0.5 - 3.0) * weight * _rail_snap
-		if _ground_trick_time >= FLIP_HOLD or _fall_flip_time >= 0.0:
-			var progress := clampf((_ground_trick_time - FLIP_HOLD) / FLIP_TIME, 0.0, 1.0)
-			tilt = TAU * smoothstep(0.0, 1.0, progress) * dir
-			if _fall_flip_time >= 0.0:
-				## 反跟斗往後翻（面向右時逆時針）
-				tilt = -TAU * smoothstep(0.0, 1.0, clampf(_fall_flip_time / _fall_flip_len, 0.0, 1.0)) * dir
+		if _fall_flip_time >= 0.0:
+			## 往前翻（面向右時順時針）
+			tilt = TAU * smoothstep(0.0, 1.0, clampf(_fall_flip_time / _fall_flip_len, 0.0, 1.0)) * dir
 			# 讓腳底繞身體中心旋轉，碰撞盒仍沿原本的跳躍路線移動。
 			var radius := Vector2.DOWN * SKIN_HEIGHT * 0.5
 			feet += radius.rotated(tilt) - radius
@@ -1225,7 +1207,7 @@ func _pose() -> String:
 		if pose_frames() <= 1:
 			return "orb_1"
 		return "orb_0" if _drum_timer > DRUM_POSE_TIME - DRUM_WINDUP else "orb_1"
-	if _ground_trick_time >= FLIP_HOLD or absf(velocity.y) < APEX_SPEED:
+	if absf(velocity.y) < APEX_SPEED:
 		return "apex_0"
 	return "jump_0" if velocity.y < 0.0 else "fall_0"
 

@@ -10,6 +10,10 @@ extends Node
 ## 鎖定後，起點前三拍各響一聲倒數（取代旗子的倒數）。
 ## 機關節奏型原本是照「連招第 0 拍在 4 拍循環開頭」設計的，所以平移 T 拍（每拍 subdiv 格）就對上。
 
+## 新版關卡（bar = 4）：
+##   每一段一律從小節頭（4 的倍數拍）開始，groove 才對得上音樂；關卡產生器已經把銜接平地算成剛好（早到不到 0.3 拍，用跑速補）。
+##   開場、倒下、跳段時站在起點前倒數 3、2、1 再出發（count_left），倒數時不能跳也不能衝。
+
 const RUN_PX_PER_BEAT := 155.0
 const SPEED_MIN := 0.75
 const SPEED_MAX := 1.3
@@ -18,6 +22,12 @@ const SPEED_MAX := 1.3
 const EARLY_PX := 4.0
 
 var player: Player
+## 一段要從幾拍的倍數開始（1 = 任何整拍）
+var bar: int = 1
+## 倒數至少留幾拍
+const MIN_WAIT := 2.0
+## 站著倒數中
+var holding: bool = false
 ## 每段：{from, to, x_target, region_from, items: [{node, notes, per_beat}]}
 var sections: Array[Dictionary] = []
 var _locked: int = -1
@@ -67,7 +77,8 @@ func setup(p: Player, hints: Array[Dictionary], plans: Array, objects: Array[Nod
 		sections.append(sec)
 		## 下一段從這段最後一個動作之後一拍就可以開始鎖定（已經落地、在平地上跑）
 		var last: Dictionary = plan[plan.size() - 1]
-		prev_end = minf(float(last["x"]) + RUN_PX_PER_BEAT, to)
+		## 計畫最後一筆是「落地」的段落，落地就能開始對拍
+		prev_end = minf(float(last["x"]) + (0.0 if String(last["act"]) == "-" else RUN_PX_PER_BEAT), to)
 
 
 ## 給自動遊玩用：這一段（以左端 from 認）鎖定的連招第 0 拍，還沒鎖定回傳 INF
@@ -77,9 +88,32 @@ func target_beat_at(from: float) -> float:
 	return INF
 
 
+## 還有幾拍出發（沒有在倒數回傳 -1）
+func count_left() -> float:
+	return _start_at - Conductor.song_beat if holding and _start_at != -INF else -1.0
+
+
+## 角色被放到別的地方了（重生）：下一個物理步重新對拍、倒數
+func restart() -> void:
+	_last_px = INF
+	_locked = -1
+	_start_at = -INF
+	player.auto_running = false
+
+
+func _set_holding(on: bool) -> void:
+	if bar <= 1 or holding == on:
+		return
+	holding = on
+	player.auto_flag_wait = on
+	player.watch_x = player.global_position.x
+
+
 func _physics_process(_delta: float) -> void:
 	if player == null:
 		return
+	if player.control_locked:
+		holding = false
 	## 坐在鞦韆、礦車上被帶著走不算瞬移：位置照樣記下來
 	if player.ride != null or player.watching:
 		_last_px = player.global_position.x
@@ -107,22 +141,23 @@ func _physics_process(_delta: float) -> void:
 		_lock(j, b, x_target - px)
 	## 等到起跑的那一拍
 	if _start_at != -INF:
+		## 歌曲時鐘往回跳過（音樂重新開始）：那一拍太遠，重新算
+		if bar > 1 and _start_at - b > bar * 2.0 + MIN_WAIT:
+			_lock(j, b, x_target - px)
+		_set_holding(b < _start_at)
 		if b >= _start_at:
 			_start_at = -INF
 			player.auto_running = true
 		else:
 			player.auto_running = false
+			_tick_count()
 		player.auto_speed_scale = 1.0
 		return
 	if not player.auto_running:
 		player.auto_running = true
 	## 倒數：起點前三拍各響一聲（聲音用提示音時計，和音樂同時到耳朵）
 	if j == _locked:
-		var cb := floori(Conductor.cue_beat)
-		var left := int(_locked_t) - cb
-		if cb != _last_count_beat and left >= 1 and left <= COUNT_IN:
-			_last_count_beat = cb
-			GameState.play_cue("cue", 12.0 if left > 1 else 19.0, -8.0)
+		_tick_count()
 	## 在平地上微調跑速，剛好在第 T 拍跑到起點（空中不改，免得跳躍落點跑掉）
 	var rem := _locked_t - b
 	if j == _locked and rem > 0.02 and player.is_on_floor():
@@ -135,6 +170,16 @@ func _physics_process(_delta: float) -> void:
 		player.auto_speed_scale = clampf(need, SPEED_MIN, SPEED_MAX)
 	else:
 		player.auto_speed_scale = 1.0
+
+
+## 起點前的提示音。跑著銜接時新版關卡只響最後一聲，站著倒數時 3、2、1 和出發各一聲
+func _tick_count() -> void:
+	var cb := floori(Conductor.cue_beat)
+	var left := int(_locked_t) - cb
+	var from := COUNT_IN if bar <= 1 else (4 if holding else 1)
+	if cb != _last_count_beat and left >= 1 and left <= from:
+		_last_count_beat = cb
+		GameState.play_cue("cue", 12.0 if left > 1 else 19.0, -8.0)
 
 
 ## 倒下重生用：倒在 x 的話，要從哪一段重來（回傳 sections 的編號，沒有就 -1）
@@ -174,12 +219,19 @@ func _lock(j: int, b: float, dist: float) -> void:
 	var t: float
 	if not player.auto_running:
 		## 停著：取下一個來得及的整拍，等一下再起跑（不到一拍）
-		t = ceilf(b + beats - 0.001)
+		t = ceilf(b + beats - 0.001) if bar <= 1 else ceilf((b + beats + MIN_WAIT) / bar) * bar
 		_start_at = t - beats
 	else:
 		## 跑著：取最近的整拍，用跑速補差距；兩個鄰近整拍都超出調速範圍就取比較近 1 倍速的那個
 		var best := INF
 		var best_err := INF
+		## 先找小節頭，用跑速補得到就用它；補不到才退回最近的整拍
+		if bar > 1:
+			for cand: float in [floorf((b + beats) / bar) * bar, ceilf((b + beats) / bar) * bar]:
+				var scale := beats / maxf(cand - b, 0.01)
+				if cand - b >= 0.05 and scale >= SPEED_MIN and scale <= SPEED_MAX:
+					_lock_to(j, cand)
+					return
 		for cand: float in [floorf(b + beats), ceilf(b + beats), ceilf(b + beats) + 1.0]:
 			if cand - b < 0.05:
 				continue

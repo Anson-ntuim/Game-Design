@@ -8,7 +8,7 @@ export async function calib({ sleep, sync, shot, fps }) {
 }
 // 只看聲音本身：音樂每繞一圈，起音在半拍格子上的位置有沒有往後滑（舊版也能跑）
 export async function loop({ sleep, ev, med, shot, key }) {
-	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1500); await shot("loop"); await ev("window.__on=[]");
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1500); await shot("loop"); await ev("window.__on=[]");
 	let base = null;
 	for (let i = 1; i <= 4; i++) {
 		await sleep(32000);
@@ -26,8 +26,8 @@ async function pick(key, sleep, level) {
 	await sleep(300);
 }
 async function enter({ key, sleep, shot }, level) {
-	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
-	await key("ArrowDown"); await key("Enter"); await sleep(600);          // 選擇關卡
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	// 開遊戲後直接就是選關地圖
 	await pick(key, sleep, level); await key("Enter"); await sleep(5000); await key("Enter"); await sleep(800); await shot("lv" + level);
 }
 // 進關卡：拍子、暫停兩次、幀率。--level 是選關畫面第幾張（1 新01、2 新02、3 新02B、4 新03、5 新03B）
@@ -55,7 +55,7 @@ async function stats({ ev, fmt }, label) {
 // 模擬玩家：聽到每一拍後固定晚 LATE 毫秒按空白鍵（等於瀏覽器沒報的藍牙延遲），校正結果應該就是 LATE
 export async function tap({ key, sleep, shot, ev, logs: t_logs }) {
 	const i = process.argv.indexOf("--late"), late = i > 0 ? Number(process.argv[i + 1]) : 120;
-	await key("KeyR"); await sleep(500); await key("Escape"); await sleep(800); await key("Escape"); await sleep(800);
+	await key("KeyR"); await sleep(500); await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(800);
 	await ev("document.getElementById('canvas').focus()");
 	await ev(`(()=>{const cv=document.getElementById('canvas');window.__tap=(code,key)=>{for(const t of ['keydown','keyup']){cv.dispatchEvent(new KeyboardEvent(t,{code,key,bubbles:true,cancelable:true}))}};
 		window.__auto=(ms)=>{let last=Math.floor((HeartAudio.heard()-ms/1000)*2);clearInterval(window.__iv);window.__iv=setInterval(()=>{const b=Math.floor((HeartAudio.heard()-ms/1000)*2);if(b>last){last=b;const h=HeartAudio.heard()*2;(window.__late=window.__late||[]).push((h-Math.round(h))*500);window.__tap('Space',' ')}},1)}})()`);
@@ -81,8 +81,8 @@ export async function quality(t) {
 // 進關那一刻和開跑後的順暢度（--level 同上，6 新04、7 新04B、8 新05）
 export async function smooth({ key, sleep, shot, ev, fps }) {
 	const i = process.argv.indexOf("--level"), level = i > 0 ? process.argv[i + 1] : 8;
-	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
-	await key("ArrowDown"); await key("Enter"); await sleep(600); await pick(key, sleep, level);
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	 await pick(key, sleep, level);
 	await sleep(2000); await ev("window.__frames=[]"); await key("Enter"); await sleep(4000); await fps("按開始後 4 秒"); await shot("smooth_" + level);
 	await sleep(9000); await fps("遊戲中 9 秒"); await shot("smooth_end_" + level);
 }
@@ -90,8 +90,8 @@ export async function smooth({ key, sleep, shot, ev, fps }) {
 export async function judge({ key, sleep, shot, ev, med }) {
 	const o = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? Number(process.argv[i + 1]) : d; };
 	const level = o("level", 1), late = o("late", 0);
-	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
-	await key("ArrowDown"); await key("Enter"); await sleep(600);
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	
 	await ev(`(()=>{const cv=document.getElementById('canvas');window.__p=[];let last=null;window.__iv=setInterval(()=>{const h=HeartAudio.heard()-(${late})/1000;if(h<0){last=null;return}const b=Math.floor(h*2);if(last!==null&&b>last){window.__p.push([performance.now(),b,(h*2-b)*500]);for(const t of ['keydown','keyup'])cv.dispatchEvent(new KeyboardEvent(t,{code:'Space',key:' ',bubbles:true,cancelable:true}))}last=b},1)})()`);
 	await pick(key, sleep, level); await key("Enter"); await sleep(25000); await shot("judge_" + level); await ev("clearInterval(window.__iv)");
 	const j = JSON.parse(await ev("JSON.stringify(window.__judge||[])"));
@@ -101,8 +101,8 @@ export async function judge({ key, sleep, shot, ev, med }) {
 export async function cues({ key, sleep, shot, ev, med }) {
 	const o = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? Number(process.argv[i + 1]) : d; };
 	const level = o("level", 8), taps = process.argv.includes("--press");
-	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
-	await key("ArrowDown"); await key("Enter"); await sleep(600); await pick(key, sleep, level); await key("Enter"); await sleep(2500);
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	 await pick(key, sleep, level); await key("Enter"); await sleep(2500);
 	await ev(`(()=>{const v=HeartAudio.volume;HeartAudio.volume=()=>v(0);v(0);window.__m=[];window.__on=[];window.__iv=setInterval(()=>{const c=window.__heartCtx;window.__m.push([c.currentTime,HeartAudio.heard()+HeartAudio.latency()])},5)})()`);
 	await sleep(1000); await ev("window.__on=[]");
 	if (taps) { await ev(`(()=>{const cv=document.getElementById('canvas');window.__pt=[];let n=0;window.__iv2=setInterval(()=>{window.__pt.push(window.__heartCtx.currentTime);for(const t of ['keydown','keyup'])cv.dispatchEvent(new KeyboardEvent(t,{code:'Space',key:' ',bubbles:true,cancelable:true}))},1310)})()`); }
@@ -114,8 +114,8 @@ export async function cues({ key, sleep, shot, ev, med }) {
 }
 // 選關地圖截圖：除錯版網址加 #all 可以打開全部關卡
 export async function map({ key, sleep, shot }) {
-	await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
-	await key("ArrowDown"); await key("Enter"); await sleep(1200); await shot("map1");
+	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
+	await sleep(600); await shot("map1");
 	await key("ArrowRight"); await sleep(1000); await key("KeyB"); await sleep(1200); await shot("map2b");
 	await key("Enter"); await sleep(6000); await shot("map_enter");
 }

@@ -53,7 +53,7 @@ const INFO := {
 		"pits": [[190.0, 600.0]]},
 	"swing": {"title": "盪鞦韆", "caption": "跳上鞦韆會自動抓住；盪到最前面最高那一拍按空白鍵放手",
 		"presses": [[1.0, SPACE], [2.5, SPACE]], "keys": [SPACE], "pause": [1], "pits": [[175.0, 700.0]]},
-	"rail": {"title": "長音橫條", "caption": "亮光填到起點那一拍按住 Shift 不放，滑到尾端那一拍放開",
+	"rail": {"title": "長音橫條", "caption": "外圈縮到起點那一拍按住 Shift 不放，滑到尾端那一拍放開",
 		"presses": [[1.0, SPACE], [1.5, SHIFT], [2.5, SHIFT]], "keys": [SPACE, SHIFT], "minor": [SPACE], "pause": [1, 2],
 		"hold": [1.5, 2.5], "release": 2.5, "pits": [[190.0, 655.0]]},
 	"ring": {"title": "藍色衝刺環", "caption": "先跳起來，到最高點外圈縮到環上那一拍按 Shift，穿過環衝過坑",
@@ -456,9 +456,9 @@ func _cap(ci: CanvasItem, c: Vector2, size: Vector2, key: String, col: Color, do
 		UiKit.INK if down else Color(UiKit.TEXT, 0.65 if small else 1.0))
 
 
-## 飛出來往下掉時的反跟斗（和遊戲裡一樣）：第 t 拍翻到幾成，沒在翻回傳 0
+## 踩大音符往下掉時的前空翻（和遊戲裡一樣）：第 t 拍翻到幾成，沒在翻回傳 0
 func _flip_at(t: float) -> float:
-	var span: Array = {"orb": [2.5, 3.0], "orb_high": [3.0, 3.8], "orb_low": [2.0, 2.5], "rail": [3.0, 3.5], "swing": [3.0, 3.5]}.get(kind, [])
+	var span: Array = {"orb_high": [3.1, 3.9]}.get(kind, [])
 	if span.is_empty() or t <= float(span[0]) or t >= float(span[1]):
 		return 0.0
 	return smoothstep(0.0, 1.0, (t - float(span[0])) / (float(span[1]) - float(span[0])))
@@ -498,7 +498,7 @@ func _draw_actor(ci: CanvasItem) -> void:
 				Color(0.5, 0.9, 1, 0.55 * alpha), 3.0, true)
 	var flip := _flip_at(t)
 	if flip > 0.0:
-		var tilt := -TAU * flip
+		var tilt := TAU * flip
 		var radius := Vector2.DOWN * Player.SKIN_HEIGHT * 0.5 * SCALE
 		Player.draw_skin(ci, -1, feet + radius.rotated(tilt) - radius, Vector2.ONE * SCALE, tilt, Color(1, 1, 1, alpha), "apex_0")
 	else:

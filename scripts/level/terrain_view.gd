@@ -3,8 +3,6 @@ extends Node2D
 ## 畫出地形：前景固定程式霓虹色塊＋節拍邊光（平台素材圖集暫不套用）。
 
 var fill_rects: Array[Rect2] = []
-## 光滑牆（不能滑牆/蹬牆），畫上斜紋提示玩家
-var slick_rects: Array[Rect2] = []
 var top_edges: Array[Rect2] = []
 var side_edges: Array[Rect2] = []
 var tile: float = 40.0
@@ -68,24 +66,6 @@ func _draw() -> void:
 			_draw_memory_stone(r, view, detail)
 		else:
 			_draw_solid_body(r, ground, detail, soft_city, sakura_park, music_festival, rainy_street)
-
-	var stripe := Color(ground.lightened(0.25), 0.5)
-	var stripe_step := 28.0 if detail == 0 else 18.0
-	for r in slick_rects:
-		if not r.intersects(view):
-			continue
-		if broken_memory:
-			draw_rect(r, Color("3c304e"))
-		else:
-			draw_rect(r, Color("273454") if rainy_street else (Color("34255a") if music_festival else ground.lightened(0.06)))
-		if detail == 0:
-			continue
-		var x := r.position.x - r.size.y
-		while x < r.end.x:
-			var a := Vector2(maxf(x, r.position.x), r.position.y + maxf(0.0, r.position.x - x))
-			var b := Vector2(minf(x + r.size.y, r.end.x), r.position.y + minf(r.size.y, r.end.x - x))
-			draw_line(a, b, stripe, 3.0)
-			x += stripe_step
 
 	for r in side_edges:
 		if r.intersects(view):

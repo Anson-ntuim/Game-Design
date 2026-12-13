@@ -94,14 +94,10 @@ func _ready() -> void:
 				objs.append(c)
 		_sync = SectionSync.new()
 		_sync.setup(player, _hints, _plans, objs)
+		if bool(LevelData.level_info(GameState.level_index).get("new_version", false)):
+			_sync.bar = 4
 		add_child(_sync)
 		player.dash_needs_ring = true
-	## 新版關卡：節奏段裡只能在衝刺環旁邊衝刺（亂衝會打斷節拍），段落之間的銜接平地照常可以衝
-	if bool(LevelData.level_info(GameState.level_index).get("new_version", false)):
-		for i in _hints.size():
-			if i < _plans.size() and not (_plans[i] as Array).is_empty():
-				player.dash_block_zones.append(Vector2(float(_hints[i]["from"]), float(_hints[i]["to"])))
-
 	camera = Camera2D.new()
 	camera.limit_left = 0
 	camera.limit_top = 0
@@ -209,7 +205,6 @@ func _process(delta: float) -> void:
 	_watch_frame_rate(delta)
 	if not _completed:
 		_level_time += delta
-	var hint := ""
 	var subdivision_cue := false
 	var section_duck := 0.0
 	var px := player.global_position.x
@@ -217,7 +212,6 @@ func _process(delta: float) -> void:
 		var h: Dictionary = _hints[i]
 		if px >= float(h["from"]) and px < float(h["to"]):
 			_section_index = i
-			hint = h["text"]
 			subdivision_cue = bool(h.get("subdivision_cue", false))
 			section_duck = float(h.get("music_duck", 0.0))
 			_tempo_target = float(h["bpm"])
@@ -227,8 +221,8 @@ func _process(delta: float) -> void:
 	_gravity_target = _gravity_at_x(px)
 	_apply_section_gravity()
 	var watching := _watching_flag() != null
-	hud.set_hint("" if _completed or watching else hint)
 	hud.set_watching(watching)
+	hud.start_count = _sync.count_left() if _sync != null and not player.control_locked else -1.0
 	hud.set_gravity(player.gravity if player else _gravity_applied)
 
 	var b := Conductor.song_beat
@@ -345,6 +339,19 @@ var _countdown: ResumeCountdown = null
 func _resume_with_countdown() -> void:
 	_pause.queue_free()
 	_pause = null
+	_count_then_resume()
+
+
+## 教學彈窗關掉：站著倒數中就直接接回去（本來就會數 3、2、1），跑到一半就先數 3 拍
+func _on_notice_closed() -> void:
+	if _sync != null and _sync.holding:
+		get_tree().paused = false
+		Conductor.set_paused(false)
+	else:
+		_count_then_resume()
+
+
+func _count_then_resume() -> void:
 	_countdown = ResumeCountdown.new()
 	add_child(_countdown)
 	_countdown.finished.connect(func() -> void:
@@ -499,15 +506,15 @@ func _on_player_died() -> void:
 	if int(_section_deaths[section]) >= DEMO_HINT_DEATHS:
 		_offer_demo(section)
 	var tip := {}
-	## 第一關和新版關卡：倒下時說明是太早還是太晚（平常不在角色旁邊提示按鍵）
-	if GameState.level_index == 0 or bool(LevelData.level_info(GameState.level_index).get("new_version", false)):
+	## 太早、太晚只在第 1～4 關的本關說明；B side 和第 5 關不說
+	var coach := LevelData.level_code(GameState.level_index) in ["1", "2", "3", "4"]
+	if coach:
 		tip = DeathCoach.advise(player, _plans[section] if section < _plans.size() else [])
-	## 只有第一關（教學）倒下會說明原因；其他關不跳文字
 	if not tip.is_empty():
 		hud.show_message(String(tip["title"]), 1.4)
 		hud.show_tip(String(tip["detail"]))
 	var moved := GameState.adapt_offset()
-	if moved != 0.0:
+	if moved != 0.0 and coach:
 		hud.show_message("判定已配合你按的時機調%s %d 毫秒" % ["早" if moved < 0.0 else "晚", roundi(absf(moved))], 2.4)
 	var tw := create_tween()
 	tw.tween_interval(0.4)
@@ -585,6 +592,11 @@ func _respawn_flagless(at_x: float) -> void:
 	var hi := int(sec["hint"])
 	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
 	var xt := float(sec["x_target"])
+	## 新版關卡：直接站在這一段第一下的前一拍，倒數 3、2、1 出發
+	if _sync.bar > 1:
+		_do_respawn(Vector2(xt - SectionSync.RUN_PX_PER_BEAT, stand.y))
+		_sync.restart()
+		return
 	var b := Conductor.song_beat
 	for lead: float in RESPAWN_LEADS:
 		var t := ceilf(b + lead)
@@ -635,6 +647,7 @@ func _on_goal_reached() -> void:
 	var before := LevelData.menu_levels()
 	var new_record := GameState.record_clear(GameState.level_index, _level_time, GameState.deaths,
 		GameState.perfects, GameState.goods, GameState.max_combo)
+	var place := GameState.add_to_board(GameState.level_index, _level_time, GameState.deaths, GameState.perfects, GameState.goods)
 	var best: Dictionary = GameState.records[GameState.level_index]
 	hud.show_results({
 		"time": _level_time, "deaths": GameState.deaths, "judge": GameState.DIFFICULTIES[GameState.difficulty]["name"],
@@ -645,6 +658,7 @@ func _on_goal_reached() -> void:
 		"new_record": new_record, "best_time": float(best["time"]), "best_deaths": int(best["deaths"]),
 		"has_next": LevelData.next_level(GameState.level_index) >= 0,
 		"unlocked": _unlock_text(before),
+		"place": place,
 	})
 
 
@@ -757,11 +771,17 @@ func _build_level() -> void:
 		for h: Dictionary in _hints:
 			if x >= float(h["from"]) - 1.0 and x < float(h["to"]):
 				to = float(h["to"])
-		notice_entries.append({"kind": String(d["kind"]), "from": x - DemoNotice.NEAR_PX, "to": to})
+		## 銜接很短：至少要等上一段最後一個動作做完，不然會在空中跳出來
+		var from := x - DemoNotice.NEAR_PX
+		for k in _hints.size():
+			if float(_hints[k]["to"]) <= x and k < _plans.size() and not (_plans[k] as Array).is_empty():
+				from = maxf(from, float((_plans[k] as Array)[-1]["x"]) + 10.0)
+		notice_entries.append({"kind": String(d["kind"]), "from": from, "to": to})
 	if not notice_entries.is_empty():
 		var notice := DemoNotice.new()
 		notice.player = player
 		notice.entries = notice_entries
+		notice.closed.connect(_on_notice_closed)
 		add_child(notice)
 	for s: Dictionary in data["swings"]:
 		var sw := SwingRope.new()
@@ -1011,19 +1031,13 @@ func _add_pattern_tile(pat: Dictionary, grid: Array[String], x: int, y: int, run
 
 
 ## 把相鄰的同種實心格子合併成大矩形，減少碰撞接縫並加速繪製。
-## solid 的值：0 空、1 一般地形、2 光滑牆
+## solid 的值：0 空、1 地形
 func _build_terrain(solid: Array[PackedByteArray], width: int, height: int) -> void:
 	var body := StaticBody2D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.add_to_group("solid_ground")
 	add_child(body)
-	var slick_body := StaticBody2D.new()
-	slick_body.collision_layer = 1
-	slick_body.collision_mask = 0
-	slick_body.add_to_group("solid_ground")
-	slick_body.add_to_group("no_cling")
-	add_child(slick_body)
 	var view := TerrainView.new()
 	view.tile = TILE
 	add_child(view)
@@ -1032,16 +1046,11 @@ func _build_terrain(solid: Array[PackedByteArray], width: int, height: int) -> v
 	var key := GameState.level_index
 	var cached: Dictionary = _terrain_cache.get(key, {})
 	if cached.is_empty():
-		cached = {"solid": _merge_rects(solid, width, height, 1), "slick": _merge_rects(solid, width, height, 2)}
+		cached = {"solid": _merge_rects(solid, width, height, 1)}
 	for r: Rect2i in cached["solid"]:
 		var world := Rect2(Vector2(r.position) * TILE, Vector2(r.size) * TILE)
 		_add_box(body, world)
 		view.fill_rects.append(world)
-	for r: Rect2i in cached["slick"]:
-		var world := Rect2(Vector2(r.position) * TILE, Vector2(r.size) * TILE)
-		_add_box(slick_body, world)
-		view.fill_rects.append(world)
-		view.slick_rects.append(world)
 	_add_box(body, Rect2(-TILE, -TILE * 10, TILE, level_size.y + TILE * 10))
 	_add_box(body, Rect2(level_size.x, -TILE * 10, TILE, level_size.y + TILE * 10))
 	## 直的螢幕（手機直拿）看得到關卡底下：碰到底的地面往下畫長一點，不要露出下面是空的（只畫，不加碰撞）
@@ -1101,7 +1110,7 @@ func _solid_grid(grid: Array[String], width: int, height: int) -> Array[PackedBy
 		var line := grid[y]
 		for x in width:
 			var c := line[x]
-			row[x] = 1 if c == "#" else (2 if c == "%" else 0)
+			row[x] = 1 if c == "#" or c == "%" else 0
 		solid.append(row)
 	_solid_cache[key] = solid
 	return solid

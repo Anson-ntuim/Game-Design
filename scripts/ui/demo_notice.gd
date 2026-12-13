@@ -1,11 +1,11 @@
 class_name DemoNotice
 extends CanvasLayer
 ## 新版關卡：新動作的示範（MoveDemo）做成「彈出式視窗」——
-## 角色走到教學段落的起跳旗前 NEAR_PX 時，整個遊戲和音樂一起暫停，畫面中間放大顯示示範動畫（示範用自己的時鐘照常播），
+## 角色走到教學段落前 NEAR_PX 時，整個遊戲和音樂一起暫停，畫面中間放大顯示示範動畫（示範用自己的時鐘照常播），
 ## 按空白鍵／Enter／點一下畫面就關掉、遊戲接著跑。每個示範整關只彈一次（倒下重生不會再彈）。
 ## 自動測試（GameState.demo_popups = false）不彈。
 
-## 起跳旗前多遠彈出（約一張長椅的長度，玩家關掉後還有時間跑到旗子旁等 GO）
+## 教學段落前多遠彈出；關掉後會先倒數 3 拍再接著跑
 const NEAR_PX := 560.0
 ## 彈窗大小：上面標題和一句說明，中間滿版的舞台，下面節拍條，最下面「繼續」
 const CARD := Vector2(920, 606)
@@ -19,6 +19,9 @@ const MAX_SCALE := 1.0 / MoveDemo.SCALE
 const SKY := preload("res://assets/themes/sakura_park/bg/sky.png")
 ## 彈出後至少顯示多久才能關（避免一路按著空白鍵直接跳過）
 const MIN_SHOW := 0.6
+
+## 玩家關掉彈窗（main.gd 接著恢復遊戲）
+signal closed
 
 var player: Player
 ## [{kind, from, to}]（世界 x）
@@ -68,7 +71,8 @@ func _process(delta: float) -> void:
 		player = get_tree().get_first_node_in_group("player") as Player
 		if player == null:
 			return
-	if player.control_locked:
+	## 在空中、坐鞦韆時不彈
+	if player.control_locked or not player.is_on_floor():
 		return
 	var px := player.global_position.x
 	for i in entries.size():
@@ -111,8 +115,7 @@ func _close() -> void:
 	_overlay.queue_free()
 	_card = null
 	_overlay = null
-	get_tree().paused = false
-	Conductor.set_paused(false)
+	closed.emit()
 
 
 func _exit_tree() -> void:

@@ -35,11 +35,6 @@ var _message: String = ""
 var _message_timer: float = 0.0
 var _message_duration: float = 1.0
 var _checkpoint_timer := 0.0
-var _hint: String = ""
-var _hint_alpha: float = 0.0
-## 段落提示出現多久了：顯示 HINT_SHOW 秒後淡出，不要一直擋在畫面上
-var _hint_age: float = 0.0
-const HINT_SHOW := 5.0
 var _fade: float = 0.0
 var _results: Dictionary = {}
 var _results_t: float = 0.0
@@ -100,9 +95,6 @@ func _process(delta: float) -> void:
 		_checkpoint_timer = maxf(0.0, _checkpoint_timer - delta)
 		_view.queue_redraw()
 	_tip_timer = maxf(0.0, _tip_timer - delta)
-	_hint_age += delta
-	var hint_on := _hint != "" and _hint_age < HINT_SHOW
-	_hint_alpha = move_toward(_hint_alpha, 1.0 if hint_on else 0.0, delta * (3.0 if hint_on else 1.5))
 	_bars = move_toward(_bars, 1.0 if _watching else 0.0, delta * 3.0)
 	_dark = move_toward(_dark, _dark_target, delta * 20.0)
 	if not _results.is_empty():
@@ -141,7 +133,7 @@ func _process(delta: float) -> void:
 		if player:
 			mat.set_shader_parameter("center", player.get_global_transform_with_canvas().origin)
 	_live.queue_redraw()
-	var animating := _message_timer > 0.0 or _tip_timer > 0.0 or _hint_alpha > 0.0 or _bars > 0.0 \
+	var animating := _message_timer > 0.0 or _tip_timer > 0.0 or _bars > 0.0 \
 		or _death_bump > 0.0 or _combo_pop > 0.0 or _break_t > 0.0 or _fade > 0.0 or not _results.is_empty()
 	var main := get_tree().get_first_node_in_group("main")
 	var info: Variant = main.call("hud_section_info") if main else null
@@ -167,14 +159,6 @@ static func touch_text(text: String) -> String:
 	if not TouchControls.wanted():
 		return UiKit.key_text(text)
 	return text.replace("空白鍵", "畫面右邊").replace("C／Shift", "畫面左邊").replace("Shift", "畫面左邊")
-
-
-func set_hint(text: String) -> void:
-	text = touch_text(text)
-	if text != _hint:
-		_hint = text
-		_hint_alpha = 0.0
-		_hint_age = 0.0
 
 
 ## 看起跳旗示範的期間畫面上下出現黑邊
@@ -237,9 +221,6 @@ func _on_view_draw() -> void:
 
 	if _message_timer > 0.0 and not done:
 		_draw_message(size, edge)
-	## 只有標題（沒有換行說明）的段落不跳提示卡：教學只在機關第一次出現時顯示
-	if _hint.contains("\n") and _hint_alpha > 0.0:
-		_draw_hint(safe, edge)
 	if _tip_timer > 0.0 and not done and not _watching:
 		_draw_tip(safe)
 	if done:
@@ -538,35 +519,6 @@ func _draw_message(size: Vector2, edge: Color) -> void:
 		_view.draw_circle(Vector2(x0 + side * (120.0 * spread + 8.0), c.y), 4.0, Color(edge, a))
 
 
-## 上方中央：段落提示卡。第一行是黃色「段落名」膠囊，第二行是怎麼按
-func _draw_hint(safe: Rect2, _edge: Color) -> void:
-	var lines := _hint.split("\n", false, 1)
-	var title := lines[0] if lines.size() > 1 else "提示"
-	var body := lines[1] if lines.size() > 1 else lines[0]
-	var size := 16
-	var tw := UiKit.width_of(title, 13) + 22.0
-	var max_body := safe.size.x - 240.0
-	var bw := UiKit.width_of(body, size)
-	if bw > max_body:
-		size = maxi(12, floori(size * max_body / bw))
-		bw = UiKit.width_of(body, size)
-	var w := 20.0 + tw + 12.0 + bw + 22.0
-	var a := _hint_alpha
-	var top := safe.position.y + 78.0 - 8.0 * (1.0 - ease(a, -2.0))
-	var box := Rect2(safe.get_center().x - w * 0.5, top, w, 48)
-	var st := StyleBoxFlat.new()
-	st.anti_aliasing = true
-	st.set_corner_radius_all(18)
-	st.bg_color = Color(UiKit.NIGHT, 0.82 * a)
-	_view.draw_style_box(st, box)
-	var chip := Rect2(box.position + Vector2(16, 11), Vector2(tw, 26))
-	st.set_corner_radius_all(10)
-	st.bg_color = Color(UiKit.YELLOW, a)
-	_view.draw_style_box(st, chip)
-	UiKit.text(_view, Vector2(chip.position.x, chip.position.y + 18), tw, title, 13, Color(UiKit.INK, a), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
-	UiKit.text(_view, Vector2(chip.end.x + 12, box.position.y + 30), -1, body, size, Color(UiKit.TEXT, a))
-
-
 ## 倒下後的提示：跟段落提示同樣的卡，粉色膠囊，在節拍軌上方
 func _draw_tip(safe: Rect2) -> void:
 	var t := TIP_TIME - _tip_timer
@@ -590,11 +542,33 @@ func _draw_tip(safe: Rect2) -> void:
 
 
 ## 下方中央：只留一個跟著拍子跳的小節拍點（不顯示接下來要按什麼，畫面下方保持乾淨）
+## 重生、開場時站著倒數：還有幾拍出發（-1 = 沒有在數）
+var start_count: float = -1.0
+
+
+func _draw_start_count() -> void:
+	var n := ceili(start_count)
+	var c := _live.size * Vector2(0.5, 0.36)
+	var f := fposmod(start_count, 1.0)
+	_live.draw_circle(c, 64.0, Color(UiKit.NIGHT, 0.82), true, -1.0, true)
+	if n > 3:
+		_live.draw_arc(c, 64.0, 0.0, TAU, 64, UiKit.LINE, 5.0, true)
+		UiKit.text(_live, c + Vector2(-64, 11), 128, "準備", 30, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.5))
+		return
+	_live.draw_arc(c, 64.0, -PI * 0.5, -PI * 0.5 + TAU * f, 64, UiKit.PINK, 6.0, true)
+	var s := 1.0 + 0.3 * pow(f, 4.0)
+	_live.draw_set_transform(c, 0.0, Vector2(s, s))
+	_live.draw_string(UiKit.title_font(), Vector2(-70, 26), str(maxi(n, 1)), HORIZONTAL_ALIGNMENT_CENTER, 140, 74, UiKit.TEXT)
+	_live.draw_set_transform(Vector2.ZERO)
+
+
 func _on_live_draw() -> void:
 	## 結算畫面、全黑轉場時不畫（原本在結算畫面底下）
 	if not _results.is_empty() or _fade > 0.5:
 		return
 	_draw_beat_bar(UiKit.safe_rect(_live.size), Color.WHITE)
+	if start_count > 0.0:
+		_draw_start_count()
 
 
 func _draw_beat_bar(safe: Rect2, _edge: Color) -> void:
@@ -618,7 +592,7 @@ var _offset_applied: bool = false
 
 
 func offset_tip_rect() -> Rect2:
-	return Rect2(100, 400, 440, 92)
+	return Rect2(100, 618, 440, 84)
 
 
 func offset_tip_active() -> bool:
@@ -765,6 +739,14 @@ func _draw_results(size: Vector2, edge: Color) -> void:
 	var uk := _res_phase(RES_RECORD, 0.4)
 	if unlocked != "" and uk > 0.0:
 		UiKit.pill(_view, Vector2(100, 362), unlocked, Color(UiKit.CYAN, uk), Color(UiKit.INK, uk), 18)
+
+	## 本機排行：這次的名次亮黃色
+	var lk := _res_phase(RES_RECORD, 0.4)
+	if lk > 0.0:
+		var place := int(_results.get("place", -1))
+		UiKit.text(_view, Vector2(100, 426), 480, "本機排行　這次第 %d 名" % (place + 1) if place >= 0 else "本機排行　這次沒進前 %d 名" % GameState.BOARD_SIZE,
+			18, Color(UiKit.TEXT, lk), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+		ScoreBoard.draw_rows(_view, Rect2(100, 438, 500, 0), GameState.level_index, place, lk, 35.0)
 
 	_draw_offset_tip(_res_phase(RES_BUTTONS, 0.3))
 

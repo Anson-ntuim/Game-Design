@@ -12,8 +12,10 @@ const MIN_STEP := 225.0
 const MARGIN := 140.0
 ## 每一關在路上的高低（輪流用）
 const NODE_Y: Array[float] = [345.0, 235.0, 350.0, 225.0, 330.0]
+## 有整張地圖背景時，路走在圖中間留空的草地上
+const NODE_Y_ART: Array[float] = [428.0, 372.0, 428.0, 372.0, 424.0]
 const BRANCH_OFF := Vector2(96.0, 128.0)
-## 整張地圖的背景圖（有放這個檔就會用；畫面中間留空給路）
+## 整張地圖的背景圖（有放這個檔就會用；上半是五關的場景，中間留空給路）
 const MAP_ART := "res://assets/ui/map/level_map.png"
 const ROAD := Color("FFF1D6")
 const ROAD_EDGE := Color("5A2A55")
@@ -93,14 +95,19 @@ func _scroll() -> float:
 	return clampf(MARGIN + walk * _step() - _size.x * 0.5, 0.0, total - _size.x)
 
 
+func _node_y(col: int) -> float:
+	var ys := NODE_Y if _texture(MAP_ART) == null else NODE_Y_ART
+	return ys[posmod(col, ys.size())] + (_size.y - 720.0 if _texture(MAP_ART) != null else 0.0)
+
+
 func node_pos(col: int) -> Vector2:
-	return Vector2(MARGIN + col * _step() - _scroll(), NODE_Y[posmod(col, NODE_Y.size())])
+	return Vector2(MARGIN + col * _step() - _scroll(), _node_y(col))
 
 
 ## 支線往空的那一側長：本關在下面就往右上，在上面就往右下；最右邊那關改往左
 func branch_pos(col: int) -> Vector2:
 	var p := node_pos(col)
-	var up := NODE_Y[posmod(col, NODE_Y.size())] > 290.0
+	var up := p.y > 290.0
 	var side := -1.0 if p.x + BRANCH_OFF.x + BRANCH_R > _size.x - 20.0 else 1.0
 	return p + Vector2(BRANCH_OFF.x * side, -BRANCH_OFF.y if up else BRANCH_OFF.y)
 
@@ -143,17 +150,20 @@ func draw(ci: CanvasItem, level: int, thumbs: Dictionary, bump: float) -> void:
 func _draw_scenery(ci: CanvasItem, thumbs: Dictionary) -> void:
 	var art := _texture(MAP_ART)
 	if art != null:
-		_cover(ci, art, Rect2(Vector2.ZERO, _size))
+		## 放大一點、裁掉上面的天空，讓場景的山腳落在路的上方
+		var k := maxf(_size.x / art.get_width(), _size.y / art.get_height()) * 1.08
+		var sz := art.get_size() * k
+		ci.draw_texture_rect(art, Rect2(Vector2((_size.x - sz.x) * 0.5, _size.y - sz.y), sz), false)
 		return
 	var layers: Array = thumbs["sakura_park"]
 	_cover(ci, _texture(String(layers[0])), Rect2(Vector2.ZERO, _size))
 	var near := _texture(String(layers[1]))
 	## 上半的樹枝貼齊畫面上緣，下半的長椅、路燈貼在資訊卡上面
 	var ts := near.get_size()
-	var k := _size.x / ts.x
+	var kn := _size.x / ts.x
 	var cut := 272.0
-	ci.draw_texture_rect_region(near, Rect2(0, 0, _size.x, cut * k), Rect2(0, 0, ts.x, cut))
-	ci.draw_texture_rect_region(near, Rect2(0, _size.y - 180.0 - (ts.y - cut) * k, _size.x, (ts.y - cut) * k), Rect2(0, cut, ts.x, ts.y - cut))
+	ci.draw_texture_rect_region(near, Rect2(0, 0, _size.x, cut * kn), Rect2(0, 0, ts.x, cut))
+	ci.draw_texture_rect_region(near, Rect2(0, _size.y - 146.0 - (ts.y - cut) * kn, _size.x, (ts.y - cut) * kn), Rect2(0, cut, ts.x, ts.y - cut))
 
 
 static func _cover(ci: CanvasItem, tex: Texture2D, rect: Rect2) -> void:

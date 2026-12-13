@@ -45,6 +45,8 @@ func _run() -> void:
 	var state := root.get_node("GameState")
 	## 測試不寫存檔（同時跑好幾個也不會把假紀錄留給玩家）
 	state.persist_enabled = false
+	## 判定難度不吃玩家存檔：預設普通，--difficulty 0／1／2 指定
+	state.difficulty = int(_arg_float("--difficulty")) if _args().has("--difficulty") else 1
 	state.demo_popups = false
 	state.auto_run = true
 	var only := -1
@@ -160,6 +162,9 @@ func _play_level(index: int, cheat := false) -> void:
 		var start := Vector2(float(hint["from"]) + 40.0, (row + 16) * 40.0 - 22.01)
 		player.respawn_at(start)
 		player.checkpoint_position = start
+		## 和遊戲裡倒下重生一樣：重新對拍、站著倒數（離上一段終點很近時，移動距離不會被當成瞬移）
+		if level.get("_sync") != null:
+			level._sync.restart()
 		player.apply_gravity_mode(float(chunk.get("gravity", 2400)))
 		player.kill_y = float(hint["kill_y"])
 		level.camera.position = start
@@ -295,6 +300,9 @@ func _flow_level(index: int) -> void:
 			if tb == INF or seen.get(key, INF) == tb:
 				continue
 			seen[key] = tb
+			## 新版關卡：每一段都要從小節頭（4 的倍數拍）開始，groove 才對得上音樂
+			if level._sync.bar > 1 and fposmod(tb, 4.0) > 0.01:
+				check(false, "Level %02d「%s」starts on a bar (beat %.2f)" % [index + 1, String(chunks[i]["hint"]).split("\n")[0], tb])
 			presses = presses.filter(func(pr: Dictionary) -> bool: return pr.get("sec", -1) != i)
 			for step: Array in chunks[i].get("plan", []):
 				presses.append({"beat": tb + float(step[0]), "act": String(step[1]), "done": false, "sec": i})

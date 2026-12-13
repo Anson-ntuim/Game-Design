@@ -124,6 +124,8 @@ var screen_shake: bool = false
 var audio_offset_ms: float = 0.0
 ## 做過（或跳過）聲音延遲校正：第一次開遊戲才自動跳出校正
 var calibration_done: bool = false
+## 選過判定難度了：第一次進遊戲才跳出來問，之後在設定裡改
+var difficulty_chosen: bool = false
 var auto_quality := AutoQuality.new()
 var preloader := LevelPreloader.new()
 const AUDIO_OFFSET_MIN := -300.0
@@ -138,6 +140,9 @@ var groove: float = 0.0
 var _note_step: int = 0
 ## 關卡編號 → {"time": 最快秒數, "deaths": 最少死亡數}
 var records: Dictionary = {}
+## 本機排行榜：關卡編號 → 最好的 BOARD_SIZE 次（{score, deaths, time, difficulty, date}，由好到壞）
+const BOARD_SIZE := 5
+var boards: Dictionary = {}
 ## 第五關重力／道路機關解鎖狀態（進關時清空）
 var path_unlocks: Dictionary = {}
 
@@ -494,6 +499,33 @@ func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int 
 	return improved
 
 
+## 把這次成績放進排行，回傳名次（從 0 算；沒進榜回傳 -1）
+## 先比分數，同分比倒下次數少，再比時間短；完全一樣的話先打出來的排前面
+func add_to_board(level: int, time: float, death_count: int, p: int, g: int) -> int:
+	var d := Time.get_date_dict_from_system()
+	var entry := {"score": rank_score(p, g, death_count), "deaths": death_count, "time": time,
+		"difficulty": difficulty, "date": "%d/%d" % [d["month"], d["day"]]}
+	var board: Array = boards.get(level, [])
+	var at := 0
+	while at < board.size() and not _beats(entry, board[at]):
+		at += 1
+	if at >= BOARD_SIZE:
+		return -1
+	board.insert(at, entry)
+	board.resize(mini(board.size(), BOARD_SIZE))
+	boards[level] = board
+	_save()
+	return at
+
+
+static func _beats(a: Dictionary, b: Dictionary) -> bool:
+	if not is_equal_approx(float(a["score"]), float(b["score"])):
+		return float(a["score"]) > float(b["score"])
+	if int(a["deaths"]) != int(b["deaths"]):
+		return int(a["deaths"]) < int(b["deaths"])
+	return float(a["time"]) < float(b["time"])
+
+
 func set_skin(index: int) -> void:
 	skin = posmod(index, SKINS.size())
 	_save()
@@ -780,6 +812,7 @@ func _save() -> void:
 	cfg.set_value("settings", "level_order_version", 4)
 	cfg.set_value("settings", "skin", skin)
 	cfg.set_value("settings", "difficulty", difficulty)
+	cfg.set_value("settings", "difficulty_chosen", difficulty_chosen)
 	cfg.set_value("settings", _quality_key(), quality)
 	cfg.set_value("settings", "resolution_cap", auto_quality.cap_index)
 	cfg.set_value("settings", "quality_locked", auto_quality.locked)
@@ -802,6 +835,9 @@ func _save() -> void:
 		for key: String in ["score", "perfects", "goods", "combo"]:
 			if records[k].has(key):
 				cfg.set_value("level_%d" % k, key, records[k][key])
+	for k: int in boards:
+		if not LevelData.is_test(k):
+			cfg.set_value("boards", str(k), boards[k])
 	cfg.save(SAVE_PATH)
 
 
@@ -818,6 +854,7 @@ func _load_records() -> void:
 	## 舊存檔選了已經拿掉的「自由」（第 3 個）就改回普通
 	var saved_difficulty := int(cfg.get_value("settings", "difficulty", 1))
 	difficulty = saved_difficulty if saved_difficulty >= 0 and saved_difficulty < DIFFICULTIES.size() else 1
+	difficulty_chosen = bool(cfg.get_value("settings", "difficulty_chosen", false))
 	quality = clampi(int(cfg.get_value("settings", _quality_key(), default_quality)), 0, QUALITIES.size() - 1)
 	auto_quality.cap_index = clampi(int(cfg.get_value("settings", "resolution_cap", auto_quality.cap_index)), 0, AutoQuality.CAPS.size() - 1)
 	auto_quality.locked = bool(cfg.get_value("settings", "quality_locked", false))
@@ -833,9 +870,16 @@ func _load_records() -> void:
 	Conductor.prefer_reference_tempo = bool(cfg.get_value("settings", "prefer_reference_tempo", false))
 	var order_version := int(cfg.get_value("settings", "level_order_version", 1))
 	records.clear()
+	boards.clear()
 	## 第 4 版：關卡全部重新設計，舊關卡封存，舊紀錄不再對應任何關卡
 	if order_version < 4:
 		return
+	if cfg.has_section("boards"):
+		for key in cfg.get_section_keys("boards"):
+			var saved: Variant = cfg.get_value("boards", key)
+			if saved is Array:
+				boards[int(key)] = (saved as Array).filter(func(e: Variant) -> bool:
+					return e is Dictionary and (e as Dictionary).has_all(["score", "deaths", "time", "difficulty"]))
 	for section in cfg.get_sections():
 		if section.begins_with("level_"):
 			var index := int(section.trim_prefix("level_"))
@@ -900,6 +944,7 @@ func _setup_input() -> void:
 	_add_action("use_item", [KEY_V], [JOY_BUTTON_X])
 	## 選關地圖：叫出／收起這一關的 B side（手把 □）
 	_add_action("b_side", [KEY_B], [JOY_BUTTON_X])
+	_add_action("board", [KEY_L], [JOY_BUTTON_Y])
 	_add_action("easier", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
 	_add_action("harder", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER])
 	_add_action("quality_down", [KEY_BRACKETLEFT, KEY_MINUS], [])

@@ -2,15 +2,15 @@ class_name DashRail
 extends Area2D
 ## 長音橫條（衝刺測試關，和衝刺環比較用）：衝刺環是「短音」（點一下），長音橫條是「長音」（按住、放開）。
 ## 原點 = 該按下衝刺那一刻角色所在的位置；end_local = 該放開那一刻的位置（可以是斜的，往上或往下滑）。
-##   按下：左邊一拍距離的細線是倒數，亮光從左往右填（和跑步同速），填到起點那一拍按住衝刺鍵。
+##   按下：前一拍起點外面有一圈往內縮，縮到起點圓牌上那一拍按住衝刺鍵（不往左畫線，才不會壓到前一顆音符）。
 ##         只看時機：角色在吸附範圍內（起點前後、上下 CATCH_HALF_H）按在判定窗內就會被吸上去。
 ##   按住：角色沿著橫條滑，位置只跟拍子走（hold_beats 拍滑到終點），亮光跟著填滿橫條。
 ##   放開：亮光填到終點那一拍放開 → 從終點起跳（固定跳躍）並補回空中衝刺；
 ##         太早放開從半路掉下去，按太久過了判定窗也會從終點掉下去。
 ## 按下、放開各判定一次 perfect／good；放開的判定窗是按下的 1.5 倍（Player.RAIL_RELEASE_SCALE）。
 
-## 倒數細線長度 = 一拍跑的距離
-const APPROACH := 155.0
+## 起點圓牌的半徑；倒數的外圈從 3 倍大縮到剛好貼著它（和音符、衝刺環同一種提示）
+const START_R := 24.0
 ## 吸附範圍：起點往回 CATCH_BEHIND、往前 CATCH_AHEAD，上下各 CATCH_HALF_H
 const CATCH_BEHIND := 110.0
 const CATCH_AHEAD := 70.0
@@ -168,15 +168,6 @@ func _draw() -> void:
 		tint = Color(0.55, 0.55, 0.62, 0.5)
 	tint = tint.lerp(MISS_COLOR, _miss)
 
-	## 按下的倒數：左邊一拍距離的細線，亮光從左往右填，填到起點那一拍按住
-	draw_line(Vector2(-APPROACH, 0), Vector2.ZERO, Color(COLOR, 0.35), 2.0, true)
-	if t > 0.0:
-		var head := lerpf(-APPROACH, 0.0, t)
-		draw_line(Vector2(-APPROACH, 0), Vector2(head, 0), Color(OUTLINE, 0.75 * t), 8.0, true)
-		draw_line(Vector2(-APPROACH, 0), Vector2(head, 0), Color(COLOR, 0.5 + 0.5 * t), 4.0, true)
-		draw_circle(Vector2(head, 0), 7.5 + 2.0 * t, Color(OUTLINE, 0.8))
-		draw_circle(Vector2(head, 0), 5.0 + 2.0 * t, Color(1, 1, 1, 0.6 + 0.4 * t))
-
 	## 條身：停在終點圓環的外緣，環中間保持空的
 	var bh := float(BODY_TEX.get_height())
 	var length := maxf(0.0, end.length() - 23.0)
@@ -199,6 +190,10 @@ func _draw() -> void:
 	_draw_part(START_TEX, Vector2.ZERO, 1.0 + 0.15 * t, tint, end.angle())
 	_draw_part(END_TEX, end, 1.0 + 0.15 * near_end, tint)
 	_draw_part(ARROW_TEX, end + Vector2(0.0, -38.0 - 6.0 * near_end), 1.2 + 0.3 * near_end, tint)
+	if t > 0.0:
+		var r := lerpf(START_R * 3.0, START_R, t * t)
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(OUTLINE, 0.6 * t), 6.0, true)
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(COLOR.lightened(0.35), 0.25 + 0.75 * t), 3.0, true)
 	if _burst > 0.0:
 		draw_arc(Vector2.ZERO, 24.0 + (1.0 - _burst) * 30.0, 0.0, TAU, 32, Color(1, 1, 1, _burst), 3.0, true)
 	if _release_burst > 0.0:
