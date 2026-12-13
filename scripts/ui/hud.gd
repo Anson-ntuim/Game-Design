@@ -237,7 +237,7 @@ func _ink_text(pos: Vector2, s: String, size: int, col: Color, f: Font) -> void:
 	_view.draw_string(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 
-## 左上：唱片外圈是第幾段，旁邊寫關卡名；剛踩到重生點時，第二行換成提示
+## 左上：唱片外圈是第幾段，旁邊寫第幾關；剛踩到重生點時，第二行換成提示
 func _draw_progress(safe: Rect2) -> void:
 	var main := get_tree().get_first_node_in_group("main")
 	var info: Dictionary = main.call("hud_section_info") if main else {"index": -1, "total": 0}
@@ -246,7 +246,7 @@ func _draw_progress(safe: Rect2) -> void:
 	_badge.set_progress(cur, total)
 	var p := safe.position + Vector2(BADGE_R * 2.0 + 16.0, 52.0)
 	var bold := UiKit.font(0.5)
-	var title := String(LevelData.level_info(GameState.level_index)["desc"]).trim_suffix(" B side")
+	var title := LevelData.level_title(GameState.level_index).trim_suffix(" B side")
 	_ink_text(p, title, 22, UiKit.TEXT, bold)
 	if LevelData.is_b_side(GameState.level_index):
 		var chip := Rect2(p.x + UiKit.width_of(title, 22, bold) + 12.0, p.y - 19.0, UiKit.width_of("B side", 14) + 18.0, 23.0)

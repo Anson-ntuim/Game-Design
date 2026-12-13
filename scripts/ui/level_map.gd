@@ -250,7 +250,6 @@ func _draw_node(ci: CanvasItem, col: int, level: int, bump: float, appear: float
 	ci.draw_string_outline(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, 10, UiKit.INK)
 	ci.draw_string(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, UiKit.TEXT)
 	_badge(ci, c + Vector2(r * 0.74, -r * 0.74), i)
-	_label(ci, c + Vector2(0, r + 9), String(LevelData.level_info(i).get("desc", "")), here)
 
 
 ## 把場景圖裁成圓形（取圖中央偏下的正方形）
@@ -283,7 +282,7 @@ func _badge(ci: CanvasItem, c: Vector2, level: int) -> void:
 	ci.draw_string(UiKit.title_font(), c + Vector2(-15, 7), mark, HORIZONTAL_ALIGNMENT_CENTER, 30.0, 20 if mark.length() < 2 else 15, UiKit.INK)
 
 
-## 關名小牌子：top = 上緣中央
+## 小牌子：top = 上緣中央
 func _label(ci: CanvasItem, top: Vector2, s: String, on: bool) -> void:
 	var f := UiKit.font(0.6)
 	var w := UiKit.width_of(s, 16, f) + 24.0
