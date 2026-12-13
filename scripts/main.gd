@@ -87,7 +87,6 @@ func _ready() -> void:
 	add_child(TouchControls.new())
 
 	GameState.reset_stats()
-	GameState.mark_played(GameState.level_index)
 	Conductor.set_track(String(info["music"]))
 	Conductor.start()
 
@@ -286,6 +285,7 @@ func _close_pause() -> void:
 
 
 func _exit_tree() -> void:
+	GameState.save_adapt()
 	if get_tree():
 		get_tree().paused = false
 	Conductor.set_paused(false)
@@ -341,9 +341,7 @@ func _on_player_died() -> void:
 	if not tip.is_empty():
 		hud.show_message(String(tip["title"]), 1.4)
 		hud.show_tip(String(tip["detail"]))
-	var moved := GameState.adapt_offset()
-	if moved != 0.0 and coach:
-		hud.show_message("判定已配合你按的時機調%s %d 毫秒" % ["早" if moved < 0.0 else "晚", roundi(absf(moved))], 2.4)
+	GameState.save_adapt()
 	var tw := create_tween()
 	tw.tween_interval(0.4)
 	tw.tween_callback(func() -> void:

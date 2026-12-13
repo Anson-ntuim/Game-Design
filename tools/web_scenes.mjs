@@ -137,3 +137,15 @@ export async function names({ key, sleep, shot }) {
 	await shot("n0_menu"); await key("ArrowDown"); await key("Enter"); await sleep(1500); await shot("n1_map"); await key("ArrowRight"); await sleep(1200); await shot("n2_map2"); await key("KeyB"); await sleep(1200); await shot("n3_b");
 	await key("Enter"); await sleep(5000); await key("Space"); await sleep(3000); await shot("n4_level");
 }
+// 選關地圖走到哪就放哪首歌：記下每次換歌，並對照換歌前後拍子和聲音差多少（網址要加 #all）
+export async function mapmusic({ key, sleep, ev }) {
+	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(900); }
+	await key("ArrowDown"); await key("Enter"); await sleep(1500);
+	await ev(`window.__log = []; for (const n of ["swap", "play"]) { const f = HeartAudio[n]; HeartAudio[n] = function (k) { const r = f.apply(null, arguments); __log.push([n, k.split("/").pop(), r === undefined ? "" : r, Math.round(performance.now())]); return r; }; } 0`);
+	const step = async (code, wait = 2500) => {
+		await ev("window.__probe = []; window.__t = performance.now(); __log.length = 0; 0"); await key(code); await sleep(wait);
+		console.log(code, await ev(`JSON.stringify({ log: __log.map((l) => [l[0], l[1], l[2], Math.round(l[3] - __t) + "ms"]), 聲音差最多ms: Math.round(Math.max(...__probe.filter((p) => p[5] !== null).map((p) => Math.abs(p[5])))), 拍子最大跳動: Math.max(...__probe.slice(1).map((p, i) => Math.abs((p[2] - __probe[i][2]) * 500 - (p[0] - __probe[i][0])))).toFixed(1) + "ms" })`));
+	};
+	for (const c of ["ArrowRight", "KeyB", "KeyB", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft"]) await step(c);
+	await step("Enter", 5000);
+}

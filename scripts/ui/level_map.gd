@@ -56,6 +56,11 @@ func snap_to(level: int) -> void:
 	branch_col = roundi(walk) if branch > 0.0 else -1
 
 
+## 角色已經走到選的那一關
+func arrived() -> bool:
+	return not _moving
+
+
 func update(level: int, delta: float, view_size: Vector2) -> void:
 	_size = view_size
 	reveal = move_toward(reveal, mains.size() - 1.0, delta * 0.9)
