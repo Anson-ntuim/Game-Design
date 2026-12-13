@@ -125,7 +125,7 @@ static func safe_text(s: String, f: Font = null) -> String:
 ## 用手把的時候，文字裡的按鍵名稱換成 PS5 手把的（× 跳、R2 衝刺、○ 返回）
 const PAD_WORDS := [["空白鍵", "×"], ["C／Shift", "R2"], ["C 或 Shift", "R2"], ["Shift", "R2"], ["Enter", "×"], ["Esc", "○"],
 	["R　再玩一次", "Create　再玩一次"]]
-const PAD_CAPS := {"Q": "L1", "E": "R1", "H": "△", "O": "R3"}
+const PAD_CAPS := {"Q": "L1", "E": "R1", "H": "△", "B": "□", "O": "R3"}
 
 
 static func key_text(s: String) -> String:

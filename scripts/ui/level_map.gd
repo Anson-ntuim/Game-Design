@@ -1,0 +1,284 @@
+class_name LevelMap
+extends RefCounted
+## 選關地圖：一條彎彎的路把主線關卡串起來，角色站在選中的那一關，換關時沿著路走過去。
+## 關卡牌子裡畫那一關的場景。背景有 MAP_ART 就用它，沒有就用櫻花公園。
+## 還沒解鎖的關卡不畫；剛解鎖的關卡，路會從前一關長過去。
+## B side 平常不畫出來；選到有 B side 的關卡再按 B side 鍵，才從那一關長出一條支線，角色走過去。
+
+const NODE_R := 46.0
+const BRANCH_R := 38.0
+## 關卡之間至少隔這麼遠；關卡多到放不下時，地圖跟著角色左右捲
+const MIN_STEP := 225.0
+const MARGIN := 140.0
+## 每一關在路上的高低（輪流用）
+const NODE_Y: Array[float] = [345.0, 235.0, 350.0, 225.0, 330.0]
+const BRANCH_OFF := Vector2(96.0, 128.0)
+## 整張地圖的背景圖（有放這個檔就會用；畫面中間留空給路）
+const MAP_ART := "res://assets/ui/map/level_map.png"
+const ROAD := Color("FFF1D6")
+const ROAD_EDGE := Color("5A2A55")
+
+static var _tex_cache: Dictionary = {}
+
+## 上次看到地圖時有幾關（關卡變多時播「路長出來」）
+static var _seen: int = -1
+
+var mains: Array[int] = []
+## 全部主線有幾關（含還沒出現的）：位置照全部算，關卡出現時其他關不會移動
+var slots: int = 1
+## 路畫到第幾關（剛解鎖時慢慢長到最後一關）
+var reveal: float = 0.0
+## 角色現在在路上哪裡（0 = 第一關，1 = 第二關…，中間是小數）和支線上走了多少
+var walk: float = 0.0
+var branch: float = 0.0
+## 支線長在第幾關（收起來的時候還要畫到收完）
+var branch_col: int = -1
+var _size := Vector2(1280, 720)
+var _facing: float = 1.0
+var _moving: bool = false
+
+
+func _init(main_levels: Array[int], slot_count: int) -> void:
+	mains = main_levels
+	slots = maxi(slot_count, mains.size())
+	reveal = float(mains.size() - 1)
+	if _seen > 0 and _seen < mains.size():
+		reveal = float(_seen - 1)
+	_seen = mains.size()
+
+
+## 直接放到定位（剛打開選關時）
+func snap_to(level: int) -> void:
+	walk = float(maxi(0, mains.find(LevelData.a_side_index(level))))
+	branch = 1.0 if LevelData.is_b_side(level) else 0.0
+	branch_col = roundi(walk) if branch > 0.0 else -1
+
+
+func update(level: int, delta: float, view_size: Vector2) -> void:
+	_size = view_size
+	reveal = move_toward(reveal, mains.size() - 1.0, delta * 0.9)
+	var col := float(maxi(0, mains.find(LevelData.a_side_index(level))))
+	var on_b := LevelData.is_b_side(level)
+	var before := walk * 10.0 + branch
+	if on_b and is_equal_approx(walk, col):
+		branch_col = roundi(col)
+		branch = move_toward(branch, 1.0, delta * 3.2)
+		_facing = 1.0
+	elif branch > 0.0:
+		## 要離開 B side：先走回本關，再往別關走
+		branch = move_toward(branch, 0.0, delta * 5.0)
+		_facing = -1.0
+	else:
+		## 離得遠就走快一點，不讓人等
+		if not is_equal_approx(walk, col):
+			_facing = signf(col - walk)
+		walk = move_toward(walk, col, delta * maxf(2.6, absf(col - walk) * 4.0))
+	_moving = not is_equal_approx(before, walk * 10.0 + branch)
+	if not _moving and not on_b:
+		_facing = 1.0
+
+
+# ---------------------------------------------------------------- 位置
+
+func _step() -> float:
+	if slots < 2:
+		return MIN_STEP
+	return clampf((_size.x - MARGIN * 2.0) / (slots - 1), MIN_STEP, 330.0)
+
+
+func _scroll() -> float:
+	var total := _step() * (slots - 1) + MARGIN * 2.0
+	if total <= _size.x + 1.0:
+		return (total - _size.x) * 0.5
+	return clampf(MARGIN + walk * _step() - _size.x * 0.5, 0.0, total - _size.x)
+
+
+func node_pos(col: int) -> Vector2:
+	return Vector2(MARGIN + col * _step() - _scroll(), NODE_Y[posmod(col, NODE_Y.size())])
+
+
+## 支線往空的那一側長：本關在下面就往右上，在上面就往右下；最右邊那關改往左
+func branch_pos(col: int) -> Vector2:
+	var p := node_pos(col)
+	var up := NODE_Y[posmod(col, NODE_Y.size())] > 290.0
+	var side := -1.0 if p.x + BRANCH_OFF.x + BRANCH_R > _size.x - 20.0 else 1.0
+	return p + Vector2(BRANCH_OFF.x * side, -BRANCH_OFF.y if up else BRANCH_OFF.y)
+
+
+## 路上第 t 關的位置：關卡之間用平滑曲線接（水平進出，像地圖上的小路）
+func road_at(t: float) -> Vector2:
+	var i := floori(t)
+	var f := t - i
+	var a := node_pos(i)
+	var b := node_pos(i + 1)
+	var k := f * f * (3.0 - 2.0 * f)
+	return Vector2(lerpf(a.x, b.x, f), lerpf(a.y, b.y, k))
+
+
+## 點到哪一關（沒有就 -1）
+func level_at(pos: Vector2) -> int:
+	if branch > 0.5 and branch_col >= 0 and pos.distance_to(branch_pos(branch_col)) < BRANCH_R + 12.0:
+		return LevelData.b_side_index(mains[branch_col])
+	for i in mains.size():
+		if pos.distance_to(node_pos(i)) < NODE_R + 14.0:
+			return mains[i]
+	return -1
+
+
+# ---------------------------------------------------------------- 畫面
+
+func draw(ci: CanvasItem, level: int, thumbs: Dictionary, bump: float) -> void:
+	_draw_scenery(ci, thumbs)
+	_draw_road(ci)
+	if branch > 0.0 and branch_col >= 0:
+		_draw_branch(ci, level)
+	for i in mains.size():
+		## 路長到了才冒出牌子
+		var k := clampf((reveal - i + 0.15) / 0.15, 0.0, 1.0)
+		if k > 0.0:
+			_draw_node(ci, i, level, bump, k, thumbs)
+	_draw_walker(ci)
+
+
+func _draw_scenery(ci: CanvasItem, thumbs: Dictionary) -> void:
+	var art := _texture(MAP_ART)
+	if art != null:
+		_cover(ci, art, Rect2(Vector2.ZERO, _size))
+		return
+	var layers: Array = thumbs["sakura_park"]
+	_cover(ci, _texture(String(layers[0])), Rect2(Vector2.ZERO, _size))
+	var near := _texture(String(layers[1]))
+	## 上半的樹枝貼齊畫面上緣，下半的長椅、路燈貼在資訊卡上面
+	var ts := near.get_size()
+	var k := _size.x / ts.x
+	var cut := 272.0
+	ci.draw_texture_rect_region(near, Rect2(0, 0, _size.x, cut * k), Rect2(0, 0, ts.x, cut))
+	ci.draw_texture_rect_region(near, Rect2(0, _size.y - 180.0 - (ts.y - cut) * k, _size.x, (ts.y - cut) * k), Rect2(0, cut, ts.x, ts.y - cut))
+
+
+static func _cover(ci: CanvasItem, tex: Texture2D, rect: Rect2) -> void:
+	var k := maxf(rect.size.x / tex.get_width(), rect.size.y / tex.get_height())
+	var src := rect.size / k
+	ci.draw_texture_rect_region(tex, rect, Rect2((tex.get_size() - src) * 0.5, src))
+
+
+static func _texture(path: String) -> Texture2D:
+	if not _tex_cache.has(path):
+		_tex_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[path]
+
+
+func _draw_road(ci: CanvasItem) -> void:
+	var pts := PackedVector2Array()
+	var n := floori(reveal * 16.0)
+	for k in n + 1:
+		pts.append(road_at(k / 16.0) + Vector2(0, 8))
+	if pts.size() > 1:
+		ci.draw_polyline(pts, ROAD_EDGE, 26.0, true)
+		ci.draw_polyline(pts, ROAD, 18.0, true)
+		for k in range(1, n, 2):
+			ci.draw_line(pts[k], pts[k].lerp(pts[k + 1], 0.75), Color(ROAD_EDGE, 0.35), 3.0, true)
+	## 後面還有關卡沒出現：路往前伸一小段、淡掉
+	if mains.size() < slots and reveal >= mains.size() - 1.001:
+		for k in 7:
+			var t := mains.size() - 1.0 + 0.17 + k * 0.05
+			var fade := 1.0 - k / 7.0
+			ci.draw_circle(road_at(t) + Vector2(0, 8), 7.0 * lerpf(0.5, 1.0, fade), Color(ROAD, 0.9 * fade), true, -1.0, true)
+
+
+func _draw_branch(ci: CanvasItem, level: int) -> void:
+	var a := node_pos(branch_col) + Vector2(0, 8)
+	var full := branch_pos(branch_col)
+	var b := a.lerp(full + Vector2(0, 8), branch)
+	ci.draw_line(a, b, Color(ROAD_EDGE, 0.95), 22.0, true)
+	ci.draw_line(a, b, UiKit.PINK_DARK, 14.0, true)
+	var b_level := LevelData.b_side_index(mains[branch_col])
+	var r := BRANCH_R * ease(branch, 0.4)
+	_disk(ci, full, r, UiKit.PINK_DARK, UiKit.TEXT if level == b_level else UiKit.PINK)
+	if branch < 0.6:
+		return
+	ci.draw_string(UiKit.title_font(), full + Vector2(-r, 14), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 38, UiKit.TEXT)
+	_badge(ci, full + Vector2(r * 0.72, -r * 0.72), b_level)
+	_label(ci, full + Vector2(0, r + 8), "B side", level == b_level)
+
+
+func _disk(ci: CanvasItem, c: Vector2, r: float, fill: Color, ring: Color) -> void:
+	ci.draw_circle(c + Vector2(0, 7), r + 5.0, Color(UiKit.NIGHT, 0.55), true, -1.0, true)
+	ci.draw_circle(c, r + 5.0, ring, true, -1.0, true)
+	ci.draw_circle(c, r, fill, true, -1.0, true)
+
+
+func _draw_node(ci: CanvasItem, col: int, level: int, bump: float, appear: float, thumbs: Dictionary) -> void:
+	var i := mains[col]
+	var c := node_pos(col)
+	var here := LevelData.a_side_index(level) == i
+	var r := NODE_R * ease(appear, 0.4)
+	if here:
+		r += 5.0 + 4.0 * bump
+		ci.draw_circle(c, r + 15.0 + 4.0 * Conductor.pulse(5.0), Color(UiKit.PINK, 0.4), true, -1.0, true)
+	_disk(ci, c, r, UiKit.CARD, UiKit.PINK if here else (UiKit.YELLOW if GameState.records.has(i) else UiKit.TEXT))
+	## 牌子裡是那一關的場景，蓋一層深色讓數字清楚
+	for path: String in thumbs.get(String(LevelData.level_info(i).get("background_profile", "calm_city")), thumbs["calm_city"]):
+		_disk_art(ci, _texture(path), c, r)
+	ci.draw_circle(c, r, Color(UiKit.NIGHT, 0.38), true, -1.0, true)
+	if appear < 1.0:
+		return
+	ci.draw_string_outline(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, 10, UiKit.INK)
+	ci.draw_string(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, UiKit.TEXT)
+	_badge(ci, c + Vector2(r * 0.74, -r * 0.74), i)
+	_label(ci, c + Vector2(0, r + 9), String(LevelData.level_info(i).get("desc", "")), here)
+
+
+## 把場景圖裁成圓形（取圖中央偏下的正方形）
+func _disk_art(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float) -> void:
+	if tex == null or r < 2.0:
+		return
+	var ts := tex.get_size()
+	var side := minf(ts.x, ts.y) * 0.8
+	var mid := Vector2(ts.x * 0.5, ts.y - side * 0.5)
+	## 圖中央是空的（兩側才有東西）的近景，取左邊那一叢
+	if ts.x / ts.y > 2.5:
+		mid.x = ts.x * 0.22
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for k in 40:
+		var d := Vector2.from_angle(TAU * k / 40.0)
+		pts.append(c + d * r)
+		uvs.append((mid + d * side * 0.5) / ts)
+	ci.draw_polygon(pts, PackedColorArray([Color.WHITE]), uvs, tex)
+
+
+## 通關後右上角的評等
+func _badge(ci: CanvasItem, c: Vector2, level: int) -> void:
+	var rec: Dictionary = GameState.records.get(level, {})
+	if rec.is_empty():
+		return
+	var mark := GameState.rank_of(float(rec["score"])) if rec.has("score") else "✓"
+	ci.draw_circle(c, 17.0, UiKit.INK, true, -1.0, true)
+	ci.draw_circle(c, 15.0, UiKit.YELLOW, true, -1.0, true)
+	ci.draw_string(UiKit.title_font(), c + Vector2(-15, 7), mark, HORIZONTAL_ALIGNMENT_CENTER, 30.0, 20 if mark.length() < 2 else 15, UiKit.INK)
+
+
+## 關名小牌子：top = 上緣中央
+func _label(ci: CanvasItem, top: Vector2, s: String, on: bool) -> void:
+	var f := UiKit.font(0.6)
+	var w := UiKit.width_of(s, 16, f) + 24.0
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(14)
+	st.bg_color = UiKit.PINK if on else Color(UiKit.NIGHT, 0.85)
+	ci.draw_style_box(st, Rect2(top.x - w * 0.5, top.y, w, 28))
+	UiKit.text(ci, Vector2(top.x - w * 0.5, top.y + 20), w, s, 16, UiKit.INK if on else UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, f)
+
+
+func _draw_walker(ci: CanvasItem) -> void:
+	var at := road_at(walk)
+	var lift := NODE_R + 4.0
+	if branch > 0.0 and branch_col >= 0:
+		at = at.lerp(branch_pos(branch_col), branch)
+		lift = lerpf(NODE_R + 4.0, BRANCH_R + 3.0, branch)
+	## 離關卡越遠越貼近路面，到了就站上圓牌
+	var off := absf(walk - roundf(walk)) * 2.0 if branch <= 0.0 else sin(branch * PI)
+	lift *= 1.0 - minf(1.0, off * 1.6)
+	var pose := Player.run_pose(Conductor.song_beat * 2.0) if _moving else Player.idle_pose(Conductor.song_beat)
+	Player.draw_skin(ci, GameState.skin, at - Vector2(0, lift), Vector2(1.55 * _facing, 1.55), 0.0, Color.WHITE, pose)

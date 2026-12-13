@@ -2,8 +2,8 @@ class_name MoveDemo
 extends Node2D
 ## 背景的動作示範牌（新版教學關，和第五關的音符展示牌同一類）：小角色跟著音樂、每 4 拍重演一次連招，
 ## 用的是遊戲裡真的東西——真的黃色音符／衝刺環（外圈照拍子縮小）、真的地形畫法、角色真的跑／跳／最高點／落下／踩音符／衝刺動作；
-## 下方的鍵盤按鍵在「該按的那一瞬間」亮起、往下按；示範在那一瞬間停住（角色、音符外圈都定格），
-## 牌子上閃「就是現在！」，停一會兒再繼續——只有背景示範停，遊戲和音樂照常。
+## 下方是節拍條：四拍排成一條線，按鍵就放在該按的那一拍上，光點照拍子往右走，走到按鍵就停住、亮起來、跳出「按！」，
+## 停一會兒再繼續——只有示範停，遊戲和音樂照常。
 ## 位置、高度、時間都照實際比例（一拍 155 px、跳 140 px 高一拍落地、衝刺 0.2 秒 170 px）縮小 SCALE 倍。
 ##   kind = "jump"：走一拍 → 跳 → 走一拍 → 跳（跳一下剛好一拍落地）
 ##   kind = "orb" ：走一拍 → 跳 → 碰到音符再按一次跳 → 落到對岸
@@ -35,6 +35,8 @@ var kind: String = "orb"
 var own_clock: bool = false
 ## 「怎麼玩」頁自己在卡片下面寫大一點的說明，卡片上就不寫
 var hide_caption: bool = false
+## 教學彈窗用：只畫舞台（地形、路線、角色），標題、說明、節拍條由彈窗用原始大小畫（字才不會糊）
+var bare: bool = false
 var _clock: float = 0.0
 
 ## 每種示範：title、caption、presses [[拍, 鍵]]、keys（下方顯示哪些鍵）、pits [[x0, x1]]（px，未縮放）
@@ -88,8 +90,12 @@ func _ready() -> void:
 		xs.append(float(p[0]))
 		xs.append(float(p[1]))
 	xs.append(_width_px())
+	if bare:
+		## 彈窗的舞台是滿版的：左右地面往外延伸出畫面
+		xs[0] -= 600.0
+		xs[-1] += 600.0
 	for i in range(0, xs.size(), 2):
-		terrain.fill_rects.append(Rect2(xs[i], 0.0, xs[i + 1] - xs[i], 40.0))
+		terrain.fill_rects.append(Rect2(xs[i], 0.0, xs[i + 1] - xs[i], 200.0 if bare else 40.0))
 	_stage.add_child(terrain)
 	match kind:
 		"orb":
@@ -275,12 +281,10 @@ func _width_px() -> float:
 ## 示範裡最高會到多高（腳離地，px，未縮放）：決定牌子要多高
 func _max_h() -> float:
 	match kind:
-		"orb_high", "rail":
+		"orb_high", "rail", "orb_low":
 			return JUMP_H * 2.0
-		"orb_low":
-			return JUMP_H * 1.25
 		"swing":
-			return -SWING_ANCHOR.y
+			return 326.0
 	return JUMP_H
 
 
@@ -299,19 +303,6 @@ func _swing_seat(t: float) -> Vector2:
 
 func _width() -> float:
 	return _width_px() * SCALE
-
-
-## 離最近一次「按 key」的拍子差（-：還沒到）
-func _press_offset(t: float, key: String) -> float:
-	var best := INF
-	for p: Array in INFO[kind]["presses"]:
-		if String(p[1]) != key:
-			continue
-		var d := t - float(p[0])
-		d = fposmod(d + CYCLE * 0.5, CYCLE) - CYCLE * 0.5
-		if absf(d) < absf(best):
-			best = d
-	return best
 
 
 func _now() -> float:
@@ -346,27 +337,20 @@ func _timeline() -> Array:
 ## 底板的範圍（以示範地面左端為原點）
 func panel_rect() -> Rect2:
 	var top := -(_max_h() + BODY_Y) * SCALE - 70.0
-	return Rect2(-28, top, _width() + 56, -top + 112)
+	return Rect2(-28, top, _width() + 56, -top + 136)
+
+
+## 舞台（角色會到的範圍）縮放前的寬和高：彈窗用來決定放多大
+func stage_size() -> Vector2:
+	return Vector2(_width(), (_max_h() + BODY_Y * 2.0) * SCALE)
 
 
 func _draw() -> void:
 	var info: Dictionary = INFO[kind]
-	var t := _beat()
-	var w := _width()
-	var font := UiKit.font(0.7)
-	var bold := UiKit.font(0.9)
-	var panel := panel_rect()
-	var top := panel.position.y
-
-	## 底板
-	var st := StyleBoxFlat.new()
-	st.anti_aliasing = true
-	st.set_corner_radius_all(18)
-	st.bg_color = Color(0.07, 0.06, 0.14, 0.97 if own_clock else 0.66)
-	st.set_border_width_all(2)
-	st.border_color = Color(1, 1, 1, 0.16)
-	draw_style_box(st, panel)
-	draw_string(bold, Vector2(-8, top + 30), String(info["title"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.95, 0.8))
+	if not bare:
+		var panel := panel_rect()
+		UiKit.panel(self, panel, UiKit.LINE, 0.0, 1.0, 14.0, UiKit.CARD)
+		draw_string(UiKit.font(0.5), Vector2(-8, panel.position.y + 36), String(info["title"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UiKit.TEXT)
 
 	## 整條路線（虛線）：一眼看出「跳起來 → 最高點衝過去 → 落地」
 	var prev := Vector2.INF
@@ -374,67 +358,110 @@ func _draw() -> void:
 		var pp := _pose_at(CYCLE * float(i) / 80.0)
 		var pt := Vector2(float(pp["x"]), float(pp["y"]) - BODY_Y) * SCALE
 		if prev != Vector2.INF and i % 2 == 1:
-			var c := Color(0.5, 0.9, 1, 0.5) if bool(pp["dash"]) else Color(1, 1, 1, 0.22)
+			var c := Color(UiKit.CYAN, 0.8) if bool(pp["dash"]) else Color(1, 1, 1, 0.45)
 			draw_line(prev, pt, c, 3.0 if bool(pp["dash"]) else 2.0, true)
 		prev = pt
 
-	## 拍子：1 2 3 4，現在這拍亮起來
-	var cur := int(floor(t))
-	for i in 4:
-		var c := Vector2(w - 92 + i * 30, top + 22)
-		var on := i == cur
-		var pulse := 1.0 - fposmod(t, 1.0)
-		draw_circle(c, 11.0 + (3.0 * pulse if on else 0.0), Color(1, 0.86, 0.35, 0.95) if on else Color(1, 1, 1, 0.14))
-		draw_string(font, c + Vector2(-5, 6), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
-			Color(0.1, 0.08, 0.15) if on else Color(1, 1, 1, 0.6))
+	if not bare:
+		draw_lane(self, Rect2(10, 34, _width() - 20, 96), 1.0)
 
-	## 鍵盤按鍵：該按的那一瞬間亮起、往下按
-	## 配角的鍵（minor）畫小一點、蓋一層半透明讓它淡下去，主角的鍵比較顯眼
-	var keys: Array = info["keys"]
-	var minor: Array = info.get("minor", [])
-	var total := 0.0
-	for key: String in keys:
-		total += (120.0 if key == SPACE else 96.0) * (0.8 if minor.has(key) else 1.0) + 14.0
-	var kx := w * 0.5 - (total - 14.0) * 0.5
-	for key: String in keys:
-		var small := minor.has(key)
-		var kw := (120.0 if key == SPACE else 96.0) * (0.8 if small else 1.0)
-		var kr := Rect2(kx, 40 if small else 36, kw, 28 if small else 34)
-		_draw_key(kr, key, t)
-		if small:
-			var veil := StyleBoxFlat.new()
-			veil.set_corner_radius_all(9)
-			veil.bg_color = Color(0.07, 0.06, 0.14, 0.5)
-			draw_style_box(veil, kr.grow(2))
-		kx += kw + 14.0
+
+## 節拍條：rect = 範圍（高約 96*u）；u = 字和按鍵的大小倍率。橫向就是四拍的時間
+func draw_lane(ci: CanvasItem, rect: Rect2, u: float) -> void:
+	var info: Dictionary = INFO[kind]
+	var t := _beat()
 	var paused := bool(_timeline()[1])
-	if not paused and not hide_caption:
-		draw_string(font, Vector2(-8, 104), Hud.touch_text(String(info["caption"])), HORIZONTAL_ALIGNMENT_LEFT, w + 16, 15, Color(1, 1, 1, 0.78))
-	## 停在按鍵那一刻：閃「就是現在！」＋暫停符號
-	if paused:
-		var blink := 0.55 + 0.45 * sin(_now() * TAU * 2.0)
-		var key0 := String(info["keys"][-1])
-		for p: Array in info["presses"]:
-			if absf(float(p[0]) - t) < 0.01:
-				key0 = String(p[1])
-		var msg := UiKit.key_text("就是現在！按 %s" % ("空白鍵" if key0 == SPACE else "Shift"))
-		if TouchControls.wanted():
-			msg = "就是現在！點%s" % ("右邊" if key0 == SPACE else "左邊")
-		if info.has("hold"):
-			msg = "就是現在！放開" if absf(t - float(info["release"])) < 0.01 else "就是現在！按住不放"
-		var col := Color(1, 0.84, 0.3) if key0 == SPACE else Color(0.35, 0.8, 1.0)
-		## 停住時換掉最下面那行說明（不要蓋到角色和拍子）
-		var tag := Rect2(w * 0.5 - 105, 78, 210, 30)
-		var bs := StyleBoxFlat.new()
-		bs.anti_aliasing = true
-		bs.set_corner_radius_all(12)
-		bs.bg_color = Color(0.08, 0.07, 0.15, 0.9)
-		bs.set_border_width_all(2)
-		bs.border_color = Color(col, blink)
-		draw_style_box(bs, tag)
-		draw_rect(Rect2(tag.position.x + 14, tag.position.y + 9, 4, 14), Color(col, blink))
-		draw_rect(Rect2(tag.position.x + 22, tag.position.y + 9, 4, 14), Color(col, blink))
-		draw_string(bold, Vector2(tag.position.x + 20, tag.position.y + 22), msg, HORIZONTAL_ALIGNMENT_CENTER, tag.size.x - 20, 18, Color(1, 0.97, 0.85))
+	var beat_w := rect.size.x / CYCLE
+	var y := rect.position.y + 50.0 * u
+	var at := func(b: float) -> float: return rect.position.x + b * beat_w
+	## 線：走過的部分是粉色
+	_bar(ci, Rect2(rect.position.x, y - 4.0 * u, rect.size.x, 8.0 * u), UiKit.LINE)
+	_bar(ci, Rect2(rect.position.x, y - 4.0 * u, maxf(8.0 * u, t * beat_w), 8.0 * u), UiKit.PINK)
+	for i in 4:
+		var on := i == floori(t)
+		ci.draw_circle(Vector2(at.call(float(i)), y), 6.0 * u, UiKit.PINK if t >= i else UiKit.LINE, true, -1.0, true)
+		ci.draw_string(UiKit.display_font(700), Vector2(at.call(float(i)) - 20.0 * u, y + 42.0 * u), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 40.0 * u,
+			roundi(17.0 * u), UiKit.YELLOW if on else UiKit.MUTED)
+	## 長按：從按下到放開拉成一條
+	var hold: Array = info.get("hold", [])
+	if not hold.is_empty():
+		var h := Rect2(at.call(float(hold[0])), y - 13.0 * u, (float(hold[1]) - float(hold[0])) * beat_w, 26.0 * u)
+		_bar(ci, h, Color(UiKit.CYAN, 0.3))
+		if t > float(hold[0]):
+			_bar(ci, Rect2(h.position, Vector2((minf(t, float(hold[1])) - float(hold[0])) * beat_w, h.size.y)), UiKit.CYAN)
+	## 光點
+	ci.draw_circle(Vector2(at.call(t), y), 11.0 * u, UiKit.PINK, true, -1.0, true)
+	ci.draw_circle(Vector2(at.call(t), y), 6.0 * u, UiKit.TEXT, true, -1.0, true)
+	## 兩下按鍵靠太近時按鍵縮窄，不疊在一起
+	var presses: Array = info["presses"]
+	var gap := CYCLE
+	for k in range(1, presses.size()):
+		gap = minf(gap, float(presses[k][0]) - float(presses[k - 1][0]))
+	for p: Array in presses:
+		var b := float(p[0])
+		var key := String(p[1])
+		var release := info.has("release") and is_equal_approx(b, float(info["release"]))
+		var c := Vector2(at.call(b), y)
+		var col := UiKit.YELLOW if key == SPACE else UiKit.CYAN
+		var small := (info.get("minor", []) as Array).has(key)
+		var now := (paused and absf(b - t) < 0.01) or absf(t - b) < PRESS_GLOW
+		if release:
+			## 放開：空心圈，和橫條終點同一個樣子
+			ci.draw_circle(c, 16.0 * u, UiKit.CARD, true, -1.0, true)
+			ci.draw_arc(c, 15.0 * u, 0.0, TAU, 32, col, 5.0 * u, true)
+		else:
+			var kw := minf((76.0 if key == SPACE else 64.0) * u, gap * beat_w - 5.0 * u) * (0.82 if small else 1.0)
+			_cap(ci, c, Vector2(kw, (30.0 if small else 36.0) * u), key, col, now, small, u)
+		if now:
+			var word := "放開！" if release else ("按住！" if not hold.is_empty() and key == SHIFT else "按！")
+			var f := UiKit.font(0.9)
+			var size := roundi(19.0 * u)
+			var ww := UiKit.width_of(word, size, f) + 24.0 * u
+			var lift := (27.0 + 2.5 * sin(_now() * TAU)) * u
+			var tag := Rect2(c.x - ww * 0.5, y - lift - 27.0 * u, ww, 27.0 * u)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(c.x - 7 * u, tag.end.y - 1), Vector2(c.x + 7 * u, tag.end.y - 1), Vector2(c.x, tag.end.y + 7 * u)]), col)
+			_bar(ci, tag, col)
+			ci.draw_string(f, Vector2(tag.position.x, tag.end.y - 7.0 * u), word, HORIZONTAL_ALIGNMENT_CENTER, ww, size, UiKit.INK)
+
+
+static func _bar(ci: CanvasItem, r: Rect2, col: Color) -> void:
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(ceili(r.size.y * 0.5))
+	st.bg_color = col
+	ci.draw_style_box(st, r)
+
+
+## 鍵帽：平常是深色立體鍵，該按的那一刻變色、往下沉
+func _cap(ci: CanvasItem, c: Vector2, size: Vector2, key: String, col: Color, down: bool, small: bool, u: float) -> void:
+	var r := Rect2(c - size * 0.5, size)
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(roundi(10.0 * u))
+	st.bg_color = UiKit.INK
+	ci.draw_style_box(st, Rect2(r.position + Vector2(0, 5.0 * u), r.size))
+	if down:
+		r.position.y += 4.0 * u
+	st.bg_color = col if down else UiKit.NIGHT
+	st.set_border_width_all(maxi(2, roundi(2.0 * u)))
+	st.border_color = Color(col, 0.55 if small and not down else 1.0)
+	ci.draw_style_box(st, r)
+	var label := UiKit.key_text("空白鍵" if key == SPACE else "Shift")
+	if TouchControls.wanted():
+		label = "右邊" if key == SPACE else "左邊"
+	var fs := roundi((13.0 if small else 15.0) * u)
+	while fs > 9 and UiKit.width_of(label, fs, UiKit.font(0.8)) > size.x - 8.0 * u:
+		fs -= 1
+	ci.draw_string(UiKit.font(0.8), Vector2(r.position.x, r.get_center().y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs,
+		UiKit.INK if down else Color(UiKit.TEXT, 0.65 if small else 1.0))
+
+
+## 飛出來往下掉時的反跟斗（和遊戲裡一樣）：第 t 拍翻到幾成，沒在翻回傳 0
+func _flip_at(t: float) -> float:
+	var span: Array = {"orb": [2.5, 3.0], "orb_high": [3.0, 3.8], "orb_low": [2.0, 2.5], "rail": [3.0, 3.5], "swing": [3.0, 3.5]}.get(kind, [])
+	if span.is_empty() or t <= float(span[0]) or t >= float(span[1]):
+		return 0.0
+	return smoothstep(0.0, 1.0, (t - float(span[0])) / (float(span[1]) - float(span[0])))
 
 
 ## 示範角色（畫在 Actor 上，疊在音符和地形上面）
@@ -469,49 +496,10 @@ func _draw_actor(ci: CanvasItem) -> void:
 		for k in 4:
 			ci.draw_line(feet + Vector2(-10 - k * 9, -16 - k * 3), feet + Vector2(-26 - k * 9, -16 - k * 3),
 				Color(0.5, 0.9, 1, 0.55 * alpha), 3.0, true)
-	Player.draw_skin(ci, -1, feet, Vector2.ONE * SCALE, 0.0, Color(1, 1, 1, alpha), String(pose["pose"]))
-	## 按下的瞬間：角色頭上冒「按！」
-	for key: String in INFO[kind]["keys"]:
-		var d := _press_offset(t, key)
-		if d >= 0.0 and d < 0.35:
-			var k := 1.0 - d / 0.35
-			var word := "按！"
-			if INFO[kind].has("hold") and key == SHIFT:
-				word = "放開！" if t >= float(INFO[kind]["release"]) else "按住！"
-			ci.draw_string(UiKit.font(0.9), feet + Vector2(22 + 8 * (1.0 - k), -30), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
-				Color(1, 0.95, 0.5, k * alpha))
-
-
-## 一顆鍵盤按鍵：下一次要按之前一拍，底下的細條慢慢填滿；按下那一瞬間亮起、往下沉
-func _draw_key(r: Rect2, key: String, t: float) -> void:
-	var d := _press_offset(t, key)
-	var down := absf(d) < PRESS_GLOW
-	## 長音：按住的整段都亮著，放開那一拍彈起來
-	if key == SHIFT and INFO[kind].has("hold"):
-		down = t >= float(INFO[kind]["hold"][0]) - 0.05 and t < float(INFO[kind]["hold"][1]) - 0.02
-	var col := Color(1, 0.84, 0.3) if key == SPACE else Color(0.35, 0.8, 1.0)
-	var rr := r
-	if down:
-		rr.position.y += 3.0
+	var flip := _flip_at(t)
+	if flip > 0.0:
+		var tilt := -TAU * flip
+		var radius := Vector2.DOWN * Player.SKIN_HEIGHT * 0.5 * SCALE
+		Player.draw_skin(ci, -1, feet + radius.rotated(tilt) - radius, Vector2.ONE * SCALE, tilt, Color(1, 1, 1, alpha), "apex_0")
 	else:
-		## 按鍵的側面（看起來是立體的鍵帽）
-		var side := StyleBoxFlat.new()
-		side.anti_aliasing = true
-		side.set_corner_radius_all(9)
-		side.bg_color = Color(0, 0, 0, 0.45)
-		draw_style_box(side, Rect2(r.position + Vector2(0, 4), r.size))
-	var st := StyleBoxFlat.new()
-	st.anti_aliasing = true
-	st.set_corner_radius_all(9)
-	st.bg_color = col if down else Color(0.16, 0.15, 0.24, 0.95)
-	st.set_border_width_all(2)
-	st.border_color = col if down or (d < 0.0 and d > -1.0) else Color(1, 1, 1, 0.3)
-	draw_style_box(st, rr)
-	if d < 0.0 and d > -1.0:
-		var fill := 1.0 + d
-		draw_rect(Rect2(rr.position.x + 8, rr.end.y - 7, (rr.size.x - 16) * fill, 3), Color(col, 0.9))
-	var label := UiKit.key_text("空白鍵　跳" if key == SPACE else "Shift　衝刺")
-	if TouchControls.wanted():
-		label = "右邊　跳" if key == SPACE else "左邊　衝刺"
-	draw_string(UiKit.font(0.8), Vector2(rr.position.x, rr.position.y + 23), label, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, 16,
-		Color(0.1, 0.08, 0.15) if down else Color(1, 1, 1, 0.9))
+		Player.draw_skin(ci, -1, feet, Vector2.ONE * SCALE, 0.0, Color(1, 1, 1, alpha), String(pose["pose"]))

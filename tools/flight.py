@@ -30,7 +30,16 @@ HALF_W = 12.0
 SW_LEN, SW_AMP, SW_V = 4.0, math.radians(55.0), (574.0, 1120.0)
 GRAB_R, ROPE_R = 44.0, 30.0
 RING_AHEAD = 5.0
-RAIL_VX = 310.0       ## 橫條上每拍前進的距離（px）：跑步的兩倍
+RAIL_V = 310.0        ## 沿著橫條滑的速度（px/拍）：跑步的兩倍。平的、斜的都一樣快，所以橫條多長就是按幾拍
+RAIL_SIN = 0.775      ## 最陡約 50 度（每半拍最多升或降 3 格）：再陡，橫向會比跑步還慢
+
+
+def rail_dx(hold, rise):
+    """按 hold 拍、終點高 rise 格的橫條，橫向走多遠（px）：總長固定 RAIL_V * hold"""
+    length, dy = RAIL_V * hold, rise * T
+    assert abs(dy) <= RAIL_SIN * length + 1e-6, ("長音橫條太陡", hold, rise)
+    return math.sqrt(length * length - dy * dy)
+
 
 J = lambda b, rise=None, kind="pit": ("J", b, rise, kind)
 O = lambda b: ("O", b)
@@ -184,10 +193,11 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
             needed.append((f"第 {b:g} 拍長音不按", before))
             sx, sy = body.x, body.y
             n = frames(b + hold) - f1
+            dx = rail_dx(hold, rise)
             plan.append([b, "H", round(sx)])
             for k in range(n):
                 q = (k + 1) / n
-                body.x, body.y = sx + RAIL_VX * hold * q, sy + rise * T * q
+                body.x, body.y = sx + dx * q, sy + rise * T * q
                 f += 1
                 path.append((f * DT / SPB, body.x, body.y))
             assert body.y > -40, (name, "長音橫條終點太低", b, round(body.y))

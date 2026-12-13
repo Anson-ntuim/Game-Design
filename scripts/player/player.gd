@@ -30,6 +30,9 @@ const DRUM_WINDUP := 0.07
 const FLIP_HOLD := 0.12
 const FLIP_TIME := 0.29
 const FLIP_COOLDOWN := 4.0
+## 反跟斗：從大音符、標準音符、衝刺條、盪鞦韆飛出來，到最高點開始往下掉時往後翻一圈。
+## 在落回起跳高度前翻完（下一個動作通常在那一刻），最長 FALL_FLIP_MAX 秒
+const FALL_FLIP_MAX := 0.42
 const ORB_CONTACT_TIME := 0.055
 const HURT_POSE_TIME := 0.5
 const STOP_POSE_TIME := 0.14
@@ -166,6 +169,10 @@ var _land_timer: float = 0.0
 var _drum_timer: float = 0.0
 var _ground_trick_time: float = -1.0
 var _flip_cooldown_left := 0.0
+## 反跟斗：_fall_flip_armed = 這次飛出來、掉下去時要翻；_fall_flip_time < 0 = 沒有在翻
+var _fall_flip_armed := false
+var _fall_flip_time := -1.0
+var _fall_flip_len := 0.25
 var _hurt_timer: float = 0.0
 var _stop_timer: float = 0.0
 var _start_timer: float = 0.0
@@ -522,6 +529,7 @@ func end_ride(launch: Vector2, carry: bool = true, launch_gravity: float = 0.0) 
 	_was_on_floor = false
 	if launch.y < -1.0:
 		_set_squash(Vector2(0.8, 1.25))
+	_arm_fall_flip(launch.y < -1.0)
 
 
 ## 搭乘機關用：目前的左右輸入（含自動跑）
@@ -597,7 +605,9 @@ func _orb_jump(orb: Node) -> void:
 			_orb_float = 0.5
 		"low":
 			velocity.y *= 0.5
+			_arm_fall_flip(false)
 		"down":
+			_arm_fall_flip(false)
 			## 往下音符：往上的力道歸零，從這裡自然往下掉（掉一條線 3.5 格剛好半拍）
 			velocity.y = 0.0
 
@@ -661,6 +671,7 @@ func _check_rings() -> void:
 ## 節拍鼓（kind = "pad"）才用 speed 等速上升 max_time 秒
 func _begin_jump(speed: float, max_time: float, cancelable: bool, kind: String) -> void:
 	_ground_trick_time = 0.0 if kind == "ground" and _flip_cooldown_left <= 0.0 and _has_air_tricks() else -1.0
+	_arm_fall_flip(kind == "orb" or kind == "rail")
 	_dash_accent_left = 0.0
 	_launch_active = false
 	_orb_float = 1.0
@@ -989,7 +1000,32 @@ func _hit_stop(duration: float) -> void:
 	get_tree().create_timer(duration, true, false, true).timeout.connect(func() -> void: Engine.time_scale = Conductor.world_rate)
 
 
+func _arm_fall_flip(on: bool) -> void:
+	_fall_flip_armed = on and _has_air_tricks()
+	_fall_flip_time = -1.0
+
+
+func _tick_fall_flip(delta: float) -> void:
+	if is_on_floor() or is_on_ceiling() or _wall_sliding or ride != null or is_instance_valid(_rail) \
+			or _dash_timer > 0.0 or control_locked or _hurt_timer > 0.0:
+		if _fall_flip_time >= 0.0 or is_on_floor() or _dash_timer > 0.0:
+			_arm_fall_flip(false)
+		return
+	if _fall_flip_time >= 0.0:
+		_fall_flip_time += delta
+		if _fall_flip_time >= _fall_flip_len:
+			_fall_flip_time = -1.0
+	## 在最高點就接下一個動作的不翻（才翻一點就被打斷會抖一下），確定往下掉了才翻
+	elif _fall_flip_armed and velocity.y > APEX_SPEED:
+		_fall_flip_armed = false
+		_fall_flip_time = 0.0
+		_drum_timer = 0.0
+		## 比落回起跳高度再早一點翻完，接下一個動作時已經站正
+		_fall_flip_len = minf(FALL_FLIP_MAX, 0.9 * (fixed_jump_speed() - velocity.y) / (eff_gravity() * _orb_float))
+
+
 func _update_visuals(delta: float) -> void:
+	_tick_fall_flip(delta)
 	if _ground_trick_time >= 0.0:
 		if is_on_floor() or is_on_ceiling() or _wall_sliding or ride != null or is_instance_valid(_rail) or _dash_timer > 0.0 or control_locked or _hurt_timer > 0.0:
 			_ground_trick_time = -1.0
@@ -1040,6 +1076,8 @@ func _update_visuals(delta: float) -> void:
 			key += "|accent%d" % ceili(_dash_accent_left * 30.0)
 	if frames == 1 and _ground_trick_time >= FLIP_HOLD:
 		key += "|flip%.4f" % _ground_trick_time
+	if _fall_flip_time >= 0.0:
+		key += "|back%.4f" % _fall_flip_time
 	if frames <= 1 and anim < 0.25 and key == _draw_key \
 			and _squash.distance_squared_to(Vector2.ONE) < 0.0004 \
 			and _trail.is_empty() and _wing_timer <= 0.0 and _fail_puff <= 0.0:
@@ -1088,9 +1126,12 @@ func _draw() -> void:
 					s *= Vector2(1.0 + 0.25 * weight, 1.0 - 0.16 * weight)
 				else:
 					feet.y -= (BODY_SIZE.y * 0.5 - 3.0) * weight * _rail_snap
-		if _ground_trick_time >= FLIP_HOLD:
+		if _ground_trick_time >= FLIP_HOLD or _fall_flip_time >= 0.0:
 			var progress := clampf((_ground_trick_time - FLIP_HOLD) / FLIP_TIME, 0.0, 1.0)
 			tilt = TAU * smoothstep(0.0, 1.0, progress) * dir
+			if _fall_flip_time >= 0.0:
+				## 反跟斗往後翻（面向右時逆時針）
+				tilt = -TAU * smoothstep(0.0, 1.0, clampf(_fall_flip_time / _fall_flip_len, 0.0, 1.0)) * dir
 			# 讓腳底繞身體中心旋轉，碰撞盒仍沿原本的跳躍路線移動。
 			var radius := Vector2.DOWN * SKIN_HEIGHT * 0.5
 			feet += radius.rotated(tilt) - radius
@@ -1171,6 +1212,8 @@ func _pose() -> String:
 		return idle_pose(Conductor.song_beat)
 	if _wall_sliding:
 		return "wall_0"
+	if _fall_flip_time >= 0.0:
+		return "apex_0"
 	if _drum_timer > 0.0:
 		if _has_air_tricks():
 			var elapsed := DRUM_POSE_TIME - _drum_timer

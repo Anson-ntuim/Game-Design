@@ -632,6 +632,7 @@ func _on_goal_reached() -> void:
 	player.control_locked = true
 	if _wave:
 		_wave.stop()
+	var before := LevelData.menu_levels()
 	var new_record := GameState.record_clear(GameState.level_index, _level_time, GameState.deaths,
 		GameState.perfects, GameState.goods, GameState.max_combo)
 	var best: Dictionary = GameState.records[GameState.level_index]
@@ -643,7 +644,17 @@ func _on_goal_reached() -> void:
 		"best_score": float(best.get("score", 0.0)),
 		"new_record": new_record, "best_time": float(best["time"]), "best_deaths": int(best["deaths"]),
 		"has_next": LevelData.next_level(GameState.level_index) >= 0,
+		"unlocked": _unlock_text(before),
 	})
+
+
+## 這次過關讓地圖上多出哪些關卡
+func _unlock_text(before: Array[int]) -> String:
+	var names: Array[String] = []
+	for i in LevelData.menu_levels():
+		if not before.has(i):
+			names.append("B side" if LevelData.is_b_side(i) else "第 %s 關" % LevelData.level_code(i))
+	return "" if names.is_empty() else "地圖上出現了" + "、".join(names)
 
 
 ## 自動遊玩用：沒有旗子的關卡，這一段（以左端 x 認）鎖定在第幾拍開始連招；還沒鎖定或有旗子的關卡回傳 INF

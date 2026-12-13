@@ -7,8 +7,16 @@ extends CanvasLayer
 
 ## 起跳旗前多遠彈出（約一張長椅的長度，玩家關掉後還有時間跑到旗子旁等 GO）
 const NEAR_PX := 560.0
-## 示範卡放大倍率
-const CARD_SCALE := 1.45
+## 彈窗大小：上面標題和一句說明，中間滿版的舞台，下面節拍條，最下面「繼續」
+const CARD := Vector2(920, 606)
+const STAGE_TOP := 112.0
+const STAGE_H := 290.0
+const PAD := 36.0
+## 舞台裡地面離舞台底多遠
+const GROUND_UP := 46.0
+## 角色最大放到和遊戲裡一樣大
+const MAX_SCALE := 1.0 / MoveDemo.SCALE
+const SKY := preload("res://assets/themes/sakura_park/bg/sky.png")
 ## 彈出後至少顯示多久才能關（避免一路按著空白鍵直接跳過）
 const MIN_SHOW := 0.6
 
@@ -23,7 +31,7 @@ var _open_t: float = 0.0
 var _closing: bool = false
 
 
-## 半透明遮罩＋「新動作」標題＋「按空白鍵繼續」
+## 卡片底、標題、說明、節拍條、繼續按鈕（舞台另外裁切，見 _open）
 class Overlay extends Node2D:
 	var notice: DemoNotice
 
@@ -32,6 +40,14 @@ class Overlay extends Node2D:
 
 	func _draw() -> void:
 		notice._draw_overlay(self)
+
+
+## 舞台的天空
+class Stage extends Control:
+	func _draw() -> void:
+		var k := size.x / SKY.get_width()
+		var h := size.y / k
+		draw_texture_rect_region(SKY, Rect2(Vector2.ZERO, size), Rect2(0, (SKY.get_height() - h) * 0.6, SKY.get_width(), h), Color(0.82, 0.78, 0.9))
 
 
 func _ready() -> void:
@@ -69,10 +85,20 @@ func _open(i: int) -> void:
 	_overlay = Overlay.new()
 	_overlay.notice = self
 	add_child(_overlay)
+	var stage := Stage.new()
+	stage.position = Vector2(3, STAGE_TOP)
+	stage.size = Vector2(CARD.x - 6, STAGE_H)
+	stage.clip_contents = true
+	_overlay.add_child(stage)
 	_card = MoveDemo.new()
 	_card.kind = String(entries[i]["kind"])
 	_card.own_clock = true
-	add_child(_card)
+	_card.bare = true
+	stage.add_child(_card)
+	var room := _card.stage_size()
+	var s := minf(MAX_SCALE, minf((stage.size.x - 80.0) / room.x, (STAGE_H - GROUND_UP - 14.0) / room.y))
+	_card.scale = Vector2.ONE * s
+	_card.position = Vector2((stage.size.x - room.x * s) * 0.5, STAGE_H - GROUND_UP)
 	_layout()
 	Conductor.set_paused(true)
 	get_tree().paused = true
@@ -82,7 +108,6 @@ func _open(i: int) -> void:
 func _close() -> void:
 	if _card == null:
 		return
-	_card.queue_free()
 	_overlay.queue_free()
 	_card = null
 	_overlay = null
@@ -111,28 +136,41 @@ func _input(event: InputEvent) -> void:
 		_close()
 
 
-## 卡片放大、放在畫面正中間（彈出時從小一點放大進來）
+## 整張卡放在畫面正中間，彈出時從小一點放大進來；螢幕矮就整張縮小
 func _layout() -> void:
 	var view := get_viewport().get_visible_rect().size
-	var pop := ease(clampf(_open_t / 0.25, 0.0, 1.0), -2.0)
-	var s := CARD_SCALE * lerpf(0.85, 1.0, pop)
-	var panel := _card.panel_rect()
-	_card.scale = Vector2.ONE * s
-	_card.position = view * 0.5 + Vector2(0, -10) - (panel.position + panel.size * 0.5) * s
-	_card.modulate.a = pop
+	var pop := ease(clampf(_open_t / 0.22, 0.0, 1.0), 0.35)
+	var s := minf(1.0, minf((view.x - 32.0) / CARD.x, (view.y - 32.0) / CARD.y)) * lerpf(0.92, 1.0, pop)
+	_overlay.scale = Vector2.ONE * s
+	_overlay.position = (view - CARD * s) * 0.5
+	_overlay.modulate.a = pop
 
 
 func _draw_overlay(ci: CanvasItem) -> void:
-	var view := get_viewport().get_visible_rect().size
-	var pop := clampf(_open_t / 0.25, 0.0, 1.0)
-	ci.draw_rect(Rect2(Vector2.ZERO, view), Color(0.03, 0.02, 0.08, 0.62 * pop))
-	var panel := _card.panel_rect()
-	var half_h := panel.size.y * CARD_SCALE * 0.5
-	var top := view.y * 0.5 - 10.0 - half_h
-	var bottom := view.y * 0.5 - 10.0 + half_h
-	ci.draw_string(UiKit.font(0.9), Vector2(0, top - 22), "新動作", HORIZONTAL_ALIGNMENT_CENTER, view.x, 26,
-		Color(1, 0.86, 0.35, pop))
-	if _open_t >= MIN_SHOW:
-		var blink := 0.6 + 0.4 * sin(_open_t * 5.0)
-		ci.draw_string(UiKit.font(0.8), Vector2(0, bottom + 40), "點一下繼續" if TouchControls.wanted() else UiKit.key_text("按空白鍵繼續"), HORIZONTAL_ALIGNMENT_CENTER, view.x, 22,
-			Color(1, 1, 1, blink))
+	if _card == null:
+		return
+	## 遮罩要蓋滿整個畫面（卡片的座標裡往外畫大一點）
+	ci.draw_rect(Rect2(Vector2(-2000, -2000), CARD + Vector2(4000, 4000)), Color(UiKit.NIGHT, 0.72))
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(28)
+	st.bg_color = UiKit.INK
+	ci.draw_style_box(st, Rect2(Vector2(0, 8), CARD))
+	st.bg_color = UiKit.CARD
+	st.set_border_width_all(3)
+	st.border_color = UiKit.LINE
+	ci.draw_style_box(st, Rect2(Vector2.ZERO, CARD))
+
+	var info: Dictionary = MoveDemo.INFO[_card.kind]
+	UiKit.text(ci, Vector2(PAD, 58), -1, String(info["title"]), 36, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.5))
+	UiKit.text(ci, Vector2(PAD, 92), CARD.x - PAD * 2.0, Hud.touch_text(String(info["caption"])), 19, UiKit.MUTED)
+
+	var lane_top := STAGE_TOP + STAGE_H + 12.0
+	_card.draw_lane(ci, Rect2(PAD + 10.0, lane_top, CARD.x - PAD * 2.0 - 20.0, 100.0), 1.05)
+
+	## 剛彈出的 MIN_SHOW 秒還不能關：按鈕先淡著
+	var ready := 1.0 if _open_t >= MIN_SHOW else 0.35
+	var b := Rect2(CARD.x - PAD - 190.0, CARD.y - 28.0 - 50.0, 190, 50)
+	UiKit.solid_button(ci, b, "繼續", UiKit.PINK, UiKit.PINK_DARK, 22, ready)
+	if not TouchControls.wanted():
+		UiKit.key_hints(ci, b.position.x - 18.0, b.position.y + 13.0, [[["空白鍵"], ""]], UiKit.LINE, ready, HORIZONTAL_ALIGNMENT_RIGHT, 15)

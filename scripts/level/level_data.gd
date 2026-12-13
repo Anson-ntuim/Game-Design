@@ -97,50 +97,50 @@ const LEVELS: Array[Dictionary] = [
 		"patterns": Campaign6Data.PATTERNS, "chunks": Campaign6Data.CHUNKS,
 		"background_profile": "music_festival"},
 	## 新版第一關（首頁「新版關卡」）：正式版關卡設計的新起點，教學關，配樂固定用「01 暗戀」
-	{"name": "新01", "desc": "心動節拍", "stars": 1, "tags": ["拍子", "紅色尖刺", "黃色音符", "藍色衝刺環", "消失的地板"],
-		"secret": true, "new_version": true, "code": "新01",
+	{"name": "1", "desc": "心動節拍", "stars": 1, "tags": ["拍子", "紅色尖刺", "黃色音符", "藍色衝刺環", "消失的地板"],
+		"secret": true, "new_version": true, "code": "1",
 		"music": "res://assets/music/story/level01_crush.wav", "music_name": "01 暗戀",
 		"patterns": Campaign10Data.PATTERNS, "chunks": Campaign10Data.CHUNKS,
 		"background_profile": "sakura_park"},
 	## 新版第二關：大音符、小音符、盪鞦韆，後半是 4 拍微循環變化的長串跑酷；配樂用原本的節拍
-	{"name": "新02", "desc": "大小音符與鞦韆", "stars": 2, "tags": ["大音符", "小音符", "盪鞦韆", "消失的地板", "尖刺地板"],
-		"secret": true, "new_version": true, "code": "新02",
+	{"name": "2", "desc": "大小音符與鞦韆", "stars": 2, "tags": ["大音符", "小音符", "盪鞦韆", "消失的地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "2",
 		"music": "res://assets/music/beat_loop.wav", "music_name": "原本節拍",
 		"patterns": Campaign11Data.PATTERNS, "chunks": Campaign11Data.CHUNKS,
 		"background_profile": "music_festival"},
 	## 新版第二關 B side：同一首配樂、同一個 groove 的困難版
-	{"name": "新02B", "desc": "大小音符與鞦韆 B side", "stars": 3, "b_side_of": "新02", "tags": ["衝刺律動", "三連音", "鞦韆接力", "黃藍地板", "尖刺地板"],
-		"secret": true, "new_version": true, "code": "新02B",
+	{"name": "2B", "desc": "大小音符與鞦韆 B side", "stars": 3, "b_side_of": "2", "tags": ["衝刺律動", "三連音", "鞦韆接力", "黃藍地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "2B",
 		"music": "res://assets/music/beat_loop.wav", "music_name": "原本節拍",
 		"patterns": Campaign12Data.PATTERNS, "chunks": Campaign12Data.CHUNKS,
 		"background_profile": "rainy_street"},
 	## 新版第三關：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者替第六首歌打的 groove
-	{"name": "新03", "desc": "長音", "stars": 3, "tags": ["長音橫條", "盪鞦韆", "衝刺環", "消失的地板", "尖刺地板"],
-		"secret": true, "new_version": true, "code": "新03",
+	{"name": "3", "desc": "長音", "stars": 3, "tags": ["長音橫條", "盪鞦韆", "衝刺環", "消失的地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "3",
 		"music": "res://assets/music/story/level06_drifting.wav", "music_name": "06 疏遠",
 		"patterns": Campaign13Data.PATTERNS, "chunks": Campaign13Data.CHUNKS,
 		"background_profile": "broken_memory"},
 	## 新版第三關 B side：groove 最密的小節，幾乎整段都在空中
-	{"name": "新03B", "desc": "長音 B side", "stars": 3, "b_side_of": "新03", "tags": ["長音連奏", "小音符", "盪鞦韆"],
-		"secret": true, "new_version": true, "code": "新03B",
+	{"name": "3B", "desc": "長音 B side", "stars": 3, "b_side_of": "3", "tags": ["長音連奏", "小音符", "盪鞦韆"],
+		"secret": true, "new_version": true, "code": "3B",
 		"music": "res://assets/music/story/level06_drifting.wav", "music_name": "06 疏遠",
 		"patterns": Campaign14Data.PATTERNS, "chunks": Campaign14Data.CHUNKS,
 		"background_profile": "broken_memory"},
 	## 新版第四關：作者替第十一首歌打的 groove，前面教過的東西連成長段
-	{"name": "新04", "desc": "連續合奏", "stars": 3, "tags": ["連三衝", "長音橫條", "盪鞦韆", "消失的地板", "尖刺地板"],
-		"secret": true, "new_version": true, "code": "新04",
+	{"name": "4", "desc": "連續合奏", "stars": 3, "tags": ["連三衝", "長音橫條", "盪鞦韆", "消失的地板", "尖刺地板"],
+		"secret": true, "new_version": true, "code": "4",
 		"music": "res://assets/music/story/level11_collision.wav", "music_name": "11 現實與分手",
 		"patterns": Campaign15Data.PATTERNS, "chunks": Campaign15Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 新版第四關 B side：groove 最密的小節加三連音，幾乎全程不落地
-	{"name": "新04B", "desc": "連續合奏 B side", "stars": 3, "b_side_of": "新04", "tags": ["三連音", "半拍連打", "長音橫條", "盪鞦韆"],
-		"secret": true, "new_version": true, "code": "新04B",
+	{"name": "4B", "desc": "連續合奏 B side", "stars": 3, "b_side_of": "4", "tags": ["三連音", "半拍連打", "長音橫條", "盪鞦韆"],
+		"secret": true, "new_version": true, "code": "4B",
 		"music": "res://assets/music/story/level11_collision.wav", "music_name": "11 現實與分手",
 		"patterns": Campaign16Data.PATTERNS, "chunks": Campaign16Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 新版第五關（最終關，沒有 B side）：前四關的歌各四小節，最後整首 64 拍連起來
-	{"name": "新05", "desc": "迴光返照", "stars": 3, "tags": ["最終關", "三連音", "長音橫條", "衝刺環", "盪鞦韆"],
-		"secret": true, "new_version": true, "code": "新05",
+	{"name": "5", "desc": "迴光返照", "stars": 3, "tags": ["最終關", "三連音", "長音橫條", "衝刺環", "盪鞦韆"],
+		"secret": true, "new_version": true, "code": "5",
 		"music": "res://assets/music/story/level12_finale.wav", "music_name": "12 迴光返照",
 		"patterns": Campaign17Data.PATTERNS, "chunks": Campaign17Data.CHUNKS,
 		"background_profile": "sakura_park"},
@@ -162,11 +162,45 @@ static func visible_count() -> int:
 ## 選單和選關畫面要列出的關卡編號（依順序）
 static func menu_levels() -> Array[int]:
 	if HIDE_OLD_LEVELS:
-		return new_version_indices()
+		var open: Array[int] = []
+		for i in new_version_indices():
+			if is_unlocked(i):
+				open.append(i)
+		return open
 	var out: Array[int] = []
 	for i in visible_count():
 		out.append(i)
 	return out
+
+
+## 測試用：全部關卡都打開
+static var unlock_all: bool = false
+
+
+## 新版主線關卡（不含 B side），不管有沒有解鎖
+static func main_line() -> Array[int]:
+	var out: Array[int] = []
+	for i in new_version_indices():
+		if not is_b_side(i):
+			out.append(i)
+	return out
+
+
+## 這一關出現了沒：第 1 關一開始就有；其他關要通關前一關；B side 要通關本關。
+## 已經通過後面的關卡（舊存檔），前面的也都算出現
+static func is_unlocked(index: int) -> bool:
+	if unlock_all or GameState.records.has(index):
+		return true
+	if is_b_side(index):
+		return GameState.records.has(a_side_index(index))
+	var line := main_line()
+	var at := line.find(index)
+	if at <= 0:
+		return true
+	for i in range(at - 1, line.size()):
+		if GameState.records.has(line[i]):
+			return true
+	return false
 
 
 ## 關卡資料（超出範圍就回傳第一關，避免舊存檔的關卡編號讓遊戲當掉）

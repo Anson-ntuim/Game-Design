@@ -31,7 +31,7 @@ const PATTERNS: Dictionary = {
 
 const CHUNKS: Array[Dictionary] = [
 	{
-		"hint": "新版第二關・大小音符與鞦韆",
+		"hint": "第二關・大小音符與鞦韆",
 		"rows": [
 			"",
 			"",

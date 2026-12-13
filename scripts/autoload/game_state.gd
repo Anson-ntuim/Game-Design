@@ -176,6 +176,9 @@ func _ready() -> void:
 	_ensure_buses()
 	_preload_sfx()
 	_load_records()
+	## 網頁除錯版網址加 #all：全部關卡都打開（瀏覽器自動測試用）
+	if OS.has_feature("web") and OS.is_debug_build() and str(JavaScriptBridge.eval("location.hash")) == "#all":
+		LevelData.unlock_all = true
 	_apply_audio_offset()
 	_apply_track()
 	_apply_quality()
@@ -895,6 +898,8 @@ func _setup_input() -> void:
 	_add_action("pad_options", [], [JOY_BUTTON_START])
 	_add_action("guide", [KEY_H, KEY_TAB], [JOY_BUTTON_Y])
 	_add_action("use_item", [KEY_V], [JOY_BUTTON_X])
+	## 選關地圖：叫出／收起這一關的 B side（手把 □）
+	_add_action("b_side", [KEY_B], [JOY_BUTTON_X])
 	_add_action("easier", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
 	_add_action("harder", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER])
 	_add_action("quality_down", [KEY_BRACKETLEFT, KEY_MINUS], [])

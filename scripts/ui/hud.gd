@@ -760,6 +760,12 @@ func _draw_results(size: Vector2, edge: Color) -> void:
 		String(LevelData.level_info(GameState.level_index).get("desc", ""))], 26, Color(UiKit.TEXT, sub), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 	UiKit.text(_view, Vector2(100, 344), 480, _next_rank_text(), 18, Color(UiKit.YELLOW, _res_phase(RES_RECORD, 0.4)))
 
+	## 剛解鎖的關卡
+	var unlocked := String(_results.get("unlocked", ""))
+	var uk := _res_phase(RES_RECORD, 0.4)
+	if unlocked != "" and uk > 0.0:
+		UiKit.pill(_view, Vector2(100, 362), unlocked, Color(UiKit.CYAN, uk), Color(UiKit.INK, uk), 18)
+
 	_draw_offset_tip(_res_phase(RES_BUTTONS, 0.3))
 
 	## 成績卡：從右邊滑進來

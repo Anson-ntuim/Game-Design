@@ -36,7 +36,7 @@ const PATTERNS: Dictionary = {
 
 const CHUNKS: Array[Dictionary] = [
 	{
-		"hint": "新版第一關・心動節拍",
+		"hint": "第一關・心動節拍",
 		"rows": [
 			"",
 			"",
