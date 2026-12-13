@@ -9,6 +9,8 @@ const GRACE := 0.25
 
 var group_id: int = 0
 var period_beats: float = 2.0
+## 段落對拍時整段往後挪幾拍（SectionSync 設定）
+var beat_shift: float = 0.0
 var size: Vector2 = Vector2(120, THICKNESS)
 var solid: bool = true
 var _shape: CollisionShape2D
@@ -36,7 +38,7 @@ func _ready() -> void:
 
 
 func _phase(b: float) -> float:
-	return fposmod(b - group_id * period_beats + GRACE, period_beats * 2.0)
+	return fposmod(b - beat_shift - group_id * period_beats + GRACE, period_beats * 2.0)
 
 
 func _is_solid(p: float) -> bool:

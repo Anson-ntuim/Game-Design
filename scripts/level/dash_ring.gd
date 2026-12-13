@@ -13,12 +13,18 @@ const COLOR := Color(0.45, 0.95, 1.0)
 ## 衝刺環本體（手繪蠟筆圖：青色圈＋兩個箭頭，中間透明）
 const RING_TEX := preload("res://assets/ui/dash_ring.png")
 
+## 提示環：標出一般衝刺的拍子和位置。打中一樣有 perfect／good、按錯斷連擊，
+## 但物理和一般衝刺完全相同（不清冷卻、不補空中衝刺、不上彈），關卡地形不必為它重算
+var guide: bool = false
 var notes: String = "x......."
 var tone: float = 19.0
 var _used_slot: int = -9999
 var _burst: float = 0.0
 var _last_cue_slot: int = -9999
 
+
+## 背景示範牌用：照示範自己的時間畫外圈（示範暫停時外圈也停住）
+var beat_override: float = NAN
 
 func setup(center: Vector2, pattern: String, semitones: float = 19.0) -> void:
 	position = center
@@ -27,6 +33,7 @@ func setup(center: Vector2, pattern: String, semitones: float = 19.0) -> void:
 
 
 func _ready() -> void:
+	add_to_group("dash_ring")
 	collision_layer = Player.LAYER_TRIGGER
 	collision_mask = 0
 	monitoring = false
@@ -40,8 +47,6 @@ func _ready() -> void:
 
 ## beat 落在哪個 x 格的判定窗內（沒有回傳 -1）。格編號 = 從第 0 拍起算的半拍數
 func _slot_at(beat: float) -> int:
-	if GameState.free_rhythm():
-		return 0 if notes.contains("x") and _used_slot == -9999 else -1
 	var spb := Conductor.sec_per_beat
 	var n := notes.length()
 	var s0 := floori(beat * 2.0)
@@ -66,17 +71,13 @@ func consume(dash_beat: float) -> float:
 	var s := _slot_at(dash_beat)
 	_used_slot = s
 	_burst = 1.0
-	if s == -1 or GameState.free_rhythm():
+	if s == -1:
 		return 0.0
 	return (dash_beat - s * 0.5) * Conductor.sec_per_beat
 
 
 func _physics_process(_delta: float) -> void:
 	_update_awake()
-	if GameState.free_rhythm():
-		var p := get_tree().get_first_node_in_group("player") as Player
-		if p and p.is_on_floor():
-			_used_slot = -9999
 	var s := floori(Conductor.cue_beat * 2.0)
 	if s != _last_cue_slot and notes[posmod(s, notes.length())] == "x":
 		_last_cue_slot = s
@@ -90,7 +91,7 @@ func _process(delta: float) -> void:
 
 
 func _beats_to_next() -> float:
-	var b := Conductor.song_beat
+	var b := Conductor.song_beat if is_nan(beat_override) else beat_override
 	var n := notes.length()
 	var s := ceili(b * 2.0)
 	for i in n:
@@ -104,7 +105,7 @@ func _draw() -> void:
 	if _awake or not quiet:
 		var bounce := 1.0 + 0.14 * Conductor.pulse(9.0) * maxf(GameState.anim_amount(), 0.5)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(bounce, bounce))
-	var slot := _slot_at(Conductor.song_beat)
+	var slot := _slot_at(Conductor.song_beat if is_nan(beat_override) else beat_override)
 	var lit := slot != -1 and slot != _used_slot and (_awake or not quiet)
 	var used := slot != -1 and slot == _used_slot
 	var until := _beats_to_next()
@@ -127,8 +128,8 @@ func _draw() -> void:
 			draw_line(d * (r - 6.0), d * (r + 6.0), Color(COLOR, _burst), 2.5)
 
 
-## 安靜模式（彈簧床飛出去之後要踩的音符／環用）：平常只是暗暗的不閃不響，
-## 在彈簧床上彈的時候也不動；真的被彈出去、飛在附近的空中才「醒來」開始跟拍子亮、外圈縮小；落地就再睡。
+## 安靜模式（飛在空中才要踩的音符／環）：平常只是暗暗的不閃不響，
+## 角色飛到附近的空中才「醒來」開始跟拍子亮、外圈縮小；落地就再睡。
 var quiet: bool = false
 var _awake: bool = false
 
@@ -142,8 +143,7 @@ func _update_awake() -> void:
 		_awake = false
 		return
 	var near := absf(p.global_position.x - global_position.x) < 900.0
-	var riding := p.ride != null and p.ride.is_in_group("trampoline")
-	if riding or p.is_on_floor():
+	if p.is_on_floor():
 		_awake = false
 	elif near:
 		_awake = true

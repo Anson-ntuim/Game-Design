@@ -18,7 +18,6 @@ const GRAB_BLEND := 0.15
 const LAUNCH_VX := 574.0
 const LAUNCH_VY := 1120.0
 const ROPE := Color(0.93, 0.86, 0.74)
-const SEAT := Color(0.98, 0.62, 0.36)
 const GLOW := Color(1.0, 0.9, 0.45)
 
 var length: float = 160.0
@@ -67,10 +66,6 @@ func next_peak(beat: float) -> float:
 	return offset + period * ceilf((beat - offset) / period)
 
 
-func is_riding(p: Node) -> bool:
-	return _rider != null and _rider == p
-
-
 func _rider_pos(beat: float) -> Vector2:
 	return seat_at(beat) + Vector2(0.0, -Player.BODY_SIZE.y * 0.5 + 4.0)
 
@@ -116,6 +111,8 @@ func ride_step(p: Player, delta: float) -> void:
 	if not Input.is_action_just_pressed("jump"):
 		return
 	_rider = null
+	## 判定看真實按下的那一拍
+	b = Conductor.press_beat(&"jump")
 	var peak := nearest_peak(b)
 	if GameState.in_window((b - peak) * Conductor.sec_per_beat):
 		_flash = 1.0

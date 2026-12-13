@@ -11,15 +11,14 @@
 再逐一測試「提早／延後」「按錯長短」「少按衝刺」是否會失敗。
 """
 
-from sim_player import Sim, Orb, SPB, TILE, DT, HURT, DASH_TIME, run, ground, cap_holds
-from design import show, notes_for, TAP, FULL
+from sim_player import Sim, Orb, SPB, TILE, DT, HURT, DASH_TIME, run, cap_holds
+from design import TAP, FULL
 
 HEIGHT = 20
 START = (140.0, 617.99)
 HURT_HW, HURT_HH = 9.0, 19.0
 LASER_HALF = 5.0
 LASER_HARM = (0.03 / SPB, 0.23 / SPB)
-TONES = [12, 15, 19, 17, 22, 24, 27]
 
 
 # ───────────────────────── 機關模型（和 GDScript 相同的時間軸） ─────────────────────────
@@ -216,9 +215,6 @@ def beats_notes(beats, ch="x"):
     for b in beats:
         n[int(round(b * 2)) % 16] = ch
     return "".join(n)
-
-
-FLAG = {"kind": "flag", "notes": "x..............."}
 PUMP = {"kind": "piston", "notes": ".x.x.x.x.x.x.x.x"}
 
 

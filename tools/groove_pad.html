@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>律動輸入</title>
+<style>
+  :root { --bg:#14111f; --card:#1f1a30; --line:#3a3354; --text:#f3eefc; --muted:#a79fbe;
+          --jump:#ffd65a; --dash:#5fd0ff; --accent:#ff7ab8; --play:#7dffb0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 14px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+  header { display:flex; gap:16px; align-items:center; padding:14px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0 8px 0 0; }
+  select, input, button { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:5px 10px; }
+  button { cursor:pointer; }
+  button.on { background:#3b2f5e; border-color:#8a74d6; }
+  button.rec.on { background:#5e2f3b; border-color:#ff6b81; }
+  .bar { display:flex; gap:10px; align-items:center; padding:10px 20px; flex-wrap:wrap; }
+  .muted { color:var(--muted); }
+  #status { margin-left:auto; color:var(--muted); }
+  #wave { display:block; width:calc(100% - 40px); margin:0 20px; height:70px; background:var(--card); border-radius:10px; cursor:pointer; }
+  #grid { padding:10px 20px 30px; }
+  .phrase { display:grid; grid-template-columns: 1fr 260px; gap:12px; margin-bottom:14px; }
+  .phrase canvas { width:100%; background:var(--card); border-radius:10px; cursor:pointer; display:block; }
+  .phrase textarea { width:100%; height:100%; min-height:96px; resize:vertical; background:var(--card); color:var(--text);
+                     border:1px solid var(--line); border-radius:10px; padding:8px; font:inherit; }
+  .help { padding:0 20px 8px; color:var(--muted); font-size:13px; }
+  kbd { background:#2b2442; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 5px; font-size:12px; color:var(--text); }
+  .legend span { display:inline-block; width:10px; height:10px; border-radius:3px; margin:0 4px 0 10px; vertical-align:middle; }
+  pre { margin:0 20px 30px; padding:12px; background:var(--card); border-radius:10px; white-space:pre-wrap; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>律動輸入</h1>
+  <label>曲子 <select id="track"></select></label>
+  <span class="legend muted"><span style="background:var(--jump)"></span>跳<span style="background:var(--dash)"></span>衝刺<span style="background:var(--accent)"></span>重音（最有感覺的地方）</span>
+  <span id="status">載入中…</span>
+</header>
+<div class="bar">
+  <button id="play">▶ 播放</button>
+  <button id="rec" class="rec">● 錄音</button>
+  <button id="metro">節拍器</button>
+  <button id="mine" class="on">聽我的律動</button>
+  <label>對齊到 <select id="quant"><option value="2">半拍</option><option value="4" selected>¼ 拍</option><option value="1">整拍</option></select></label>
+  <label>只循環 <select id="loopFrom"></select> 到 <select id="loopTo"></select> 小節</label>
+  <label>延遲補償 <input id="lat" type="number" value="0" step="5" style="width:70px"> ms</label>
+  <button id="save">儲存</button>
+  <button id="clear">清除這首</button>
+</div>
+<div class="help">
+  播放時：<kbd>空白鍵</kbd> 記一個「跳」、<kbd>Shift</kbd> 記「衝刺」（<b>按住不放＝長音橫條</b>，放開就是結束）、<kbd>A</kbd> 記「重音」（打開「錄音」才會記下來）；
+  <kbd>Enter</kbd> 播放／暫停、<kbd>⌫</kbd> 復原上一下。也可以直接點格子新增／刪除（上排跳、中排衝刺、下排重音）；在衝刺那排往右拖就是長音。
+  右邊的框可以寫這 4 小節的感覺（例如「這裡要很密」「這裡休息」「鼓變重」）。一列 4 小節、一格 ¼ 拍、粗線是小節線。
+</div>
+<canvas id="wave"></canvas>
+<div id="grid"></div>
+<pre id="text"></pre>
+<script>
+const BPM = 120, SPB = 60 / BPM, STEPS = 4;           // 一拍 4 格
+const LANES = ["jump", "dash", "accent"];
+const COLORS = { jump: "#ffd65a", dash: "#5fd0ff", accent: "#ff7ab8" };
+const NAMES = { jump: "跳", dash: "衝", accent: "重" };
+let ctx = null, buffer = null, src = null, t0 = 0, off0 = 0, playing = false;
+let tracks = [], track = null, beats = 64, bars = 16;
+let marks = { jump: new Set(), dash: new Set(), accent: new Set() };
+let holds = {};                                       // 長音：衝刺起點格 → 按住幾格
+let held = null;                                      // 正在按住的衝刺 {step, sec}
+const HOLD_MIN = 2;                                   // 按住超過半拍才算長音（短的是一般衝刺）
+let notes = [], history = [], dirty = false, peaks = null;
+let recording = false, metro = false, mine = true, schedNext = 0, timer = null;
+const $ = id => document.getElementById(id);
+
+function status(s) { $("status").textContent = s; }
+function stepsTotal() { return beats * STEPS; }
+function audio() { if (!ctx) ctx = new AudioContext(); return ctx; }
+
+async function init() {
+  tracks = await (await fetch("/api/tracks")).json();
+  for (const t of tracks) $("track").add(new Option(t.name, t.id));
+  const want = new URLSearchParams(location.search).get("track") || "level12_finale";   // 第五關用 12 迴光返照（第四關 level11_collision、第三關 level06_drifting）
+  $("track").value = (tracks.find(t => t.id === want) || tracks[0]).id;
+  $("track").onchange = () => load($("track").value);
+  await load($("track").value);
+}
+
+async function load(id) {
+  if (dirty && track && !confirm("這首還沒存，要切換嗎？")) { $("track").value = track.id; return; }
+  stop();
+  track = tracks.find(t => t.id === id);
+  status("載入音樂…");
+  const data = await (await fetch("/" + track.path, { cache: "no-store" })).arrayBuffer();
+  buffer = await audio().decodeAudioData(data);
+  beats = Math.round(buffer.duration / SPB); bars = Math.ceil(beats / 4);
+  const saved = await (await fetch("/api/groove?track=" + id)).json();
+  marks = { jump: new Set(), dash: new Set(), accent: new Set() };
+  for (const k of LANES) for (const b of (saved[k] || [])) marks[k].add(Math.round(b * STEPS));
+  holds = {}; held = null;
+  for (const h of (saved.holds || [])) holds[Math.round(h[0] * STEPS)] = Math.round(h[1] * STEPS);
+  notes = saved.notes || [];
+  history = []; dirty = false;
+  computePeaks(); buildGrid(); fillLoop(); drawAll();
+  status(saved.saved_at ? "已載入上次存的（" + saved.saved_at + "）" : "還沒有存過");
+}
+
+function fillLoop() {
+  for (const sel of [$("loopFrom"), $("loopTo")]) { sel.innerHTML = ""; for (let i = 1; i <= bars; i++) sel.add(new Option(i, i)); }
+  $("loopFrom").value = 1; $("loopTo").value = bars;
+  $("loopFrom").onchange = $("loopTo").onchange = () => { if (playing) { const p = pos(); stop(); start(p); } };
+}
+function loopRange() {
+  const a = (+$("loopFrom").value - 1) * 4 * SPB, b = Math.min(+$("loopTo").value * 4 * SPB, buffer.duration);
+  return b > a ? [a, b] : [0, buffer.duration];
+}
+
+// ---------- 播放 ----------
+function start(at) {
+  const c = audio(); c.resume();
+  const [a, b] = loopRange();
+  if (at < a || at >= b) at = a;
+  src = c.createBufferSource(); src.buffer = buffer; src.loop = true; src.loopStart = a; src.loopEnd = b;
+  src.connect(c.destination); src.start(0, at);
+  t0 = c.currentTime; off0 = at; playing = true; schedNext = at;
+  $("play").textContent = "⏸ 暫停";
+  timer = setInterval(schedule, 25);
+  requestAnimationFrame(tick);
+}
+function stop() {
+  if (src) { try { src.stop(); } catch (e) {} src = null; }
+  if (playing) off0 = pos();
+  playing = false; clearInterval(timer); $("play").textContent = "▶ 播放";
+}
+function pos() {
+  if (!playing) return off0;
+  const [a, b] = loopRange();
+  let p = off0 + (audio().currentTime - t0);
+  if (p >= b) p = a + ((p - a) % (b - a));
+  return p;
+}
+function heardPos() { return pos() - (audio().outputLatency || audio().baseLatency || 0) - (+$("lat").value || 0) / 1000; }
+
+// 節拍器、我的律動：往前排 0.12 秒的聲音
+function click(when, freq, vol, len = 0.05) {
+  const c = audio(), o = c.createOscillator(), g = c.createGain();
+  o.frequency.value = freq; o.type = "triangle";
+  g.gain.setValueAtTime(vol, when); g.gain.exponentialRampToValueAtTime(0.001, when + len);
+  o.connect(g); g.connect(c.destination); o.start(when); o.stop(when + len + 0.02);
+}
+function schedule() {
+  const c = audio(), [a, b] = loopRange(), now = pos(), ahead = now + 0.12;
+  let s = schedNext;
+  if (s < now - 0.2 || s > ahead + 1) s = now;
+  const stepLen = SPB / STEPS;
+  let i = Math.ceil(s / stepLen - 1e-6);
+  while (i * stepLen < ahead) {
+    let t = i * stepLen, when = c.currentTime + (t - now);
+    if (t >= b) { i = Math.ceil(a / stepLen); schedNext = a; break; }
+    if (metro && i % STEPS === 0) click(when, (i / STEPS) % 4 === 0 ? 1500 : 1000, 0.25, 0.03);
+    if (mine) {
+      if (marks.jump.has(i)) click(when, 660, 0.35, 0.09);
+      if (marks.dash.has(i)) click(when, 990, 0.3, holds[i] ? holds[i] * stepLen : 0.12);
+      if (marks.accent.has(i)) click(when, 220, 0.4, 0.15);
+    }
+    i++; schedNext = i * stepLen;
+  }
+}
+
+// ---------- 記錄 ----------
+function addMark(lane, step) {
+  step = ((step % stepsTotal()) + stepsTotal()) % stepsTotal();
+  if (marks[lane].has(step)) return;
+  marks[lane].add(step); history.push([lane, step, true]); dirty = true; drawAll();
+}
+function toggle(lane, step) {
+  const had = marks[lane].has(step);
+  if (lane === "dash") delete holds[step];
+  had ? marks[lane].delete(step) : marks[lane].add(step);
+  history.push([lane, step, !had]); dirty = true; drawAll();
+}
+// 放開衝刺：按住夠久就變成長音
+function endHold(sec) {
+  if (!held) return;
+  let [a, b] = loopRange(), d = sec - held.sec;
+  if (d < 0) d += b - a;                              // 按住時剛好循環回開頭
+  const q = Math.max(+$("quant").value, 2);
+  let n = Math.round(d / SPB * q) / q * STEPS;
+  n = Math.min(n, stepsTotal() - held.step);
+  if (n >= HOLD_MIN) { holds[held.step] = n; dirty = true; }
+  held = null; drawAll();
+}
+function undo() {
+  const h = history.pop(); if (!h) return;
+  const [lane, step, added] = h; if (lane === "dash") delete holds[step];
+  added ? marks[lane].delete(step) : marks[lane].add(step);
+  dirty = true; drawAll();
+}
+function quantStep(sec) {
+  const q = +$("quant").value;                     // 一拍幾格（對齊單位）
+  const beat = Math.round(sec / SPB * q) / q;
+  return Math.round(beat * STEPS);
+}
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+  if (e.repeat) return;
+  const lane = e.code === "Space" ? "jump" : (e.key === "Shift" ? "dash" : (e.code === "KeyA" ? "accent" : null));
+  if (lane) {
+    e.preventDefault();
+    if (playing && recording) {
+      const sec = heardPos(), step = ((quantStep(sec) % stepsTotal()) + stepsTotal()) % stepsTotal();
+      addMark(lane, step);
+      if (lane === "dash") { delete holds[step]; held = { step, sec }; }
+    }
+    else click(audio().currentTime, lane === "jump" ? 660 : lane === "dash" ? 990 : 220, 0.3, 0.08);
+    return;
+  }
+  if (e.key === "Enter") { e.preventDefault(); playing ? stop() : start(off0); }
+  if (e.key === "Backspace") { e.preventDefault(); undo(); }
+});
+
+document.addEventListener("keyup", e => { if (e.key === "Shift") endHold(heardPos()); });
+window.addEventListener("blur", () => endHold(heardPos()));
+
+// ---------- 畫面 ----------
+function computePeaks() {
+  const ch = buffer.getChannelData(0), n = 1200, per = Math.floor(ch.length / n);
+  peaks = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * per; j < (i + 1) * per; j += 8) m = Math.max(m, Math.abs(ch[j])); peaks[i] = m; }
+}
+function buildGrid() {
+  const g = $("grid"); g.innerHTML = "";
+  for (let p = 0; p < Math.ceil(bars / 4); p++) {
+    const row = document.createElement("div"); row.className = "phrase";
+    const cv = document.createElement("canvas"); cv.dataset.p = p;
+    // 衝刺那排：按著往右拖 = 長音
+    let drag = null;
+    const cellAt = e => {
+      const r = cv.getBoundingClientRect(), L = layout(cv);
+      return [Math.floor((e.clientX - r.left - L.left) / L.cw), Math.floor((e.clientY - r.top - L.top) / L.lh)];
+    };
+    cv.onpointerdown = e => { const [c, l] = cellAt(e); drag = l === 1 && c >= 0 && c < 64 ? { c, moved: false } : null; };
+    cv.onpointermove = e => {
+      if (!drag) return;
+      const n = Math.min(cellAt(e)[0], 63) - drag.c + 1;
+      if (n < HOLD_MIN && !drag.moved) return;
+      const step = p * 64 + drag.c; drag.moved = true;
+      addMark("dash", step);
+      n >= HOLD_MIN ? holds[step] = n : delete holds[step];
+      dirty = true; drawAll();
+    };
+    cv.onclick = e => {
+      if (drag && drag.moved) { drag = null; return; }
+      drag = null;
+      const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      const L = layout(cv), col = Math.floor((x - L.left) / L.cw), lane = Math.floor((y - L.top) / L.lh);
+      if (col < 0 || col >= 64 || lane < 0 || lane > 2) {
+        if (y < L.top) { off0 = (p * 64 + Math.max(0, col)) * SPB / STEPS; if (playing) { stop(); start(off0); } drawAll(); }
+        return;
+      }
+      toggle(LANES[lane], p * 64 + col);
+    };
+    const ta = document.createElement("textarea");
+    ta.placeholder = `第 ${p * 4 + 1}～${p * 4 + 4} 小節的感覺…`;
+    ta.value = notes[p] || "";
+    ta.oninput = () => { notes[p] = ta.value; dirty = true; drawText(); };
+    row.append(cv, ta); g.append(row);
+  }
+}
+function layout(cv) {
+  const w = cv.clientWidth, left = 34, top = 22, lh = 26;
+  return { w, left, top, lh, cw: (w - left - 8) / 64, h: top + lh * 3 + 8 };
+}
+function drawPhrase(cv) {
+  const L = layout(cv), dpr = devicePixelRatio || 1, p = +cv.dataset.p;
+  cv.width = L.w * dpr; cv.height = L.h * dpr; cv.style.height = L.h + "px";
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, L.w, L.h);
+  g.font = "12px sans-serif"; g.textBaseline = "middle";
+  for (let lane = 0; lane < 3; lane++) {
+    g.fillStyle = "#a79fbe"; g.fillText(NAMES[LANES[lane]], 8, L.top + lane * L.lh + L.lh / 2);
+  }
+  for (let c = 0; c < 64; c++) {
+    const x = L.left + c * L.cw, step = p * 64 + c;
+    if (c % 16 === 0) { g.fillStyle = "#f3eefc"; g.fillText("小節 " + (p * 4 + c / 16 + 1), x + 2, 10); }
+    else if (c % 4 === 0) { g.fillStyle = "#6d6589"; g.fillText((c % 16) / 4 + 1, x + 2, 10); }
+    for (let lane = 0; lane < 3; lane++) {
+      const y = L.top + lane * L.lh, on = marks[LANES[lane]].has(step);
+      g.fillStyle = on ? COLORS[LANES[lane]] : (c % 4 === 0 ? "#2c2543" : "#241e37");
+      g.beginPath(); g.roundRect(x + 1, y + 2, L.cw - 2, L.lh - 4, 4); g.fill();
+    }
+    if (c % 16 === 0) { g.fillStyle = "#8a7fb0"; g.fillRect(x - 1, L.top - 2, 2, L.lh * 3 + 4); }
+  }
+  // 長音：從起點拉一條到放開的地方
+  const list = Object.entries(holds).map(([s, n]) => [+s, n]);
+  if (held && playing) list.push([held.step, Math.max(1, (heardPos() - held.sec) / SPB * STEPS)]);
+  for (const [s, n] of list) {
+    const from = Math.max(s - p * 64, 0), to = Math.min(s + n - p * 64, 64);
+    if (to <= from) continue;
+    g.fillStyle = "rgba(95,208,255,.55)"; g.beginPath();
+    g.roundRect(L.left + from * L.cw + 1, L.top + L.lh + 6, (to - from) * L.cw - 2, L.lh - 12, 5); g.fill();
+    g.fillStyle = "#e8faff"; g.fillRect(L.left + to * L.cw - 4, L.top + L.lh + 3, 3, L.lh - 6);
+  }
+  // 播放位置
+  const at = (playing ? pos() : off0) / SPB * STEPS - p * 64;
+  if (at >= 0 && at < 64) { g.fillStyle = "#7dffb0"; g.fillRect(L.left + at * L.cw - 1, 14, 2, L.lh * 3 + 12); }
+}
+function drawWave() {
+  const cv = $("wave"), dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  g.fillStyle = "#3a3354";
+  for (let i = 0; i < w; i++) { const v = peaks[Math.floor(i / w * peaks.length)] * h * 0.9; g.fillRect(i, (h - v) / 2, 1, v || 1); }
+  for (let b = 0; b <= bars; b++) { g.fillStyle = b % 4 === 0 ? "#8a7fb0" : "#4b4368"; g.fillRect(b / bars * w, 0, 1, h); }
+  for (const k of LANES) for (const s of marks[k]) { g.fillStyle = COLORS[k]; g.fillRect(s / stepsTotal() * w, k === "jump" ? 2 : k === "dash" ? h / 2 - 3 : h - 8, 2, 6); }
+  const x = (playing ? pos() : off0) / buffer.duration * w; g.fillStyle = "#7dffb0"; g.fillRect(x - 1, 0, 2, h);
+}
+$("wave").onclick = e => {
+  const r = $("wave").getBoundingClientRect(); const bar = Math.floor((e.clientX - r.left) / r.width * bars);
+  off0 = bar * 4 * SPB; if (playing) { stop(); start(off0); } drawAll();
+};
+function drawText() {
+  const lines = [`曲子：${track.name}（${BPM} BPM，${bars} 小節）`];
+  for (let b = 0; b < bars; b++) {
+    const part = [];
+    for (const k of LANES) {
+      const xs = [...marks[k]].filter(s => Math.floor(s / 16) === b).sort((x, y) => x - y)
+        .map(s => (s % 16) / 4 + 1 + (k === "dash" && holds[s] ? `(按住 ${holds[s] / STEPS} 拍)` : ""));
+      if (xs.length) part.push(NAMES[k] + " " + xs.join(" "));
+    }
+    if (b % 4 === 0 && notes[b / 4]) lines.push(`— 第 ${b + 1}～${b + 4} 小節：${notes[b / 4]}`);
+    lines.push(`小節 ${String(b + 1).padStart(2)}：${part.join("　") || "（空）"}`);
+  }
+  $("text").textContent = lines.join("\n");
+}
+function drawAll() { document.querySelectorAll(".phrase canvas").forEach(drawPhrase); drawWave(); drawText(); }
+function tick() { if (!playing) return; document.querySelectorAll(".phrase canvas").forEach(drawPhrase); drawWave(); requestAnimationFrame(tick); }
+window.onresize = drawAll;
+
+// ---------- 按鈕 ----------
+$("play").onclick = () => playing ? stop() : start(off0);
+$("rec").onclick = () => { recording = !recording; $("rec").classList.toggle("on", recording); };
+$("metro").onclick = () => { metro = !metro; $("metro").classList.toggle("on", metro); };
+$("mine").onclick = () => { mine = !mine; $("mine").classList.toggle("on", mine); };
+$("clear").onclick = () => { if (!confirm("清除這首的所有記號和文字？")) return;
+  marks = { jump: new Set(), dash: new Set(), accent: new Set() }; notes = []; holds = {}; held = null; dirty = true; buildGrid(); drawAll(); };
+$("save").onclick = async () => {
+  const out = { track: track.id, name: track.name, bpm: BPM, beats, steps_per_beat: STEPS, saved_at: new Date().toLocaleString("zh-TW") };
+  for (const k of LANES) out[k] = [...marks[k]].sort((a, b) => a - b).map(s => s / STEPS);
+  out.holds = Object.entries(holds).filter(([s]) => marks.dash.has(+s)).map(([s, n]) => [+s / STEPS, n / STEPS]);
+  out.notes = notes; out.text = $("text").textContent;
+  const r = await (await fetch("/api/groove?track=" + track.id, { method: "POST", body: JSON.stringify(out) })).json();
+  dirty = false; status(r.ok ? "已儲存 → " + r.file : "儲存失敗");
+};
+window.onbeforeunload = () => dirty ? "還沒存" : undefined;
+init();
+</script>
+</body>
+</html>

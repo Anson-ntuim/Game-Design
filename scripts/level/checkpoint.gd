@@ -1,6 +1,6 @@
 class_name Checkpoint
 extends Area2D
-## 長椅存檔點：碰到就設定重生點，倒下後會回到最後坐過的長椅。
+## 重生點（畫成一張長椅）：經過就記下來，倒下後從這一段的開頭重跑。
 
 signal activated(checkpoint: Checkpoint)
 
@@ -19,7 +19,7 @@ func _ready() -> void:
 	add_to_group("checkpoint")
 	var shape := CollisionShape2D.new()
 	var r := RectangleShape2D.new()
-	## 整條直的：從彈簧床、高台飛過長椅上空也算碰到（只要從這一格經過就存檔）
+	## 整條直的：從高處飛過也算碰到（只要從這一格經過就存檔）
 	r.size = Vector2(80, 1600)
 	shape.shape = r
 	shape.position = Vector2(0, -800)

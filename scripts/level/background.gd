@@ -1,20 +1,24 @@
 class_name Background
 extends Node2D
 const BrokenRing := preload("res://scripts/level/memory_ring.gd")
-## 多層視差背景：依 GameState.visual_theme 切換經典霓虹／心動之城／暮色遺跡。
-## 經典＝天空漸層、月亮、等化器、遺跡剪影；素材主題＝貼圖分層或全景＋輕量光點。
-## 顏色取自目前風格的色盤，每個音樂段落仍會換氛圍。
+## 多層視差背景：每個場景（profile）由幾層圖疊起來，遠的動得慢、近的動得快，再加一點跟著拍子亮的光點。
+## 沒有指定場景時畫預設的城市（首頁用）。顏色取自色盤，每個音樂段落換一組。
 
-var level_height: float = 800.0
-## 舞台模式：從畫面底部打上來、跟著節拍擺動的聚光燈
-var stage: bool = false
-## 標題畫面：更暗、幾乎不動，接近 Hollow Knight 的靜謐感
+## 標題畫面：更暗、幾乎不動
 var quiet: bool = false
-## 關卡可選的背景演出；第一關先使用低干擾的動態城市試作。
+## 這一關用哪個場景（level_data.gd 的 background_profile）
 var profile: String = ""
 var _ambient_time: float = 0.0
 var _bird_rng := RandomNumberGenerator.new()
 var _next_flock := 4.0
+## 預設的城市（首頁）。wrap: cover＝天空整張鋪滿；mirror＝遠／近城左右鏡像無限捲
+const CITY_LAYERS: Array[Dictionary] = [
+	{"path": "res://assets/themes/heartbeat_city/bg/sky.png", "parallax": 0.0, "anchor": "fill", "wrap": "cover"},
+	{"path": "res://assets/themes/heartbeat_city/bg/city_far.png", "parallax": 0.22, "anchor": "bottom", "wrap": "mirror", "height_frac": 0.42, "alpha": 0.95},
+	{"path": "res://assets/themes/heartbeat_city/bg/city_near.png", "parallax": 0.48, "anchor": "bottom", "wrap": "mirror", "height_frac": 0.50, "alpha": 0.88},
+]
+
+
 class MemoryFlock:
 	var start: float
 	var count: int
@@ -32,12 +36,6 @@ func _ready() -> void:
 	## 大張背景縮小畫：用 mipmap 取樣，捲動時不會閃爍（背景圖 .import 已開 mipmaps）
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	z_index = -100
-	if not GameState.visual_theme_changed.is_connected(_on_theme_changed):
-		GameState.visual_theme_changed.connect(_on_theme_changed)
-
-
-func _on_theme_changed(_index: int) -> void:
-	queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -83,7 +81,6 @@ func _draw() -> void:
 	var anim := GameState.anim_amount()
 	var pulse := Conductor.pulse(6.0) * anim
 	var groove := GameState.groove * anim
-	var edge := GameState.color("edge")
 	var detail := GameState.quality_int("detail", 2)
 	if quiet:
 		detail = mini(detail, 1)
@@ -93,25 +90,14 @@ func _draw() -> void:
 	if quiet:
 		top = top.darkened(0.45).lerp(Color(0.02, 0.02, 0.04), 0.55)
 		bottom = bottom.darkened(0.35).lerp(Color(0.04, 0.05, 0.08), 0.4)
-		edge = Color(0.78, 0.82, 0.88)
 	draw_polygon(
 		PackedVector2Array([tl, tl + Vector2(size.x, 0), tl + size, tl + Vector2(0, size.y)]),
 		PackedColorArray([top, top, bottom, bottom]))
 
-	var theme: Dictionary = GameState.current_theme()
-	var kind := String(theme.get("kind", "procedural"))
-	match kind:
-		"layered":
-			_draw_art_layers(theme, tl, size, center, quiet)
-			## 雨夜本身已有前後景雨絲與漣漪，通用圓形光點會使畫面過於雜亂。
-			if (detail > 0 or quiet) and profile not in ["rainy_street", "broken_memory"]:
-				_draw_motes(tl, size, center, b, pulse, groove)
-		"panorama":
-			_draw_panorama(theme, tl, size, center, quiet)
-			if detail > 0 or quiet:
-				_draw_motes(tl, size, center, b, pulse, groove)
-		_:
-			_draw_classic(tl, size, center, b, pulse, groove, edge, detail, top)
+	_draw_art_layers(tl, size, center, quiet)
+	## 雨夜本身已有前後景雨絲與漣漪，通用圓形光點會使畫面過於雜亂。
+	if (detail > 0 or quiet) and profile not in ["rainy_street", "broken_memory"]:
+		_draw_motes(tl, size, center, b, pulse, groove)
 
 	## 暗角：標題畫面加深
 	var vig := 0.55 if quiet else 0.18
@@ -119,27 +105,7 @@ func _draw() -> void:
 	draw_rect(Rect2(tl + Vector2(0, size.y * 0.84), Vector2(size.x, size.y * 0.16)), Color(0, 0, 0, vig))
 
 
-func _draw_classic(tl: Vector2, size: Vector2, center: Vector2, b: float, pulse: float,
-		groove: float, edge: Color, detail: int, top: Color) -> void:
-	var moon := tl + Vector2(size.x * 0.74, size.y * 0.26)
-	var moon_r := 62.0 + pulse * (6.0 + 10.0 * groove)
-	var glow_n := 0 if quiet else GameState.quality_int("bg_moon_glow", 4)
-	for i in glow_n:
-		draw_circle(moon, moon_r + 18.0 * (i + 1) + pulse * 8.0, Color(edge, 0.05 + 0.03 * pulse))
-	if not quiet or detail > 0:
-		draw_circle(moon, moon_r * (0.7 if quiet else 1.0), top.lerp(Color.WHITE, 0.55 if quiet else 0.82))
-
-	if stage and not quiet and GameState.quality_flag("bg_stage", true):
-		_draw_spotlights(tl, size, b, pulse, edge, detail)
-	if not quiet and detail > 0:
-		_draw_equalizer(tl, size, center, b, pulse, groove)
-	if not quiet:
-		_draw_ruins(tl, size, center, pulse, detail)
-	if detail > 0 or quiet:
-		_draw_motes(tl, size, center, b, pulse, groove)
-
-
-func _draw_art_layers(theme: Dictionary, tl: Vector2, size: Vector2, center: Vector2, dim: bool) -> void:
+func _draw_art_layers(tl: Vector2, size: Vector2, center: Vector2, dim: bool) -> void:
 	if profile == "broken_memory" and not dim:
 		_draw_broken_memory(tl, size, center)
 		return
@@ -155,8 +121,7 @@ func _draw_art_layers(theme: Dictionary, tl: Vector2, size: Vector2, center: Vec
 	if profile == "rainy_street" and not dim:
 		_draw_rainy_street(tl, size, center)
 		return
-	var layers: Array = theme.get("layers", [])
-	for layer in layers:
+	for layer in CITY_LAYERS:
 		var path := String(layer.get("path", ""))
 		var tex := GameState.theme_texture(path)
 		if tex == null:
@@ -365,7 +330,8 @@ func _draw_sakura_petals(tl: Vector2, size: Vector2, near: bool) -> void:
 			p - axis * radius,
 			p - normal * radius * 0.48])
 		var color := Color("ffd2e4", 0.62) if near else Color("f5b9d2", 0.34)
-		draw_colored_polygon(shape, color)
+		## 四個點直接畫，不用拆三角形（關卡後段座標很大時拆不出來，花瓣會不見），也比較省
+		draw_primitive(shape, PackedColorArray([color, color, color, color]), PackedVector2Array())
 
 
 ## 第三關：霓虹音樂祭，多層舞台視差與低干擾節拍燈光。
@@ -583,15 +549,6 @@ func _draw_rainy_ripples(tl: Vector2, size: Vector2) -> void:
 		draw_arc(p, radius * 0.52, 0.0, TAU, 20, Color(0.88, 0.60, 1.0, (1.0 - cycle) * 0.14), 1.0, true)
 
 
-func _draw_panorama(theme: Dictionary, tl: Vector2, size: Vector2, center: Vector2, dim: bool) -> void:
-	var tex := GameState.theme_texture(String(theme.get("bg_far", "")))
-	if tex == null:
-		return
-	var tint := Color(1, 1, 1, 0.78 if dim else 1.0)
-	## 全景也用鏡像捲，避免月亮／建築在接縫被切成兩半又往回抽
-	_blit_parallax(tex, tl, size, center, 0.22, "fill", tint, true)
-
-
 ## 天空等：整張跟著鏡頭鋪滿，月亮／主體永遠完整，不橫向拼貼
 func _blit_cover(tex: Texture2D, tl: Vector2, size: Vector2, center: Vector2,
 		factor: float, modulate: Color, ambient_offset: float = 0.0) -> void:
@@ -671,75 +628,14 @@ func _blit_parallax(tex: Texture2D, tl: Vector2, size: Vector2, center: Vector2,
 			draw_texture_rect(tex, Rect2(x, y, draw_w, draw_h), false, modulate)
 
 
-func _draw_equalizer(tl: Vector2, size: Vector2, center: Vector2, b: float, pulse: float, groove: float) -> void:
-	var factor := 0.15
-	var spacing := GameState.quality_float("bg_eq_spacing", 46.0)
-	var shift := center.x * (1.0 - factor)
-	var first := floori((tl.x - shift) / spacing) - 1
-	var last := ceili((tl.x + size.x - shift) / spacing) + 1
-	var far := GameState.color("far")
-	var eighth := floori(b * 2.0)
-	var base_y := tl.y + size.y * 0.8
-	for i in range(first, last):
-		var x := i * spacing + shift
-		var v := 0.25 + 0.75 * absf(sin(i * 1.7 + eighth * 2.3))
-		var h := (70.0 + 170.0 * v) * (0.45 + 0.55 * pulse) * (0.8 + 0.5 * groove)
-		draw_rect(Rect2(x, base_y - h, spacing * 0.62, h), Color(far, 0.55))
-		draw_rect(Rect2(x, base_y - h, spacing * 0.62, 4), Color(far.lerp(Color.WHITE, 0.4), 0.7))
-
-
-func _draw_spotlights(tl: Vector2, size: Vector2, b: float, pulse: float, edge: Color, detail: int) -> void:
-	var count := 3 if detail < 2 else 5
-	var downbeat := posmod(floori(b), Conductor.beats_per_measure) == 0
-	for i in count:
-		var base := tl + Vector2(size.x * (i + 0.5) / count, size.y + 30.0)
-		var sway := sin(b * PI * 0.5 + i * 1.3) * 0.45 * (1.0 if i % 2 == 0 else -1.0)
-		var dir := Vector2(sin(sway), -cos(sway))
-		var length := size.y * 1.5
-		var spread := 0.11
-		var tip_l := base + dir.rotated(-spread) * length
-		var tip_r := base + dir.rotated(spread) * length
-		var hue_shift := Color.from_hsv(fposmod(edge.h + i * 0.13, 1.0), 0.55, 1.0)
-		var a := 0.05 + 0.07 * pulse + (0.06 * pulse if downbeat else 0.0)
-		draw_colored_polygon(PackedVector2Array([base, tip_l, tip_r]),
-			Color(hue_shift, a))
-		if detail >= 2:
-			draw_colored_polygon(PackedVector2Array([base, base + dir.rotated(-spread * 0.4) * length, base + dir.rotated(spread * 0.4) * length]),
-				Color(hue_shift, a * 0.8))
-
-
-func _draw_ruins(tl: Vector2, size: Vector2, center: Vector2, pulse: float, detail: int) -> void:
-	var factor := 0.45
-	var spacing := 220.0 if detail == 0 else 170.0
-	var shift := center.x * (1.0 - factor)
-	var y_shift := (center.y - level_height * 0.5) * 0.3
-	var first := floori((tl.x - shift) / spacing) - 1
-	var last := ceili((tl.x + size.x - shift) / spacing) + 1
-	var mid := GameState.color("mid")
-	var edge := GameState.color("edge")
-	var base_y := tl.y + size.y + 20.0 - y_shift
-	for i in range(first, last):
-		var x := i * spacing + shift + _hash(i) * 60.0
-		var w := 40.0 + _hash(i + 50) * 60.0
-		var h := 160.0 + _hash(i + 99) * 260.0
-		draw_rect(Rect2(x, base_y - h, w, h + 400.0), mid)
-		if detail > 0:
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(x - 6, base_y - h), Vector2(x + w * 0.5, base_y - h - 26.0), Vector2(x + w + 6, base_y - h)]), mid)
-		var lit := posmod(i + floori(Conductor.song_beat), 3) == 0
-		var a := (0.25 + 0.75 * pulse) if lit else 0.12
-		draw_rect(Rect2(x + w * 0.5 - 3.0, base_y - h + 30.0, 6, 10), Color(edge, a))
-
-
 func _draw_motes(tl: Vector2, size: Vector2, center: Vector2, b: float, pulse: float, groove: float) -> void:
 	## 光點只跟鏡頭移動一點點（原本 0.8 轉身時會整片掃過螢幕，像雪糊到臉上）
 	var factor := 0.15
 	var shift := center.x * (1.0 - factor)
 	var base_count := 10 if quiet else GameState.quality_int("bg_motes", 36)
 	var count := base_count + (int(groove * 20.0) if not quiet and GameState.quality_int("detail", 2) >= 2 else 0)
-	## 素材主題光點稍少，避免蓋過手繪場景
-	if not GameState.theme_is_procedural():
-		count = mini(count, 18 if quiet else 22)
+	## 光點不要多到蓋過場景圖
+	count = mini(count, 18 if quiet else 22)
 	var edge := Color(0.85, 0.88, 0.92) if quiet else GameState.color("edge")
 	var drift := 3.0 if quiet else 12.0
 	for i in count:
