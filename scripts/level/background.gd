@@ -101,8 +101,11 @@ func _draw() -> void:
 
 	## 暗角：標題畫面加深
 	var vig := 0.55 if quiet else 0.18
-	draw_rect(Rect2(tl, Vector2(size.x, size.y * 0.14)), Color(0, 0, 0, vig * 0.65))
-	draw_rect(Rect2(tl + Vector2(0, size.y * 0.84), Vector2(size.x, size.y * 0.16)), Color(0, 0, 0, vig))
+	## 只有上緣往下淡出（讓上方的字好讀）；不能用整條同色的長方形，邊界會變成一條看得見的陰影
+	var top_h := Vector2(0, size.y * 0.2)
+	var dark := Color(0, 0, 0, vig)
+	draw_polygon(PackedVector2Array([tl, tl + Vector2(size.x, 0), tl + Vector2(size.x, 0) + top_h, tl + top_h]),
+		PackedColorArray([dark, dark, Color(0, 0, 0, 0), Color(0, 0, 0, 0)]))
 
 
 func _draw_art_layers(tl: Vector2, size: Vector2, center: Vector2, dim: bool) -> void:

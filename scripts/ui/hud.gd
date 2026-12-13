@@ -6,7 +6,7 @@ extends CanvasLayer
 
 const CONTROLS := [[["空白鍵"], "跳"], [["Shift"], "衝刺"], [["Esc"], "暫停"]]
 const PAD_CONTROLS := [[["×"], "跳"], [["R2"], "衝刺"], [["Options"], "暫停"]]
-const TIP_TIME := 6.0
+const TIP_TIME := 3.0
 const SAKURA_ROSE := Color("e6a0b7")
 const FESTIVAL_PINK := Color("ff61d5")
 ## 左上角唱片的半徑；連擊顯示的門檻（下面的小條是離下一個門檻還有多遠）
@@ -42,6 +42,8 @@ var _break_n: int = 0
 ## 倒下後的提示卡：一句指令（太短、太長、太早、太晚才有）
 var _tip: String = ""
 var _tip_timer: float = 0.0
+## 提示出現後已經開始倒數了：一出發就要收掉，不能留到跑的時候擋畫面
+var _tip_counted: bool = false
 
 
 func _ready() -> void:
@@ -83,6 +85,12 @@ func _process(delta: float) -> void:
 		_checkpoint_timer = maxf(0.0, _checkpoint_timer - delta)
 		_view.queue_redraw()
 	_tip_timer = maxf(0.0, _tip_timer - delta)
+	if _tip_timer > 0.0:
+		if start_count >= 0.0:
+			_tip_counted = true
+		elif _tip_counted:
+			_tip_timer = 0.0
+			_view.queue_redraw()
 	if GameState.deaths != _deaths_shown:
 		_deaths_shown = GameState.deaths
 		_death_bump = 1.0
@@ -137,6 +145,7 @@ func show_message(text: String, duration: float = 2.0) -> void:
 func show_tip(text: String) -> void:
 	_tip = text
 	_tip_timer = TIP_TIME
+	_tip_counted = false
 
 
 func show_checkpoint_notice() -> void:
@@ -353,19 +362,21 @@ func _draw_message(size: Vector2, edge: Color) -> void:
 		_view.draw_circle(Vector2(x0 + side * (120.0 * spread + 8.0), c.y), 4.0, Color(edge, a))
 
 
-## 倒下後的提示：淺色小卡，在節拍點上方
+## 倒下後的提示：半透明深色小卡，在節拍點上方；倒數最後一拍淡出，出發時已經不見
 func _draw_tip(safe: Rect2) -> void:
 	var t := TIP_TIME - _tip_timer
 	var a := minf(1.0, _tip_timer * 2.0) * minf(1.0, t * 4.0)
+	if start_count >= 0.0:
+		a *= clampf(start_count - 0.1, 0.0, 1.0)
 	var rise := 16.0 * (1.0 - ease(minf(1.0, t * 4.0), -2.0))
 	var bold := UiKit.font(0.25)
 	var w := 56.0 + UiKit.width_of(_tip, 19, bold) + 24.0
 	var box := Rect2(safe.get_center().x - w * 0.5, safe.end.y - 112.0 + rise, w, 52.0)
-	_round_rect(box, Color(UiKit.TEXT, 0.96 * a), 12)
+	_round_rect(box, Color(UiKit.NIGHT, 0.62 * a), 12)
 	var c := box.position + Vector2(31, 26)
-	_view.draw_arc(c, 10.5, 0.0, TAU, 32, Color(UiKit.PINK_DARK, a), 2.5, true)
-	_view.draw_polyline(PackedVector2Array([c + Vector2(0, -6), c, c + Vector2(4.5, 3)]), Color(UiKit.PINK_DARK, a), 2.5, true)
-	UiKit.text(_view, Vector2(box.position.x + 56.0, box.position.y + 33.0), -1, _tip, 19, Color(UiKit.INK, a), HORIZONTAL_ALIGNMENT_LEFT, bold)
+	_view.draw_arc(c, 10.5, 0.0, TAU, 32, Color(UiKit.MUTED, a), 2.5, true)
+	_view.draw_polyline(PackedVector2Array([c + Vector2(0, -6), c, c + Vector2(4.5, 3)]), Color(UiKit.MUTED, a), 2.5, true)
+	UiKit.text(_view, Vector2(box.position.x + 56.0, box.position.y + 33.0), -1, _tip, 19, Color(UiKit.TEXT, 0.9 * a), HORIZONTAL_ALIGNMENT_LEFT, bold)
 
 
 ## 重生、開場時站著倒數：還有幾拍出發（-1 = 沒有在數）

@@ -149,3 +149,25 @@ export async function mapmusic({ key, sleep, ev }) {
 	for (const c of ["ArrowRight", "KeyB", "KeyB", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft"]) await step(c);
 	await step("Enter", 5000);
 }
+// 校正畫面每一頁截圖（手機加 --mobile --dpr 2 --size 844,390）。點畫面用真正的觸控，晚 --late 毫秒；--ok x,y 最後點「完成」
+export async function calibshots({ key, sleep, shot, ev, cdp, med }) {
+	const o = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; }, late = Number(o("late", 0));
+	const W = await ev("innerWidth"), H = await ev("innerHeight");
+	const touch = async (x, y) => { await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x * W, y: y * H }] }); await sleep(40); await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+	// 下一拍（加上 late）的那一刻點下去；瀏覽器收到時離拍子多遠記在 __t
+	await ev(`window.__t=[];window.addEventListener("touchstart",(e)=>{const h=HeartAudio.heard()*2-(performance.now()-e.timeStamp)/500;__t.push((h-Math.round(h))*500)},true);0`);
+	const onBeat = async (x, y) => { await ev(`new Promise(r=>{const b=()=>HeartAudio.heard()*2-${late}/500,n=Math.floor(b()+0.1)+1,f=()=>b()>=n?r(0):setTimeout(f,1);f()})`); await touch(x, y); };
+	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(900); }
+	const [px, py] = o("pad", "0.23,0.5").split(",").map(Number);
+	await key("KeyO"); await sleep(1500); await shot("c0"); await touch(px, py); await sleep(1300); await shot("c1_count");
+	await ev("new Promise(r=>{const b0=Math.ceil(HeartAudio.heard()*2);const f=()=>HeartAudio.heard()*2>=b0+3?r(0):setTimeout(f,2);f()})"); await ev("__t.length=0;0");
+	for (let i = 0; i < 12; i++) { await onBeat(px, py); if (i === 6) { await shot("c2_tap"); } }
+	const t = JSON.parse(await ev("JSON.stringify(__t)")); console.log(`點在拍子後 ${med(t).toFixed(1)} ms（${t.map((x) => x.toFixed(0)).join(" ")}）`);
+	await sleep(3500); await shot("c3_result");
+	for (let i = 0; i < 5; i++) { await onBeat(px, py); } await sleep(300); await shot("c4_tested");
+	// --nudge x,y 連點 6 下微調再試打；--fix x,y 點「照我點的調」
+	const nu = o("nudge", "").split(",").map(Number), fx = o("fix", "").split(",").map(Number);
+	if (nu.length === 2) { for (let i = 0; i < 6; i++) { await touch(nu[0], nu[1]); await sleep(120); } await shot("c4a_nudged"); for (let i = 0; i < 5; i++) { await onBeat(px, py); } await sleep(300); await shot("c4b_off"); }
+	if (fx.length === 2) { await touch(fx[0], fx[1]); await sleep(400); await shot("c4c_fixed"); }
+	const p = o("ok", "").split(",").map(Number); if (p.length === 2) { await touch(p[0], p[1]); await sleep(1500); await shot("c5_after"); }
+}
