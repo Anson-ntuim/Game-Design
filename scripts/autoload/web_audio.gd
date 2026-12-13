@@ -39,6 +39,16 @@ func play(music: String, pos: float, length: float) -> void:
 	_js.play(music, pos, length)
 
 
+## 解碼好了沒
+func ready(music: String) -> bool:
+	return int(_js.state(music)) == 2
+
+
+## 從現在的位置換成另一首（淡出淡入）；沒有在播就回傳 false
+func swap(music: String, length: float, fade: float) -> bool:
+	return bool(_js.swap(music, length, fade))
+
+
 func pause() -> void:
 	_js.pause()
 

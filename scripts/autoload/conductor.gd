@@ -132,6 +132,9 @@ var _axis_down: Dictionary = {}
 var _stamp_beats: Dictionary = {}
 
 var _player: AudioStreamPlayer
+## 地圖上換歌時，舊的那首在這裡淡出
+var _old_player: AudioStreamPlayer
+var _swap_tween: Tween = null
 var _stream_length: float = 0.0
 var _loop_count: int = 0
 var _last_raw_position: float = 0.0
@@ -155,6 +158,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_player = AudioStreamPlayer.new()
 	add_child(_player)
+	_old_player = AudioStreamPlayer.new()
+	add_child(_old_player)
 	_output_latency = AudioServer.get_output_latency()
 	_web = WebAudio.create()
 	if _web != null:
@@ -172,6 +177,62 @@ func set_track(path: String) -> void:
 	_player.stream = stream
 	_stream_length = stream.get_length()
 	_use_path(path)
+
+
+## 選關地圖用：換成另一首，從同一個位置接下去（每首都是 120 BPM、32 秒一圈），拍子不中斷，舊的淡出、新的淡入。
+## 新歌還沒準備好（網頁版要先解碼）就先不換、回傳 false，之後再叫一次
+const SWAP_SEC := 0.35
+
+
+func swap_track(path: String) -> bool:
+	if path == _track:
+		return true
+	if not _running or paused or _await_audio_until > 0:
+		return false
+	var web_next := _web != null and _web.load_track(path)
+	if web_next and not _web.ready(path):
+		return false
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return true
+	## 兩首要由同一種播放器播才接得起來；接不起來就從頭播
+	if web_next != _web_on or (web_next and not _web.swap(path, stream.get_length(), SWAP_SEC)):
+		set_track(path)
+		start()
+		return true
+	_enable_loop(stream)
+	_load_melody(path)
+	_stream_length = stream.get_length()
+	_track = path
+	if _web_on:
+		_player.stream = stream
+		return true
+	var at := fposmod(_player.get_playback_position() + AudioServer.get_time_since_last_mix(), _stream_length)
+	_end_swap()
+	var next := _old_player
+	_old_player = _player
+	_player = next
+	_player.bus = _old_player.bus
+	_player.stream = stream
+	_player.volume_linear = 0.0
+	_player.play(at)
+	_last_raw_position = at
+	_seek_guard_until = Time.get_ticks_usec() + 150000
+	_swap_tween = create_tween().set_parallel()
+	_swap_tween.tween_property(_player, "volume_linear", 1.0, SWAP_SEC)
+	_swap_tween.tween_property(_old_player, "volume_linear", 0.0, SWAP_SEC)
+	_swap_tween.chain().tween_callback(_end_swap)
+	return true
+
+
+## 淡入淡出結束（或被打斷）：舊的停掉，新的回到正常音量
+func _end_swap() -> void:
+	if _swap_tween != null:
+		_swap_tween.kill()
+		_swap_tween = null
+	_old_player.stop()
+	_old_player.volume_linear = 1.0
+	_player.volume_linear = 1.0
 
 
 ## 從頭播放目前這首歌，拍子歸零
@@ -203,6 +264,7 @@ func stop() -> void:
 	_running = false
 	_phys_valid = false
 	paused = false
+	_end_swap()
 	_player.stop()
 	if _web != null:
 		_web.stop()
@@ -473,22 +535,14 @@ func _event_beat(table: Dictionary, action: StringName) -> float:
 	return beat_at_usec(usec) + press_lead() / sec_per_beat
 
 
-## 網頁版：按下之後要等「下一幀＋瀏覽器輸出延遲」（合計約 40～50 ms）才聽到自己打中的聲音。
-## 跟著音樂玩的人會把這個聲音對到拍子上，所以手會提早按；判定時把這段補回去，不然準的也會算成偏早、感覺判定太晚。
-## 只影響按下／放開的判定，畫面和音樂不動。只補一半左右：看畫面準時按的人、聽聲音提早按的人都要在 PERFECT（±50 ms）裡，
-## 全補的話準時按會被算成晚 45 ms。剩下的由自動微調（judge_adjust_ms）照每個人的習慣補。
-const WEB_FRAME_WAIT_SEC := 0.008
-const PRESS_LEAD_MAX_SEC := 0.02
-
-
+## 判定時把按下的時間挪多少秒：只有「照你平常按的早晚」學來的微調（GameState.judge_adjust_ms）。
+## 以前網頁版還會固定多加 20 ms（猜玩家會為了聽到打中的聲音而提早按），量起來剛好按在拍子上會被記成晚 22 ms，
+## PERFECT 變成早 72～晚 28 ms，看畫面按的人明明準卻一直拿 GOOD，所以拿掉了
 func press_lead() -> float:
-	var adjust := -GameState.judge_adjust_ms / 1000.0
-	if _web == null:
-		return adjust
-	return adjust + clampf(_output_latency + WEB_FRAME_WAIT_SEC, 0.0, PRESS_LEAD_MAX_SEC)
+	return -GameState.judge_adjust_ms / 1000.0
 
 
-## 校準用：這一下真正按在第幾拍（不含 press_lead；校準時按下去沒有聲音，不會提早按）
+## 校準用：這一下真正按在第幾拍（不含 press_lead）
 func press_audio_beat(action: StringName) -> float:
 	var usec: int = _press_usec.get(action, -1)
 	if usec < 0 or Time.get_ticks_usec() - usec > PRESS_FRESH_USEC:

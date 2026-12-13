@@ -9,7 +9,7 @@
 	if (window.HeartAudio) { return; }
 	var ctx = window.__heartCtx || null;   // index.html 的 head 片段先記下 Godot 自己的 AudioContext（音效和音樂同一條輸出）
 	var buffers = {}, loading = {};
-	var gain = null, src = null, cur = null;
+	var gain = null, src = null, srcGain = null, cur = null;
 	var keys = {};      // "down:Space" → 事件發生的時間（performance.now 的尺）
 	var touches = {};   // 同上，觸控用 id
 
@@ -64,7 +64,22 @@
 	}
 
 	function killSource() {
-		if (src) { try { src.stop(); } catch (e) { /* 還沒開始 */ } src.disconnect(); src = null; }
+		if (src) { try { src.stop(); } catch (e) { /* 還沒開始 */ } src.disconnect(); src = null; srcGain = null; }
+	}
+
+	// 從歌曲第 pos 秒、在時間 at 開始播；每首有自己的音量（srcGain），換歌時才能一個淡出一個淡入
+	function open(at, pos) {
+		var c = context();
+		src = c.createBufferSource();
+		src.buffer = buffers[cur.key];
+		src.loop = true;
+		src.loopStart = 0;
+		src.loopEnd = cur.len;
+		src.playbackRate.value = cur.rate;
+		srcGain = c.createGain();
+		src.connect(srcGain);
+		srcGain.connect(gain);
+		src.start(at, ((pos % cur.len) + cur.len) % cur.len);
 	}
 
 	function begin(pos) {
@@ -73,15 +88,8 @@
 		var c = context();
 		if (!gain) { gain = c.createGain(); gain.connect(c.destination); gain.gain.value = cur.vol; }
 		killSource();
-		src = c.createBufferSource();
-		src.buffer = buf;
-		src.loop = true;
-		src.loopStart = 0;
-		src.loopEnd = cur.len;
-		src.playbackRate.value = cur.rate;
-		src.connect(gain);
 		var at = c.currentTime + 0.03;
-		src.start(at, ((pos % cur.len) + cur.len) % cur.len);
+		open(at, pos);
 		cur.t0 = at;
 		cur.p0 = pos;
 		cur.playing = true;
@@ -107,6 +115,19 @@
 			cur = { key: key, len: len, rate: rate || 1, p0: pos, t0: 0, vol: cur ? cur.vol : 1, playing: false, waiting: true };
 			killSource();
 			if (buffers[key]) { begin(pos); }
+		},
+		// 換成另一首，從同一個位置接下去；時鐘（t0、p0）不動，拍子不會斷
+		swap: function (key, len, fade) {
+			if (!cur || !cur.playing || !src || !buffers[key]) { return false; }
+			var at = context().currentTime + 0.03, old = src;
+			srcGain.gain.cancelScheduledValues(0);
+			srcGain.gain.setTargetAtTime(0, at, fade / 4);
+			old.stop(at + fade * 1.5);
+			cur.key = key; cur.len = len;
+			open(at, cur.p0 + (at - cur.t0) * cur.rate);
+			srcGain.gain.setValueAtTime(0, at);
+			srcGain.gain.linearRampToValueAtTime(1, at + fade);
+			return true;
 		},
 		pause: function () { if (cur) { killSource(); cur.playing = false; cur.waiting = false; } },
 		resume: function (pos) { if (cur) { cur.p0 = pos; if (buffers[cur.key]) { begin(pos); } else { cur.waiting = true; } } },

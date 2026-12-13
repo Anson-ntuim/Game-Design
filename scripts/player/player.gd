@@ -547,11 +547,10 @@ func _release_rail(dt: float, ok: bool) -> void:
 	var r := rail
 	rail = null
 	r.set_carry(-1.0)
-	var off_ms := dt * 1000.0
+	## 放開的早晚不拿來調判定：手指放開的習慣和按下不一樣
 	if ok:
 		var verdict := "perfect" if absf(dt) <= minf(0.05, 0.5 * minf(GameState.judge_early(), GameState.judge_late())) * RAIL_RELEASE_SCALE else "good"
 		_hit_feedback(global_position, verdict, Vector2(0, -1), DashRail.COLOR)
-		GameState.log_timing(off_ms, off_ms, verdict)
 		GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 		r.released(true)
 		_air_dash = true
@@ -565,7 +564,6 @@ func _release_rail(dt: float, ok: bool) -> void:
 		GameState.play_sfx("miss", 0.0, -6.0)
 		_look.failed()
 		last_miss = {"what": "ring", "beat": Conductor.song_beat, "off": dt / Conductor.sec_per_beat}
-		GameState.log_timing(off_ms, off_ms, "miss")
 		velocity = Vector2.ZERO
 
 

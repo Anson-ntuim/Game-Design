@@ -106,8 +106,6 @@ const AUDIO_OFFSET_MAX := 300.0
 var _skin_textures: Dictionary = {}
 var _theme_textures: Dictionary = {}
 var level_index: int = 0
-## 上一次真的進去玩的關卡（-1＝還沒玩過）：選單放這一關的音樂，關掉遊戲再開也記得
-var last_played: int = -1
 ## 0~1，跟著音樂段落（4 小節）逐漸升高、段落開頭歸零，用來加強背景特效
 var groove: float = 0.0
 var _note_step: int = 0
@@ -214,6 +212,11 @@ static func _offset_key() -> String:
 	return "audio_offset_web3" if OS.has_feature("web") else "audio_offset_ms"
 
 
+## 網頁版舊的微調是搭配「固定多加 20 ms」學來的，不能沿用
+static func _judge_key() -> String:
+	return _offset_key() + ("_judge2" if OS.has_feature("web") else "_judge")
+
+
 ## 照這一關實際按的早晚，建議延遲要改多少毫秒（0 = 不用改）。
 ## 要按得夠多、夠穩，而且整體偏同一邊才建議；按錯的那幾下不算
 const SUGGEST_MIN_HITS := 14
@@ -317,17 +320,20 @@ func log_timing(press_ms: float, judge_ms: float, verdict: String) -> void:
 			_adapt_log.pop_front()
 	if timing_log.size() > 200:
 		timing_log.pop_front()
+	_adapt()
 
 
-## 自動對拍：校準值不準時，玩家會「每一下都偏同一邊」。倒下時看最近幾下（按錯的也算，只要離拍子不太遠），
-## 夠穩又明顯偏一邊，就把判定往玩家實際按的時機挪。忽早忽晚（只是沒按準）不會動；最多挪 ADAPT_LIMIT_MS。
+## 自動對拍：每個人（和每台螢幕、耳機）都會固定偏早或偏晚一點。邊玩邊看最近幾下，
+## 夠穩又偏同一邊，就把判定的正中央往玩家實際按的時機挪；忽早忽晚（只是沒按準）不會動。最多挪 ADAPT_LIMIT_MS。
 const ADAPT_HITS := 12
-const ADAPT_MIN_HITS := 8
+const ADAPT_MIN_HITS := 10
 const ADAPT_MAX_PRESS_MS := 180.0
-const ADAPT_MIN_MS := 15.0
+const ADAPT_MIN_MS := 8.0
 const ADAPT_MAX_SPREAD_MS := 25.0
-const ADAPT_LIMIT_MS := 40.0
+const ADAPT_LIMIT_MS := 60.0
+const ADAPT_STEP := 0.6
 var _adapt_log: Array[float] = []
+var _adapt_dirty: bool = false
 ## 判定額外挪多少（負＝判定變早）。只動判定，不動畫面和音樂：畫面也跟著動的話，看畫面按的人會一直追著跑
 var judge_adjust_ms: float = 0.0
 
@@ -338,10 +344,10 @@ func set_judge_adjust_ms(ms: float) -> void:
 	_save()
 
 
-## 回傳這次挪了幾毫秒（負＝判定變早），0 = 沒動
-func adapt_offset() -> float:
+## 打中或按錯之後叫：需要就挪一點。玩到一半不寫存檔（會卡一下），倒下或離開關卡時才存
+func _adapt() -> void:
 	if not persist_enabled or _adapt_log.size() < ADAPT_MIN_HITS:
-		return 0.0
+		return
 	var v := _adapt_log.duplicate()
 	v.sort()
 	var mid: float = v[v.size() / 2]
@@ -350,15 +356,20 @@ func adapt_offset() -> float:
 		dist.append(absf(e - mid))
 	dist.sort()
 	if absf(mid) < ADAPT_MIN_MS or dist[dist.size() / 2] > ADAPT_MAX_SPREAD_MS:
-		return 0.0
-	var change := clampf(judge_adjust_ms + mid * 0.8, -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS) - judge_adjust_ms
-	if absf(change) < 5.0:
-		return 0.0
-	set_judge_adjust_ms(judge_adjust_ms + change)
+		return
+	var before := judge_adjust_ms
+	judge_adjust_ms = clampf(before + mid * ADAPT_STEP, -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
+	_adapt_log.clear()
+	_adapt_dirty = true
 	## 先前的紀錄是用舊設定量的，換算成新設定，結算畫面的建議才不會重複修正
 	for e: Dictionary in timing_log:
-		e["press"] = float(e["press"]) - change
-	return change
+		e["press"] = float(e["press"]) - (judge_adjust_ms - before)
+
+
+func save_adapt() -> void:
+	if _adapt_dirty:
+		_adapt_dirty = false
+		_save()
 
 
 func reset_stats() -> void:
@@ -580,14 +591,6 @@ var persist_enabled: bool = true
 var demo_popups: bool = true
 
 
-## 進到關卡時記下來
-func mark_played(index: int) -> void:
-	if last_played == index:
-		return
-	last_played = index
-	_save()
-
-
 func _save() -> void:
 	if not persist_enabled:
 		return
@@ -598,13 +601,12 @@ func _save() -> void:
 	cfg.set_value("settings", "resolution_cap", auto_quality.cap_index)
 	cfg.set_value("settings", "quality_locked", auto_quality.locked)
 	cfg.set_value("settings", _offset_key(), audio_offset_ms)
-	cfg.set_value("settings", _offset_key() + "_judge", judge_adjust_ms)
+	cfg.set_value("settings", _judge_key(), judge_adjust_ms)
 	cfg.set_value("settings", _offset_key() + "_done", calibration_done)
 	cfg.set_value("settings", "calibration_done", calibration_done)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "screen_shake", screen_shake)
-	cfg.set_value("settings", "last_played", last_played)
 	for action: String in game_keys:
 		cfg.set_value("settings", "key_" + action, int(game_keys[action]))
 	for k: int in records:
@@ -643,7 +645,7 @@ func _load_records() -> void:
 	auto_quality.cap_index = clampi(int(cfg.get_value("settings", "resolution_cap", auto_quality.cap_index)), 0, AutoQuality.CAPS.size() - 1)
 	auto_quality.locked = bool(cfg.get_value("settings", "quality_locked", false))
 	audio_offset_ms = clampf(float(cfg.get_value("settings", _offset_key(), 0.0)), AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
-	judge_adjust_ms = clampf(float(cfg.get_value("settings", _offset_key() + "_judge", 0.0)), -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
+	judge_adjust_ms = clampf(float(cfg.get_value("settings", _judge_key(), 0.0)), -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
 	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
@@ -660,7 +662,6 @@ func _load_records() -> void:
 	## 第 4 版以前的關卡全部重新設計過，舊紀錄不再對應任何關卡
 	if version < 4:
 		return
-	last_played = _migrate_index(int(cfg.get_value("settings", "last_played", -1)), version)
 	## 下次存檔會把舊編號蓋掉，先留一份原本的
 	if version < SAVE_VERSION and persist_enabled and not FileAccess.file_exists(V4_BACKUP):
 		cfg.save(V4_BACKUP)

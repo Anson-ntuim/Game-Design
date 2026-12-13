@@ -7,7 +7,6 @@ extends Node2D
 ## 從遊戲裡「回選關」會直接進到選擇關卡（GameState 的 meta "home_screen"）。
 
 ## 還沒玩過任何一關時放的音樂；玩過之後放上一次玩的那一關的音樂
-const MENU_MUSIC := "res://assets/music/beat_loop.wav"
 const MAIN_SCENE := "res://scenes/main.tscn"
 ## 地圖每一段的場景：背景主題 → 由後往前的圖層
 const THUMBS := {
@@ -79,7 +78,7 @@ func _ready() -> void:
 	_view.gui_input.connect(_on_gui_input)
 
 	GameState.reset_stats()
-	Conductor.set_track(_menu_music())
+	Conductor.set_track(_map_music())
 	Conductor.start()
 	var tw := create_tween()
 	tw.tween_property(self, "_fade", 0.0, 0.6).set_ease(Tween.EASE_OUT)
@@ -90,10 +89,16 @@ func _ready() -> void:
 		_calibrator.closed.connect(_open_quality_picker)
 
 
-func _menu_music() -> String:
-	if GameState.last_played < 0:
-		return MENU_MUSIC
-	return String(LevelData.level_info(GameState.last_played)["music"])
+## 地圖上站在哪一關，就放那一關的歌（B side 和本關同一首）
+func _map_music() -> String:
+	return String(LevelData.level_info(_levels[_selected])["music"])
+
+
+## 走到定位才換，一路按過去時不會每一關都閃一下；校正延遲時放的是節拍器，不要動它
+func _follow_music() -> void:
+	if _starting or _overlay_open() or not _map.arrived():
+		return
+	Conductor.swap_track(_map_music())
 
 
 ## 停在哪一關就先讀哪一關，其他關接著慢慢讀（網頁版只讀選到的和下一關，省手機記憶體）
@@ -121,6 +126,7 @@ func _process(delta: float) -> void:
 	_input_lock = maxf(0.0, _input_lock - delta)
 	_bump = move_toward(_bump, 0.0, delta * 4.0)
 	_map.update(_levels[_selected], delta, _view.size)
+	_follow_music()
 	_skin_bump = move_toward(_skin_bump, 0.0, delta * 4.0)
 	_view.queue_redraw()
 	if _fade_out > 0.0:
