@@ -25,6 +25,8 @@ const NUDGE_MS := 5.0
 var first_run: bool = false
 
 var _view: Control
+## 手機版面（有觸控螢幕時）；電腦版是 null
+var _touch: CalibratorTouch = null
 var _phase: Phase = Phase.INTRO
 var _saved_ms: float = 0.0
 var _result_ms: float = 0.0
@@ -52,6 +54,8 @@ func _ready() -> void:
 	_opened_frame = Engine.get_process_frames()
 	_saved_ms = GameState.audio_offset_ms
 	_result_ms = _saved_ms
+	if TouchControls.wanted():
+		_touch = CalibratorTouch.new(self)
 	_view = Control.new()
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -210,6 +214,9 @@ func _on_gui_input(event: InputEvent) -> void:
 	if _age < INPUT_GRACE:
 		return
 	var mb := event as InputEventMouseButton
+	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _touch != null:
+		_touch_press(_touch.hit(mb.position), event, mb.position)
+		return
 	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		if _phase == Phase.RESULT and not _too_few:
 			if _again_rect().has_point(mb.position):
@@ -233,7 +240,29 @@ func _on_gui_input(event: InputEvent) -> void:
 		_tap(Conductor.tap_audio_beat(event))
 
 
+## 手機版面：點到的東西 → 做什麼
+func _touch_press(what: String, event: InputEvent, at: Vector2) -> void:
+	match what:
+		"start", "again":
+			_start()
+		"skip":
+			_skip()
+		"ok":
+			_commit()
+		"late":
+			_nudge(-NUDGE_MS)
+		"early":
+			_nudge(NUDGE_MS)
+		"fix":
+			_apply_tests()
+		"tap":
+			_touch.ripple(at)
+			_tap(Conductor.tap_audio_beat(event))
+
+
 func _process(delta: float) -> void:
+	if _touch != null:
+		_touch.process(delta)
 	_hit = move_toward(_hit, 0.0, delta * 4.0)
 	## 鼓聲在節拍器那首歌裡，這裡只管數到第幾下
 	var rb := floori(_raw_beat())
@@ -299,6 +328,9 @@ func _fix_rect() -> Rect2:
 
 
 func _on_view_draw() -> void:
+	if _touch != null:
+		_touch.draw(_view)
+		return
 	var size := _view.size
 	var c := size * 0.5
 	_view.draw_rect(Rect2(Vector2.ZERO, size), UiKit.NIGHT)
@@ -314,12 +346,9 @@ func _on_view_draw() -> void:
 				_line(size.y - 74, "先校正一次，節奏會比較準。之後隨時可以在「設定」的「聲音延遲」再調整", 15, UiKit.MUTED)
 			_line(size.y - 40, "Esc 跳過", 15, UiKit.MUTED)
 		Phase.COUNT_IN:
-			var left: int = clampi(_start_beat + COUNT_IN_BEATS - floori(_raw_beat()), 1, COUNT_IN_BEATS)
-			if _raw_beat() < float(_start_beat):
-				left = COUNT_IN_BEATS
 			_draw_drum(drum, 0.55, 0.0)
 			var p := Conductor.pulse(6.0)
-			var n := str(left)
+			var n := str(count_left())
 			var f := UiKit.title_font()
 			var fs := int(120 + 30 * p)
 			var w := f.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -381,6 +410,20 @@ func _draw_check_page(c: Vector2, drum: Vector2) -> void:
 	_line(size.y - 18, "Esc 取消（用原本的設定）", 13, UiKit.MUTED)
 
 
+## 預備：還有幾下開始
+func count_left() -> int:
+	return clampi(_start_beat + COUNT_IN_BEATS - floori(_raw_beat()), 1, COUNT_IN_BEATS)
+
+
+## 手機版的結果：中間已經有毫秒數字，這裡只說準不準
+func _verdict_touch() -> String:
+	if _unsteady and _tests.is_empty():
+		return "剛剛點得有點不穩，建議再測一次"
+	if absf(_result_ms) < 15.0:
+		return "你的聲音幾乎沒有延遲"
+	return "你的聲音有點%s，已經幫你對齊" % ("慢" if _result_ms > 0.0 else "快")
+
+
 ## 結果一句話：不講毫秒，講「快／慢」
 func _verdict() -> String:
 	var ms := _result_ms
@@ -401,8 +444,7 @@ func _line(y: float, s: String, size: int, col: Color) -> void:
 const DRUM_TEX := preload("res://assets/ui/drum.png")
 
 
-func _draw_drum(at: Vector2, alpha: float, hit: float) -> void:
-	var w := 210.0
+func _draw_drum(at: Vector2, alpha: float, hit: float, w: float = 210.0) -> void:
 	var h := w * float(DRUM_TEX.get_height()) / float(DRUM_TEX.get_width())
 	var squash := 1.0 - 0.12 * hit
 	var stretch := 1.0 + 0.05 * hit
@@ -411,7 +453,7 @@ func _draw_drum(at: Vector2, alpha: float, hit: float) -> void:
 	var rect := Rect2(Vector2(at.x - size.x * 0.5, at.y + h * 0.5 - size.y), size)
 	_view.draw_texture_rect(DRUM_TEX, rect, false, Color(1, 1, 1, alpha))
 	if hit > 0.0:
-		var r := 110.0 + (1.0 - hit) * 60.0
+		var r := w * (0.52 + (1.0 - hit) * 0.29)
 		var col := Color(0.55, 1.0, 0.7) if absf(_hit_err) <= 0.04 else UiKit.YELLOW
 		_view.draw_arc(Vector2(at.x, rect.position.y + h * 0.35), r, PI, TAU, 40, Color(col, hit), 4.0, true)
 
