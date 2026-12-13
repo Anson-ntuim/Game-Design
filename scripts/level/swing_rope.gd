@@ -18,7 +18,6 @@ const GRAB_BLEND := 0.15
 const LAUNCH_VX := 574.0
 const LAUNCH_VY := 1120.0
 const ROPE := Color(0.93, 0.86, 0.74)
-const SEAT := Color(0.98, 0.62, 0.36)
 const GLOW := Color(1.0, 0.9, 0.45)
 
 var length: float = 160.0
@@ -65,10 +64,6 @@ func nearest_peak(beat: float) -> float:
 
 func next_peak(beat: float) -> float:
 	return offset + period * ceilf((beat - offset) / period)
-
-
-func is_riding(p: Node) -> bool:
-	return _rider != null and _rider == p
 
 
 func _rider_pos(beat: float) -> Vector2:

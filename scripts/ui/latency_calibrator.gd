@@ -59,7 +59,6 @@ func _ready() -> void:
 	_view.draw.connect(_on_view_draw)
 	_view.gui_input.connect(_on_gui_input)
 	## 整首換成節拍器：鼓聲和遊戲音樂走同一條播放路徑、用同一個時鐘，量到的就是遊戲裡真正的延遲
-	Conductor.duck_target = 0.0
 	Conductor.play_calibration(true)
 
 
@@ -138,7 +137,7 @@ func _tap(raw: float) -> void:
 			_start()
 		Phase.TAPPING:
 			var beat := raw
-			var err := (beat - roundf(beat)) * Conductor.sec_per_beat / maxf(Conductor.rate, 0.01)
+			var err := (beat - roundf(beat)) * Conductor.sec_per_beat
 			_hit = 1.0
 			_hit_err = err - Conductor.user_offset
 			## 按下去不出聲：自己的按鍵聲會干擾對鼓聲的判斷
@@ -153,8 +152,8 @@ func _tap(raw: float) -> void:
 
 ## 確認頁的試按：用目前的設定（song_beat，已扣延遲）量早晚，只顯示不改設定
 func _test_tap(raw: float) -> void:
-	var b := raw - Conductor.user_offset * Conductor.rate / Conductor.sec_per_beat
-	var err := (b - roundf(b)) * Conductor.sec_per_beat / maxf(Conductor.rate, 0.01)
+	var b := raw - Conductor.user_offset / Conductor.sec_per_beat
+	var err := (b - roundf(b)) * Conductor.sec_per_beat
 	_hit = 1.0
 	_hit_err = err
 	if absf(err) <= MAX_ERR_SEC:
@@ -423,11 +422,6 @@ func _draw_speaker(at: Vector2) -> void:
 		at + Vector2(4, 18), at + Vector2(-6, 8), at + Vector2(-14, 8)]), col)
 	for i in 2:
 		_view.draw_arc(at + Vector2(6, 0), 12.0 + i * 9.0, -0.8, 0.8, 12, Color(col, col.a * (1.0 - i * 0.35) * (0.4 + 0.6 * _ping)), 3.0, true)
-
-
-func _draw_check(at: Vector2) -> void:
-	_view.draw_circle(at, 70.0, Color(UiKit.PINK, 0.95))
-	_view.draw_polyline(PackedVector2Array([at + Vector2(-30, 2), at + Vector2(-8, 24), at + Vector2(34, -22)]), UiKit.TEXT, 12.0, true)
 
 
 ## 8 個點：按到一下亮一個

@@ -76,9 +76,6 @@ function audio() { if (!ctx) ctx = new AudioContext(); return ctx; }
 
 async function init() {
   tracks = await (await fetch("/api/tracks")).json();
-  // 第五關的歌：遊戲的曲目清單還沒登記時也選得到（登記後不會重複）
-  for (const t of [{ name: "12 迴光返照", path: "assets/music/story/level12_finale.wav", id: "level12_finale" }])
-    if (!tracks.some(x => x.id === t.id)) tracks.push(t);
   for (const t of tracks) $("track").add(new Option(t.name, t.id));
   const want = new URLSearchParams(location.search).get("track") || "level12_finale";   // 第五關用 12 迴光返照（第四關 level11_collision、第三關 level06_drifting）
   $("track").value = (tracks.find(t => t.id === want) || tracks[0]).id;

@@ -9,7 +9,7 @@ const GRACE := 0.25
 
 var group_id: int = 0
 var period_beats: float = 2.0
-## 無旗關卡：段落對拍時整段往後挪幾拍（SectionSync 設定）
+## 段落對拍時整段往後挪幾拍（SectionSync 設定）
 var beat_shift: float = 0.0
 var size: Vector2 = Vector2(120, THICKNESS)
 var solid: bool = true

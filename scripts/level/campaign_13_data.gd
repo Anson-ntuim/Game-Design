@@ -1,6 +1,6 @@
 class_name Campaign13Data
 extends RefCounted
-## 新版第三關（配樂 06 疏遠）：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者打的 groove。
+## 第三關（配樂 06 疏遠）：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者打的 groove。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {

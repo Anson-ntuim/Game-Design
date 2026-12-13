@@ -207,9 +207,23 @@ func _draw_branch(ci: CanvasItem, level: int) -> void:
 	_disk(ci, full, r, UiKit.PINK_DARK, UiKit.TEXT if level == b_level else UiKit.PINK)
 	if branch < 0.6:
 		return
-	ci.draw_string(UiKit.title_font(), full + Vector2(-r, 14), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 38, UiKit.TEXT)
+	_record(ci, full, r - 6.0, level == b_level)
 	_badge(ci, full + Vector2(r * 0.72, -r * 0.72), b_level)
 	_label(ci, full + Vector2(0, r + 8), "B side", level == b_level)
+
+
+## B side 的牌子是一張黑膠唱片（翻到 B 面）。不寫「B」，才不會和右上角的評等 B 看混；選到時會轉
+func _record(ci: CanvasItem, c: Vector2, r: float, playing: bool) -> void:
+	ci.draw_circle(c, r, UiKit.INK, true, -1.0, true)
+	for k in 3:
+		ci.draw_arc(c, r * (0.88 - k * 0.15), 0.0, TAU, 48, Color(UiKit.TEXT, 0.16), 1.5, true)
+	## 兩道反光，看得出在轉
+	var turn := Conductor.song_beat * PI * 0.5 if playing else 0.0
+	for side: float in [0.0, PI]:
+		var a := turn + side - 0.9
+		ci.draw_arc(c, r * 0.72, a, a + 0.7, 12, Color(UiKit.TEXT, 0.4), r * 0.3, true)
+	ci.draw_circle(c, r * 0.42, UiKit.CYAN, true, -1.0, true)
+	ci.draw_circle(c, r * 0.1, UiKit.INK, true, -1.0, true)
 
 
 func _disk(ci: CanvasItem, c: Vector2, r: float, fill: Color, ring: Color) -> void:
@@ -290,5 +304,5 @@ func _draw_walker(ci: CanvasItem) -> void:
 	## 離關卡越遠越貼近路面，到了就站上圓牌
 	var off := absf(walk - roundf(walk)) * 2.0 if branch <= 0.0 else sin(branch * PI)
 	lift *= 1.0 - minf(1.0, off * 1.6)
-	var pose := Player.run_pose(Conductor.song_beat * 2.0) if _moving else Player.idle_pose(Conductor.song_beat)
-	Player.draw_skin(ci, GameState.skin, at - Vector2(0, lift), Vector2(1.55 * _facing, 1.55), 0.0, Color.WHITE, pose)
+	var pose := PlayerLook.run_pose(Conductor.song_beat * 2.0) if _moving else PlayerLook.idle_pose(Conductor.song_beat)
+	PlayerLook.draw_skin(ci, GameState.skin, at - Vector2(0, lift), Vector2(1.55 * _facing, 1.55), 0.0, Color.WHITE, pose)

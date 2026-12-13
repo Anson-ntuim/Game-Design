@@ -1,6 +1,6 @@
 class_name MoveDemo
 extends Node2D
-## 背景的動作示範牌（新版教學關，和第五關的音符展示牌同一類）：小角色跟著音樂、每 4 拍重演一次連招，
+## 背景的動作示範牌：小角色跟著音樂、每 4 拍重演一次連招，
 ## 用的是遊戲裡真的東西——真的黃色音符／衝刺環（外圈照拍子縮小）、真的地形畫法、角色真的跑／跳／最高點／落下／踩音符／衝刺動作；
 ## 下方是節拍條：四拍排成一條線，按鍵就放在該按的那一拍上，光點照拍子往右走，走到按鍵就停住、亮起來、跳出「按！」，
 ## 停一會兒再繼續——只有示範停，遊戲和音樂照常。
@@ -250,7 +250,7 @@ func _pose_at(t: float) -> Dictionary:
 					y = -JUMP_H * (1.0 - u * u)
 					pose = "apex_0" if u < 0.25 else "fall_0"
 	if pose == "":
-		pose = Player.run_pose(t)
+		pose = PlayerLook.run_pose(t)
 	return {"x": x, "y": y, "pose": pose, "dash": pose.begins_with("dash")}
 
 
@@ -499,7 +499,7 @@ func _draw_actor(ci: CanvasItem) -> void:
 	var flip := _flip_at(t)
 	if flip > 0.0:
 		var tilt := TAU * flip
-		var radius := Vector2.DOWN * Player.SKIN_HEIGHT * 0.5 * SCALE
-		Player.draw_skin(ci, -1, feet + radius.rotated(tilt) - radius, Vector2.ONE * SCALE, tilt, Color(1, 1, 1, alpha), "apex_0")
+		var radius := Vector2.DOWN * PlayerLook.SKIN_HEIGHT * 0.5 * SCALE
+		PlayerLook.draw_skin(ci, -1, feet + radius.rotated(tilt) - radius, Vector2.ONE * SCALE, tilt, Color(1, 1, 1, alpha), "apex_0")
 	else:
-		Player.draw_skin(ci, -1, feet, Vector2.ONE * SCALE, 0.0, Color(1, 1, 1, alpha), String(pose["pose"]))
+		PlayerLook.draw_skin(ci, -1, feet, Vector2.ONE * SCALE, 0.0, Color(1, 1, 1, alpha), String(pose["pose"]))

@@ -17,11 +17,11 @@
 """
 
 from sim_player import TILE, SPB, DASH_TIME, ground
-from design import show, TAP, FULL
+from design import notes_for, show, TAP, FULL
 from gen_level3 import RING_AHEAD
 from gen_level3 import (
     START, Chunk, Course, Gate, Laser, LASER_HALF, place_notes, place_pump_piston, place_crate,
-    feet_cross, x_at, solid_rect, beats_notes, notes_for, first_hit,
+    feet_cross, x_at, solid_rect, beats_notes, first_hit,
     MelodyPlatform, BeatPlatform, PatternSpike, FixedSpike,
 )
 from level_kit import flag_spec, ghost_for, ghost_points, demo_char
@@ -79,35 +79,6 @@ def contacts(sim):
             cur = None
     if cur is not None:
         out.append(tuple(cur))
-    return out
-
-
-def landing_contacts(sim, script):
-    """只留「真的要落地起跳／起點／終點」的站立區間。
-    黃音符／衝刺空中鏈途中擦到地面的短接觸不蓋島，避免「球底下還有一塊多餘平台」。"""
-    spans = contacts(sim)
-    if len(spans) <= 2:
-        return spans
-    jumps = [b for (b, k, _) in script if k == "jump"]
-    kept = [spans[0]]
-    for sp in spans[1:-1]:
-        _x0, _x1, b0, b1 = sp
-        ## 這段站立上有譜面起跳 → 需要平台
-        if any(b0 - 0.02 <= jb <= b1 + 0.12 for jb in jumps):
-            kept.append(sp)
-            continue
-        ## 明顯站住（超過大半拍）也可能是緩衝落點，保留
-        if b1 - b0 >= 0.55:
-            kept.append(sp)
-    kept.append(spans[-1])
-    ## 去重並維持左到右
-    out = []
-    for sp in kept:
-        if not out or sp[2] > out[-1][3] + 0.01:
-            out.append(sp)
-        else:
-            x0, x1, b0, b1 = out[-1]
-            out[-1] = (x0, max(x1, sp[1]), b0, max(b1, sp[3]))
     return out
 
 
@@ -265,7 +236,7 @@ def _floor_kinds(floor):
 
 
 ## 大音符一定要有意義：把它換成一般音符（地形不變）必須過不去（間隔要夠大，非跳高不可）。
-## 新版關卡打開（campaign.level11 起）；舊關卡保持原樣只印警告
+## campaign.level11 起打開，之前只印警告
 BIG_ORB_MUST_MATTER = False
 
 
@@ -284,8 +255,7 @@ def _check_big_orbs(course, name):
 
 
 ## 音符一定要有意義：任何一顆音符不踩，接下來就不能落在任何地板上（一定掉進坑裡）。
-## 新版關卡打開；舊關卡不檢查
-ORB_MUST_MATTER = False
+ORB_MUST_MATTER = True
 
 
 def _check_orbs_needed(course, name):

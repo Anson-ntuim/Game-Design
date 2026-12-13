@@ -1,6 +1,6 @@
 class_name UiKit
 extends RefCounted
-## 介面共用的畫法：字型、圓角卡片面板、按鍵小方塊、音符難度、關卡縮圖。
+## 介面共用的畫法：字型、圓角卡片面板、按鍵小方塊。
 ## 2026 改版（設計稿「Heart Beat UI 改版提案」）：月夜紫底、圓角卡片、粗框，
 ## 三個重點色對應三種動作：粉＝跳、青＝衝刺、黃＝音符。各場景主題不再各畫一種面板，統一用同一套卡片。
 ## 佈局依 game-ui-ux：錨在邊角 + 安全邊距（notch／圓角／過掃描），不要寫死貼邊座標。
@@ -23,17 +23,12 @@ const MUTED := Color("C9BEE8")
 const PANEL := Color(0.149, 0.102, 0.302, 0.9)
 const INK := Color("1A1036")
 const GOLD := YELLOW
-const FLOAT := CYAN
 const CUT := 12.0
 const KEY_H := 24.0
 ## 桌面／網頁至少留這圈；手機再疊 DisplayServer safe area
 const SAFE_PAD := 24.0
 
 static var _fonts: Dictionary = {}
-static var _minimaps: Dictionary = {}
-static var _soft_panel_style: StyleBoxFlat
-static var _sakura_panel_style: StyleBoxFlat
-static var _festival_panel_style: StyleBoxFlat
 
 
 ## 回傳 UI 可用矩形（已扣掉安全邊距），單位是目前 viewport 的 UI 座標
@@ -55,19 +50,6 @@ static func safe_rect(view_size: Vector2) -> Rect2:
 			pad_r = maxf(pad_r, (win.end.x - inner.end.x) * sx)
 			pad_b = maxf(pad_b, (win.end.y - inner.end.y) * sy)
 	return Rect2(pad_l, pad_t, view_size.x - pad_l - pad_r, view_size.y - pad_t - pad_b)
-
-
-static func gravity_label(strength: float) -> String:
-	if absf(strength - 2400.0) < 0.5:
-		return ""
-	if strength < 2400.0:
-		return "輕"
-	return ""
-
-
-## 0 = 正常、1 = 輕重力滿檔（給 HUD 浮力度條；第五關固定 1000）
-static func gravity_lightness(strength: float) -> float:
-	return clampf((2400.0 - strength) / (2400.0 - 1000.0), 0.0, 1.0)
 
 
 ## 字型檔固定 600 字重，標題用 embolden 加粗
@@ -101,25 +83,6 @@ static func display_font(weight: int = 700) -> Font:
 			fv.fallbacks = [font(0.9)]
 			_fonts[key] = fv
 	return _fonts[key]
-
-
-## 網頁字型是精簡子集：自訂歌檔名等未收錄的字改成 '.'，避免方框亂碼。
-## Web 上 Font.has_char 對缺字常回 true，改以 get_glyph_index != 0 判斷。
-static func safe_text(s: String, f: Font = null) -> String:
-	if s.is_empty():
-		return s
-	if f == null:
-		f = font()
-	var out := ""
-	for i in s.length():
-		var code := s.unicode_at(i)
-		if code == 10 or code == 13 or code == 9 or code == 32:
-			out += String.chr(code)
-		elif f.get_glyph_index(16, code, 0) != 0:
-			out += String.chr(code)
-		else:
-			out += "."
-	return out
 
 
 ## 用手把的時候，文字裡的按鍵名稱換成 PS5 手把的（× 跳、R2 衝刺、○ 返回）
@@ -167,23 +130,6 @@ static func bold_text(ci: CanvasItem, pos: Vector2, width: float, s: String, siz
 	ci.draw_string_outline(f, pos, s, align, width, size, o + 2, Color(INK, fill.a * 0.55))
 	ci.draw_string_outline(f, pos, s, align, width, size, o, Color(glow, glow.a * fill.a * 0.8))
 	ci.draw_string(f, pos, s, align, width, size, fill)
-
-
-## 圓角矩形的多邊形（舊名 chamfer 保留給既有呼叫：現在一律是圓角）；cut 決定圓角大小
-static func chamfer(rect: Rect2, cut: float = CUT) -> PackedVector2Array:
-	var r := minf(cut * 1.4, minf(rect.size.x, rect.size.y) * 0.5)
-	var pts := PackedVector2Array()
-	var corners := [
-		[Vector2(rect.end.x - r, rect.position.y + r), -PI * 0.5],
-		[Vector2(rect.end.x - r, rect.end.y - r), 0.0],
-		[Vector2(rect.position.x + r, rect.end.y - r), PI * 0.5],
-		[Vector2(rect.position.x + r, rect.position.y + r), PI],
-	]
-	for c: Array in corners:
-		for k in 6:
-			var a: float = float(c[1]) + PI * 0.5 * k / 5.0
-			pts.append((c[0] as Vector2) + Vector2(cos(a), sin(a)) * r)
-	return pts
 
 
 static var _card_style: StyleBoxFlat
@@ -238,7 +184,9 @@ static func menu_button(ci: CanvasItem, r: Rect2, label: String, primary: bool, 
 	text(ci, Vector2(r.position.x + 26, y), -1, label, size, Color(ink, alpha), HORIZONTAL_ALIGNMENT_LEFT, font(0.25))
 	if note != "":
 		var used := 26.0 + width_of(label, size, font(0.25)) + 16.0
-		text(ci, Vector2(r.position.x + used, r.get_center().y + 6), r.size.x - used - 24.0, note, 16,
+		var room := r.size.x - used - 24.0
+		var note_size := mini(16, floori(16.0 * (room - 4.0) / width_of(note, 16)))
+		text(ci, Vector2(r.position.x + used, r.get_center().y + 6), room, note, note_size,
 			Color(ink, 0.85 * alpha), HORIZONTAL_ALIGNMENT_RIGHT)
 	if on:
 		ci.draw_rect(Rect2(r.position.x - 18, r.position.y + 14, 5, r.size.y - 28), Color(YELLOW, alpha))
@@ -256,23 +204,9 @@ static func tag(ci: CanvasItem, pos: Vector2, label: String, alpha: float = 1.0)
 	return w
 
 
-## 舊的各場景主題面板：改版後統一成同一種卡片
-static func soft_panel(ci: CanvasItem, rect: Rect2, alpha: float = 1.0) -> void:
-	panel(ci, rect, LINE, 0.0, alpha)
-
-
-static func sakura_panel(ci: CanvasItem, rect: Rect2, alpha: float = 1.0, accent: float = 0.0) -> void:
-	panel(ci, rect, PINK, accent * 0.6, alpha)
-
-
-static func festival_panel(ci: CanvasItem, rect: Rect2, alpha: float = 1.0, accent: float = 0.0) -> void:
-	panel(ci, rect, PINK, accent * 0.6, alpha)
-
-
 ## 按鍵小方塊：pos 是左上角，回傳寬度
 static func keycap(ci: CanvasItem, pos: Vector2, label: String, edge: Color, alpha: float = 1.0,
-		size: int = 13, soft: bool = false, sakura: bool = false,
-		festival: bool = false) -> float:
+		size: int = 13) -> float:
 	var f := font()
 	label = _cap_text(label)
 	var w := maxf(KEY_H, width_of(label, size, f) + 14.0)
@@ -303,8 +237,7 @@ static func key_hints_width(items: Array, size: int = 13) -> float:
 
 ## y 是按鍵的上緣；align 決定 x 是左端、中央或右端
 static func key_hints(ci: CanvasItem, x: float, y: float, items: Array, edge: Color, alpha: float = 1.0,
-		align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER, size: int = 13,
-		soft: bool = false, sakura: bool = false, festival: bool = false) -> void:
+		align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER, size: int = 13) -> void:
 	var total := key_hints_width(items, size)
 	if align == HORIZONTAL_ALIGNMENT_CENTER:
 		x -= total * 0.5
@@ -312,18 +245,11 @@ static func key_hints(ci: CanvasItem, x: float, y: float, items: Array, edge: Co
 		x -= total
 	for it: Array in items:
 		for k: String in it[0]:
-			x += keycap(ci, Vector2(x, y), k, edge, alpha, size, soft, sakura, festival) + 4.0
+			x += keycap(ci, Vector2(x, y), k, edge, alpha, size) + 4.0
 		x += 4.0
 		var label := String(it[1])
-		var label_color := Color.WHITE
-		if soft:
-			label_color = Color("f6e7ee")
-		if sakura:
-			label_color = Color("fff0e8")
-		if festival:
-			label_color = Color("efeaff")
 		text(ci, Vector2(x, y + KEY_H * 0.5 + (size + 1) * 0.36), -1, label, size + 1,
-			Color(label_color, 0.78 * alpha))
+			Color(Color.WHITE, 0.78 * alpha))
 		x += width_of(label, size + 1) + 22.0
 
 
@@ -346,78 +272,3 @@ static func pill(ci: CanvasItem, pos: Vector2, label: String, fill: Color, ink: 
 	ci.draw_circle(pos + Vector2(w - r, r), r, fill)
 	ci.draw_string(f, Vector2(pos.x, pos.y + r + size * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, w, size, ink)
 	return w
-
-
-static func clear_minimaps() -> void:
-	_minimaps.clear()
-
-
-## 關卡縮圖：每格一個像素，地形白、平台半透明；回傳 {tex, cols, benches, goal}
-static func minimap(level: int) -> Dictionary:
-	if _minimaps.has(level):
-		return _minimaps[level]
-	var data := LevelData.build(level)
-	var grid: Array[String] = data["grid"]
-	var cols: int = data["width"]
-	var patterns: Dictionary = data["patterns"]
-	var img := Image.create(maxi(cols, 1), grid.size(), false, Image.FORMAT_RGBA8)
-	var benches: Array[int] = []
-	var goal := cols - 1
-	for r in grid.size():
-		var line := grid[r]
-		for c in line.length():
-			var ch := line[c]
-			var a := 0.0
-			match ch:
-				"#", "%":
-					a = 1.0
-				"=", "A", "B", "M", "m", "J":
-					a = 0.55
-				"^", "!", "?":
-					a = 0.35
-				"C":
-					benches.append(c)
-				"G":
-					goal = c
-				_:
-					var kind: String = patterns.get(ch, {}).get("kind", "")
-					if kind == "platform" or kind == "lift":
-						a = 0.55
-			if a > 0.0:
-				img.set_pixel(c, r, Color(1, 1, 1, a))
-	var info := {"tex": ImageTexture.create_from_image(img), "cols": cols, "benches": benches, "goal": goal}
-	_minimaps[level] = info
-	return info
-
-
-## 畫縮圖（只取地面附近的列，上面多是空的）；progress 0..1 以左的部分畫亮
-static func draw_minimap(ci: CanvasItem, level: int, rect: Rect2, edge: Color, alpha: float = 1.0,
-		progress: float = -1.0) -> void:
-	var info := minimap(level)
-	var tex: ImageTexture = info["tex"]
-	var cols := float(info["cols"])
-	var src := Rect2(0, 6, cols, tex.get_height() - 6)
-	ci.draw_rect(rect, Color(INK, 0.7 * alpha))
-	if progress < 0.0:
-		ci.draw_texture_rect_region(tex, rect, src, Color(edge.lerp(Color.WHITE, 0.25), 0.85 * alpha))
-	else:
-		var split := clampf(progress, 0.0, 1.0)
-		ci.draw_texture_rect_region(tex, rect, src, Color(1, 1, 1, 0.22 * alpha))
-		ci.draw_texture_rect_region(tex, Rect2(rect.position, Vector2(rect.size.x * split, rect.size.y)),
-			Rect2(src.position, Vector2(src.size.x * split, src.size.y)), Color(edge.lerp(Color.WHITE, 0.25), 0.95 * alpha))
-	for c: int in info["benches"]:
-		var x := rect.position.x + rect.size.x * c / cols
-		ci.draw_rect(Rect2(x - 1.5, rect.position.y + 2, 3, rect.size.y - 4), Color(GOLD, 0.85 * alpha))
-	var gx := rect.position.x + rect.size.x * float(info["goal"]) / cols
-	ci.draw_line(Vector2(gx, rect.end.y - 2), Vector2(gx, rect.position.y - 6), Color(1, 1, 1, alpha), 2.0)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(gx, rect.position.y - 6), Vector2(gx + 10, rect.position.y - 2),
-		Vector2(gx, rect.position.y + 2)]), Color(GOLD, alpha))
-	ci.draw_rect(rect, Color(edge, 0.35 * alpha), false, 1.0)
-
-
-## 「第一關　基礎教學」拆成 ["第一關", "基礎教學"]
-static func split_name(full: String) -> PackedStringArray:
-	var parts := full.split("　", false, 1)
-	if parts.size() < 2:
-		parts.append("")
-	return parts

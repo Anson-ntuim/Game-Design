@@ -1,6 +1,6 @@
 class_name Campaign10Data
 extends RefCounted
-## 新版第一關・教學（配樂 01 暗戀）：拍子、連跳、紅色尖刺、黃色音符、藍色衝刺環、消失的地板，再接 4／8／12／16 拍合奏。
+## 第一關・教學（配樂 01 暗戀）：拍子、連跳、紅色尖刺、黃色音符、藍色衝刺環、消失的地板，再接 4／8／12／16 拍合奏。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {

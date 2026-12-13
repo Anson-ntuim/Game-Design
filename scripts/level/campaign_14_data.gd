@@ -1,6 +1,6 @@
 class_name Campaign14Data
 extends RefCounted
-## 新版第三關 B side（配樂 06 疏遠）：同一個 groove 最密的小節，長音連著長音，加小音符。
+## 第三關 B side（配樂 06 疏遠）：同一個 groove 最密的小節，長音連著長音，加小音符。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {

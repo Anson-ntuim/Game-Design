@@ -1,6 +1,6 @@
 class_name DashRail
 extends Area2D
-## 長音橫條（衝刺測試關，和衝刺環比較用）：衝刺環是「短音」（點一下），長音橫條是「長音」（按住、放開）。
+## 長音橫條：衝刺環是「短音」（點一下），長音橫條是「長音」（按住、放開）。
 ## 原點 = 該按下衝刺那一刻角色所在的位置；end_local = 該放開那一刻的位置（可以是斜的，往上或往下滑）。
 ##   按下：前一拍起點外面有一圈往內縮，縮到起點圓牌上那一拍按住衝刺鍵（不往左畫線，才不會壓到前一顆音符）。
 ##         只看時機：角色在吸附範圍內（起點前後、上下 CATCH_HALF_H）按在判定窗內就會被吸上去。
@@ -75,8 +75,6 @@ func point_at(t: float) -> Vector2:
 
 ## beat 落在哪個 x 格的判定窗內（沒有回傳 -1）。格編號 = 從第 0 拍起算的半拍數
 func _slot_at(beat: float) -> int:
-	if GameState.free_rhythm():
-		return 0 if notes.contains("x") and _used_slot == -9999 else -1
 	var spb := Conductor.sec_per_beat
 	var n := notes.length()
 	var s0 := floori(beat * 2.0)
@@ -98,7 +96,7 @@ func consume(beat: float) -> float:
 	var s := _slot_at(beat)
 	_used_slot = s
 	_burst = 1.0
-	if s == -1 or GameState.free_rhythm():
+	if s == -1:
 		return 0.0
 	return (beat - s * 0.5) * Conductor.sec_per_beat
 
@@ -121,10 +119,6 @@ func set_carry(t: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if GameState.free_rhythm():
-		var p := get_tree().get_first_node_in_group("player") as Player
-		if p and p.is_on_floor():
-			_used_slot = -9999
 	var s := floori(Conductor.cue_beat * 2.0)
 	if s != _last_cue_slot and notes[posmod(s, notes.length())] == "x":
 		_last_cue_slot = s

@@ -291,10 +291,5 @@ def cap_holds(presses):
     return out
 
 
-def pos_at(sim, beat):
-    best = min(sim.log, key=lambda e: abs(e[0] - beat))
-    return best[1], best[2]
-
-
 def ground(l_tile, r_tile, top_row=16, bottom_row=20):
     return (l_tile * TILE, top_row * TILE, r_tile * TILE, bottom_row * TILE)

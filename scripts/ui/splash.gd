@@ -19,7 +19,6 @@ var _waiting_click: bool = false
 func _ready() -> void:
 	_view = Control.new()
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_view.size = get_viewport_rect().size
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -48,7 +47,6 @@ func _next() -> void:
 
 
 func _process(delta: float) -> void:
-	_view.size = get_viewport_rect().size
 	_t += delta
 	var dur := NOTICE_TIME if _phase == 0 else LOGO_TIME
 	if _phase == 0 and _waiting_click:
@@ -92,7 +90,7 @@ func _on_draw() -> void:
 			_view.draw_string(f, Vector2(c.x - tw * 0.5, ty), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 80, Color(UiKit.TEXT, a))
 		else:
 			## draw_skin 自己會設 transform，所以直接給腳的位置和縮放
-			Player.draw_skin(_view, 0, c + Vector2(0, 40), Vector2(4.0, 4.0) * s, 0.0, Color(1, 1, 1, a))
+			PlayerLook.draw_skin(_view, 0, c + Vector2(0, 40), Vector2(4.0, 4.0) * s, 0.0, Color(1, 1, 1, a))
 			var f := UiKit.title_font()
 			var title := GameState.GAME_TITLE
 			var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 88).x

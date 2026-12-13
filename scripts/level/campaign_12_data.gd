@@ -1,6 +1,6 @@
 class_name Campaign12Data
 extends RefCounted
-## 新版第二關 B side（配樂 原本節拍）：作者輸入的 groove 困難版，第 2、4 拍衝刺，加黃藍地板、鞦韆接力。
+## 第二關 B side（配樂 原本節拍）：作者輸入的 groove 困難版，第 2、4 拍衝刺，加黃藍地板、鞦韆接力。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {

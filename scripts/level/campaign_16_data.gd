@@ -1,6 +1,6 @@
 class_name Campaign16Data
 extends RefCounted
-## 新版第四關 B side（配樂 11 現實與分手）：groove 最密的小節加三連音，幾乎全程不落地。
+## 第四關 B side（配樂 11 現實與分手）：groove 最密的小節加三連音，幾乎全程不落地。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {

@@ -37,8 +37,8 @@ func load_track(music: String) -> bool:
 	return true
 
 
-func play(music: String, pos: float, length: float, rate: float) -> void:
-	_js.play(music, pos, length, rate)
+func play(music: String, pos: float, length: float) -> void:
+	_js.play(music, pos, length)
 
 
 func pause() -> void:
@@ -51,10 +51,6 @@ func resume(pos: float) -> void:
 
 func stop() -> void:
 	_js.stop()
-
-
-func set_rate(r: float) -> void:
-	_js.rate(r)
 
 
 func set_volume(v: float) -> void:

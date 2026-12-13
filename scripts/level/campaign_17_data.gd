@@ -1,6 +1,6 @@
 class_name Campaign17Data
 extends RefCounted
-## 新版第五關・最終關（配樂 12 迴光返照）：照作者打的 groove，四段 16 拍不落地，最後整首 64 拍連起來。
+## 第五關・最終關（配樂 12 迴光返照）：照作者打的 groove，四段 16 拍不落地，整首 64 拍連起來，最後兩段安可。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {
@@ -24,7 +24,7 @@ const PATTERNS: Dictionary = {
 
 const CHUNKS: Array[Dictionary] = [
 	{
-		"hint": "最終關・迴光返照\\n前四關的歌再走一遍，最後整首一口氣跑完",
+		"hint": "最終關・迴光返照",
 		"rows": [
 			"",
 			"",

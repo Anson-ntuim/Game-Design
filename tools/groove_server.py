@@ -1,7 +1,7 @@
 """律動輸入頁的小伺服器：python3 tools/groove_server.py（預設 port 8765），瀏覽器開 http://localhost:8765/
 
 - 靜態檔：整個專案資料夾（音樂從 assets/music 讀）
-- GET  /api/tracks          曲目清單（照 scripts/autoload/game_state.gd 的 TRACKS，名字和遊戲設定裡一樣）
+- GET  /api/tracks          曲目清單（assets/music 裡的歌）
 - GET  /api/groove?track=X  讀已存的律動（tools/grooves/X.json，沒有就回 {}）
 - POST /api/groove?track=X  存律動（JSON），Claude 之後從 tools/grooves/ 讀
 """
@@ -18,12 +18,19 @@ ROOT = Path(__file__).resolve().parent.parent
 GROOVES = ROOT / "tools" / "grooves"
 
 
+## 歌的中文名字；assets/music 裡多了新歌就加在這裡（沒加也選得到，名字會是檔名）
+NAMES = {
+    "beat_loop": "原本節拍", "level01_crush": "01 暗戀", "level02_pursuit": "02 追求", "level03_confession": "03 告白",
+    "level04_in_love_12-8": "04 熱戀 12/8", "level05_everyday": "05 日常", "level06_drifting": "06 疏遠",
+    "level07_reality": "07 現實", "level08_breakup": "08 分手", "level09_after": "09 之後", "level10_myself": "10 自己",
+    "level11_collision": "11 現實與分手", "level12_finale": "12 迴光返照",
+}
+
+
 def tracks():
-    src = (ROOT / "scripts" / "autoload" / "game_state.gd").read_text(encoding="utf-8")
-    out = []
-    for name, path in re.findall(r'\{"name": "([^"]+)", "path": "res://([^"]+)"\}', src):
-        out.append({"name": name, "path": path, "id": Path(path).stem})
-    return out
+    music = ROOT / "assets" / "music"
+    files = [music / "beat_loop.wav", *sorted((music / "story").glob("*.wav"))]
+    return [{"name": NAMES.get(f.stem, f.stem), "path": f.relative_to(ROOT).as_posix(), "id": f.stem} for f in files]
 
 
 def safe_id(track):

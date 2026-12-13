@@ -1,6 +1,6 @@
 class_name Campaign15Data
 extends RefCounted
-## 新版第四關（配樂 11 現實與分手）：照作者打的 groove，長音、音符、衝刺環、鞦韆連成長段。
+## 第四關（配樂 11 現實與分手）：照作者打的 groove，長音、音符、衝刺環、鞦韆連成長段。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {

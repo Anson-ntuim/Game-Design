@@ -1,6 +1,6 @@
 class_name Campaign11Data
 extends RefCounted
-## 新版第二關（配樂 原本節拍）：大音符、小音符、盪鞦韆，簡單串接後照作者輸入的跳點（第 1、2½、3½ 拍）做長串跑酷，夾消失平台和尖刺地板。
+## 第二關（配樂 原本節拍）：大音符、小音符、盪鞦韆，簡單串接後照作者輸入的跳點（第 1、2½、3½ 拍）做長串跑酷，夾消失平台和尖刺地板。
 ## 地形由 tools/campaign.py（tools/course_kit.py）的物理模擬算出。
 
 const PATTERNS: Dictionary = {

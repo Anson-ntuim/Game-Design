@@ -1,11 +1,15 @@
 """匯出網頁版並壓成 itch.io 可以直接上傳的 zip。
 
 用法：python3 tools/export_web.py [輸出資料夾] [--debug]（預設 build/web，zip 放在 build/heart_beat_web_latest.zip）
-依序：音樂轉 FLAC → 字型縮字 → Godot 匯入 → 匯出 → 檢查 → 壓縮。
+依序：音樂轉 FLAC → 字型縮字 → 複製一份專案、拿掉開發工具 → Godot 匯入 → 匯出 → 檢查 → 壓縮。
+開發用的 godot_ai 外掛不該給玩家，但直接從專案拿掉編輯器就不能用了，所以在暫時的副本裡拿掉再匯出，原本的專案不動。
+哪些素材、歌不要包進去寫在 export_presets.cfg 的 exclude_filter；關卡用到的歌沒包到這裡會報錯。
 itch.io 設定：Kind of project 選 HTML；勾 Mobile friendly、方向選 Landscape；不用勾 SharedArrayBuffer（沒有用多執行緒，手機才都開得起來）。"""
 
+import re
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -20,21 +24,47 @@ def run(*cmd):
         sys.exit("\n".join([" ".join(map(str, cmd)), *bad, r.stderr[-2000:]]))
 
 
+def copy_without_dev_tools(dest):
+    """複製專案（APFS 複本，不多佔空間），拿掉 godot_ai 外掛和它的自動載入"""
+    dest.mkdir()
+    skip = {"addons", "build", "docs", "tools", ".claude", ".agents", ".cursor"}
+    for f in ROOT.iterdir():
+        if f.name not in skip:
+            subprocess.run(["cp", "-Rc", f, dest / f.name], check=True)
+    p = dest / "project.godot"
+    text = p.read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^_mcp_game_helper=.*\n", "", text)
+    text = re.sub(r"(?m)^enabled=PackedStringArray\(.*godot_ai.*\n", "", text)
+    assert "godot_ai" not in text, "project.godot 裡還有 godot_ai"
+    p.write_text(text, encoding="utf-8")
+
+
+def check_pck(pck):
+    assert b"heart_audio.js" in pck, "播放器沒有包進去"
+    assert b"godot_ai" not in pck, "開發工具 godot_ai 被包進去了"
+    songs = set(re.findall(r'"music": "res://([^"]+)"', (ROOT / "scripts/level/level_data.gd").read_text(encoding="utf-8")))
+    for song in songs | {"assets/music/beat_loop.wav", "assets/music/calibration.wav"}:
+        flac = f"assets/music/web/{Path(song).stem}.flac"
+        assert flac.encode() in pck, f"{flac} 沒有包進去（看 export_presets.cfg 的 exclude_filter）"
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     out = Path(args[0]).resolve() if args else ROOT / "build/web"
     out.mkdir(parents=True, exist_ok=True)
     run(sys.executable, "tools/make_web_music.py")
     run(sys.executable, "tools/subset_font.py")
-    run(GODOT, "--headless", "--path", ROOT, "--import")
-    run(GODOT, "--headless", "--path", ROOT, "--export-debug" if "--debug" in sys.argv else "--export-release", "Web", out / "index.html")
+    with tempfile.TemporaryDirectory(prefix="heart_beat_export_") as tmp:
+        project = Path(tmp) / "project"
+        copy_without_dev_tools(project)
+        run(GODOT, "--headless", "--path", project, "--import")
+        run(GODOT, "--headless", "--path", project, "--export-debug" if "--debug" in sys.argv else "--export-release", "Web", out / "index.html")
     html = (out / "index.html").read_text(encoding="utf-8")
     assert "__heartCtx" in html, "index.html 少了 head 片段（export_presets.cfg 的 html/head_include）"
-    pck = (out / "index.pck").read_bytes()
-    assert b"heart_audio.js" in pck and b"beat_loop.flac" in pck, "播放器或 FLAC 沒有包進去"
+    check_pck((out / "index.pck").read_bytes())
     target = (ROOT / "build/heart_beat_web_latest.zip") if not args else out.with_suffix(".zip")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for f in sorted(out.iterdir()):
+        for f in sorted(out.glob("index.*")):
             z.write(f, f.name)
     print(f"{target}（{target.stat().st_size / 1e6:.1f} MB）")
 

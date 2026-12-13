@@ -1,6 +1,6 @@
 class_name DemoNotice
 extends CanvasLayer
-## 新版關卡：新動作的示範（MoveDemo）做成「彈出式視窗」——
+## 新動作的示範（MoveDemo）做成「彈出式視窗」——
 ## 角色走到教學段落前 NEAR_PX 時，整個遊戲和音樂一起暫停，畫面中間放大顯示示範動畫（示範用自己的時鐘照常播），
 ## 按空白鍵／Enter／點一下畫面就關掉、遊戲接著跑。每個示範整關只彈一次（倒下重生不會再彈）。
 ## 自動測試（GameState.demo_popups = false）不彈。

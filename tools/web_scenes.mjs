@@ -18,7 +18,7 @@ export async function loop({ sleep, ev, med, shot, key }) {
 		console.log(`第 ${i} 圈：音樂比一開始的拍子格晚 ${med(on.map((t) => (((t - base) % 0.25 + 0.375) % 0.25 - 0.125) * 1000)).toFixed(1)} ms（${on.length} 個起音）`);
 	}
 }
-// 選關地圖（停在新01）走到第 level 關（1 新01、2 新02、3 新02B、4 新03、5 新03B、6 新04、7 新04B、8 新05）：B side 要按 B 才出現
+// 選關地圖（停在1）走到第 level 關（1 1、2 2、3 2B、4 3、5 3B、6 4、7 4B、8 5）：B side 要按 B 才出現
 async function pick(key, sleep, level) {
 	const [col, b] = [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1], [3, 0], [3, 1], [4, 0]][Number(level) - 1];
 	for (let k = 0; k < col; k++) await key("ArrowRight");
@@ -30,7 +30,7 @@ async function enter({ key, sleep, shot }, level) {
 	// 開遊戲後直接就是選關地圖
 	await pick(key, sleep, level); await key("Enter"); await sleep(5000); await key("Enter"); await sleep(800); await shot("lv" + level);
 }
-// 進關卡：拍子、暫停兩次、幀率。--level 是選關畫面第幾張（1 新01、2 新02、3 新02B、4 新03、5 新03B）
+// 進關卡：拍子、暫停兩次、幀率。--level 是選關畫面第幾張（1 1、2 2、3 2B、4 3、5 3B）
 export async function play(t) {
 	const { key, sleep, sync, fps, ev, shot, med } = t;
 	const i = process.argv.indexOf("--level"); await enter(t, i > 0 ? process.argv[i + 1] : 4);
@@ -78,7 +78,7 @@ export async function quality(t) {
 	for (let i = 0; i < 5; i++) { await sleep(5000); console.log(`鎖 30 幀 ${(i + 1) * 5} 秒`, await size()); }
 	await ev("window.__slow=0"); await sleep(500);
 }
-// 進關那一刻和開跑後的順暢度（--level 同上，6 新04、7 新04B、8 新05）
+// 進關那一刻和開跑後的順暢度（--level 同上，6 4、7 4B、8 5）
 export async function smooth({ key, sleep, shot, ev, fps }) {
 	const i = process.argv.indexOf("--level"), level = i > 0 ? process.argv[i + 1] : 8;
 	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
