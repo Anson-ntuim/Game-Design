@@ -186,3 +186,29 @@ export async function credits({ key, sleep, shot }) {
 	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(1300); }
 	await shot("k0_menu"); await key("ArrowUp"); await sleep(300); await key("Enter"); await sleep(2600); await shot("k1_credits"); await key("Escape"); await sleep(1500); await shot("k2_back");
 }
+// 第一次玩的開場（先教跳是哪個鍵）。--mobile 時全部用真的觸控點，順便看放大後的按鈕（不要加 #all）
+export async function first({ key, sleep, shot, ev, cdp }) {
+	const mob = process.argv.includes("--mobile"), [w, h] = JSON.parse(await ev("JSON.stringify([innerWidth,innerHeight])")), k = Math.min(w / 1280, h / 720), H = h / k;
+	// x、y 用遊戲座標（最少 1280×720）；x 是負的就從右邊算
+	const tap = async (x, y, ms = 60) => { const p = { x: (x < 0 ? w / k + x : x) * k, y: y * k }; await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] }); await sleep(ms); await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+	const mid = w / k / 2;
+	await sleep(800); for (let i = 0; i < 2; i++) { await key("Escape"); await sleep(1500); }
+	await shot("f0_map");
+	if (mob) await tap(Math.min(mid + 500, w / k - 180), H - 105); else await key("Enter");
+	await sleep(3200); await shot("f1_intro");
+	if (mob) await tap(200, 400); else await key("KeyB");
+	await sleep(500); if (mob) await tap(-200, 400); else await key("Space");
+	await sleep(160); await shot("f2_jump"); await sleep(700);
+	if (mob) await tap(-200, 400); else await key("Space");
+	await sleep(1800); await shot("f3_demo"); await sleep(300);
+	if (mob) await tap(mid, 400); else await key("Space");
+	await sleep(900); await shot("f4_count"); await sleep(3500); if (mob) await tap(-200, 400); else await key("Space"); await sleep(120); await shot("f5_play");
+	if (!mob) return;
+	await tap(mid, 52); await sleep(800); await shot("f6_pause"); await tap(200, 210 + 330 + 46); await sleep(2600); await shot("f7_map");
+	await tap(-137, 78); await sleep(700); await shot("f8_settings"); await tap(200, 256); await sleep(700);
+	await tap(104, 80); await sleep(1500); await shot("f9_menu");
+	await tap(88 + 100, 580); await sleep(1500); await shot("fa_settings"); await key("Escape"); await sleep(500);
+	await tap(88 + 382, 460); await sleep(800); await shot("fb_guide"); await tap(-82, 66); await sleep(600);
+	await tap(88 + 382, 580); await sleep(1800); await shot("fc_credits"); await tap(mid, 300); await sleep(1500);
+	await tap(88 + 100, 460); await sleep(1600); await shot("fd_map"); await tap(Math.min(mid + 500, w / k - 180), H - 105); await sleep(3500); await shot("fe_again");
+}

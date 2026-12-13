@@ -97,13 +97,23 @@ func _draw_offset_tip(k: float) -> void:
 
 
 ## 結算畫面下方三個按鈕（選關／再玩一次／下一關）的位置；pos 落在哪一顆就回傳 0～2，都沒有回傳 -1（給觸控用）
+## 成績卡；手機的按鈕比較高，卡片跟著長一點
+func _card_rect() -> Rect2:
+	return Rect2(size.x - 96 - 520, 70, 520, 572) if TouchControls.wanted() else Rect2(size.x - 96 - 520, 90, 520, 520)
+
+
+func _button_rect(box: Rect2, i: int) -> Rect2:
+	var side := 20.0 if TouchControls.wanted() else 32.0
+	var h := 96.0 if TouchControls.wanted() else 56.0
+	var bw := (box.size.x - side * 2.0 - 20.0) / 3.0
+	return Rect2(box.position.x + side + i * (bw + 10.0), box.end.y - (h + side), bw, h)
+
+
 func button_at(pos: Vector2) -> int:
 	if _results.is_empty():
 		return -1
-	var box := Rect2(size.x - 96 - 520, 90, 520, 520)
-	var bw := (box.size.x - 64.0 - 20.0) / 3.0
 	for i in 3:
-		var r := Rect2(box.position.x + 32.0 + i * (bw + 10.0), box.end.y - 88, bw, 56)
+		var r := _button_rect(_card_rect(), i)
 		if r.grow(8.0).has_point(pos):
 			return i
 	return -1
@@ -200,7 +210,8 @@ func _draw_results(edge: Color) -> void:
 	## 成績卡：從右邊滑進來
 	var ck := _res_phase(RES_CARD, 0.4)
 	var slide := ease(ck, 0.25)
-	var box := Rect2(size.x - 96 - 520 + (1.0 - slide) * 620.0, 90, 520, 520)
+	var box := _card_rect()
+	box.position.x += (1.0 - slide) * 620.0
 	UiKit.panel(self, box, UiKit.PINK, 0.0, ck, 18.0, Color(UiKit.CARD, 0.97 * ck))
 	if ck <= 0.0:
 		return
@@ -298,18 +309,18 @@ func _draw_results(edge: Color) -> void:
 	var bk := _res_phase(RES_BUTTONS, 0.3)
 	if bk <= 0.0:
 		return
-	var bw := (box.size.x - 64.0 - 20.0) / 3.0
 	var labels := ["Esc　選關", "R　再玩一次", ("Enter　下一關" if _results["has_next"] else "Enter　選關")]
 	if TouchControls.wanted():
 		labels = ["選關", "再玩一次", "下一關" if _results["has_next"] else "選關"]
 	var hover := button_at(get_local_mouse_position()) if not TouchControls.wanted() else -1
 	for i in 3:
-		var r := Rect2(p.x + 32.0 + i * (bw + 10.0), box.end.y - 88 + (1.0 - ease(bk, 0.4)) * 20.0, bw, 56)
+		var r := _button_rect(box, i)
+		r.position.y += (1.0 - ease(bk, 0.4)) * 20.0
 		if i == 2:
-			UiKit.solid_button(self, r, labels[i], UiKit.PINK.lightened(0.12) if hover == i else UiKit.PINK, UiKit.PINK_DARK, 17, bk)
+			UiKit.solid_button(self, r, labels[i], UiKit.PINK.lightened(0.12) if hover == i else UiKit.PINK, UiKit.PINK_DARK, 26 if TouchControls.wanted() else 17, bk)
 		else:
 			UiKit.panel(self, r, UiKit.PINK, 1.0 if hover == i else 0.0, bk, 10.0, Color(UiKit.NIGHT, 0.9 * bk))
-			UiKit.text(self, Vector2(r.position.x, r.position.y + 35), r.size.x, labels[i], 16, Color(UiKit.TEXT, bk), HORIZONTAL_ALIGNMENT_CENTER)
+			UiKit.text(self, Vector2(r.position.x, r.get_center().y + 7), r.size.x, labels[i], 24 if TouchControls.wanted() else 16, Color(UiKit.TEXT, bk), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## 離下一個評等還差幾分，以及最有效的補分方向

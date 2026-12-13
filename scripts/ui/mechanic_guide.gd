@@ -84,10 +84,15 @@ const TAB_W := 150.0
 
 
 func _tab_rect(i: int) -> Rect2:
+	## 手機：分頁鈕加高加寬，標題不放，讓出位置
+	if TouchControls.wanted():
+		return Rect2((_bg.size.x - 200.0 * PAGES.size()) * 0.5 + i * 200.0 + 6, 24, 188, 76)
 	return Rect2((_bg.size.x - TAB_W * PAGES.size()) * 0.5 + i * TAB_W + 5, 84, TAB_W - 10, 38)
 
 
 func _close_rect() -> Rect2:
+	if TouchControls.wanted():
+		return Rect2(_bg.size.x - 40 - 84, 24, 84, 84)
 	return Rect2(_bg.size.x - 64 - 48, 32, 48, 48)
 
 
@@ -216,7 +221,8 @@ func _on_bg_draw() -> void:
 	var size := _bg.size
 	var edge := GameState.color("edge")
 	_bg.draw_rect(Rect2(Vector2.ZERO, size), Color(UiKit.NIGHT, 0.97))
-	UiKit.text(_bg, Vector2(0, 60), size.x, "怎麼玩", 34, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.9))
+	if not TouchControls.wanted():
+		UiKit.text(_bg, Vector2(0, 60), size.x, "怎麼玩", 34, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.9))
 	var cr := _close_rect()
 	UiKit.panel(_bg, cr, UiKit.PINK, 1.0 if cr.has_point(_bg.get_local_mouse_position()) else 0.0, 1.0, 10.0, UiKit.NIGHT)
 	for d: float in [-1.0, 1.0]:
@@ -227,7 +233,7 @@ func _on_bg_draw() -> void:
 		var hover := _tab_rect(i).has_point(_bg.get_local_mouse_position())
 		var r := _tab_rect(i).grow(2.0 * _bump) if on else _tab_rect(i)
 		UiKit.panel(_bg, r, UiKit.PINK, 1.0 if on or hover else 0.0, 1.0, 10.0, UiKit.PINK if on else UiKit.CARD)
-		UiKit.text(_bg, r.position + Vector2(0, r.size.y * 0.5 + 6), r.size.x, String(PAGES[i]["title"]), 17,
+		UiKit.text(_bg, r.position + Vector2(0, r.size.y * 0.5 + 6), r.size.x, String(PAGES[i]["title"]), 26 if TouchControls.wanted() else 17,
 			UiKit.INK if on else UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 
 	var cards: Array = PAGES[page]["cards"]

@@ -5,7 +5,7 @@ extends CanvasLayer
 ## 用 Input.action_press／action_release 模擬按鍵，遊戲其他地方不用改。多指同時按也可以（各指各算）。
 ## 只在有觸控螢幕的裝置顯示（或環境變數 HB_TOUCH=1，桌機測試用）；第一次碰到觸控也會自動打開。
 
-const PAUSE_R := 30.0
+const PAUSE_R := 40.0
 
 var _view: Control
 var _held: Dictionary = {}  ## 手指編號 → 動作名稱
@@ -36,7 +36,7 @@ func _exit_tree() -> void:
 
 
 func _pause_center() -> Vector2:
-	return Vector2(_view.size.x * 0.5, 34.0)
+	return Vector2(_view.size.x * 0.5, 52.0)
 
 
 func _action_at(pos: Vector2) -> String:
@@ -48,7 +48,7 @@ func _action_at(pos: Vector2) -> String:
 			return "up"
 		var i := results.button_at(pos)
 		return ["back", "restart", "confirm"][i] if i >= 0 else ""
-	if pos.distance_to(_pause_center()) <= PAUSE_R + 10.0:
+	if pos.distance_to(_pause_center()) <= PAUSE_R + 14.0:
 		return "back"
 	return "dash" if pos.x < _view.size.x * 0.5 else "jump"
 
@@ -91,7 +91,7 @@ func _on_draw() -> void:
 	if main and bool(main.get("_completed")):
 		return
 	var size := _view.size
-	var r := minf(70.0, size.y * 0.11)
+	var r := minf(104.0, size.x * 0.11)
 	var y := size.y - r - 28.0
 	_draw_button(Vector2(r + 36.0, y), r, "衝刺", UiKit.CYAN, _flash["dash"])
 	_draw_button(Vector2(size.x - r - 36.0, y), r, "跳", UiKit.PINK, _flash["jump"])
@@ -99,12 +99,13 @@ func _on_draw() -> void:
 	var pc := _pause_center()
 	_view.draw_circle(pc, PAUSE_R, Color(UiKit.NIGHT, 0.55))
 	_view.draw_arc(pc, PAUSE_R, 0.0, TAU, 32, Color(UiKit.TEXT, 0.5), 2.0, true)
-	for dx: float in [-6.0, 6.0]:
-		_view.draw_rect(Rect2(pc.x + dx - 3.0, pc.y - 10.0, 6.0, 20.0), Color(UiKit.TEXT, 0.85))
+	for dx: float in [-8.0, 8.0]:
+		_view.draw_rect(Rect2(pc.x + dx - 4.0, pc.y - 14.0, 8.0, 28.0), Color(UiKit.TEXT, 0.85))
 
 
 ## 半透明圓鈕：平常淡淡的，按下去亮一下
 func _draw_button(c: Vector2, r: float, label: String, col: Color, flash: float) -> void:
 	_view.draw_circle(c, r, Color(col, 0.16 + 0.35 * flash))
 	_view.draw_arc(c, r, 0.0, TAU, 48, Color(col, 0.55 + 0.4 * flash), 3.0, true)
-	UiKit.text(_view, Vector2(c.x - r, c.y + 9), r * 2.0, label, 24, Color(UiKit.TEXT, 0.85), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
+	## 字放在圈的下半部（地面的高度），不會蓋到站在起點的角色
+	UiKit.text(_view, Vector2(c.x - r, c.y + r * 0.72), r * 2.0, label, 34, Color(UiKit.TEXT, 0.85), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
