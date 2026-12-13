@@ -97,7 +97,14 @@ const PAD_CAPS := {"Q": "L1", "E": "R1", "H": "△", "B": "□", "O": "R3"}
 
 
 static func key_text(s: String) -> String:
-	if not GameState.using_pad or TouchControls.wanted():
+	if TouchControls.wanted():
+		return s
+	if not GameState.using_pad:
+		## 玩家改過按鍵：文字裡的空白鍵、Shift 換成現在的鍵
+		if not GameState.default_keys():
+			s = s.replace("按空白鍵", "按 " + GameState.key_name("jump")).replace("空白鍵", GameState.key_name("jump"))
+			for w: String in ["C／Shift", "C 或 Shift", "Shift"]:
+				s = s.replace(w, GameState.key_name("dash"))
 		return s
 	for w: Array in PAD_WORDS:
 		s = s.replace(w[0], w[1])
@@ -105,7 +112,7 @@ static func key_text(s: String) -> String:
 
 
 static func _cap_text(s: String) -> String:
-	return PAD_CAPS.get(s, key_text(s)) if GameState.using_pad and not TouchControls.wanted() else s
+	return PAD_CAPS.get(s, key_text(s)) if GameState.using_pad and not TouchControls.wanted() else key_text(s)
 
 
 static func width_of(s: String, size: int, f: Font = null) -> float:

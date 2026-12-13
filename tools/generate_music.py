@@ -1,15 +1,18 @@
 """產生遊戲用的 120 BPM 循環配樂（16 小節、4 個段落，每段 4 小節）。
 
 用法：python3 tools/generate_music.py
-輸出：assets/music/beat_loop.wav
+      python3 tools/generate_music.py --notes-only（只重出旋律表，不動 wav；現在的 wav 是另外編曲過的版本，不要蓋掉）
+輸出：assets/music/beat_loop.wav 和 beat_loop.notes.json（遊戲的跳躍音高照它彈）
 
 段落與 Conductor.measures_per_section = 4 對齊，畫面配色會在每段開頭切換。
 大鼓每一拍都有，作為玩家跟拍的主要依據。
 """
 
+import json
 import math
 import random
 import struct
+import sys
 import wave
 from pathlib import Path
 
@@ -87,6 +90,25 @@ MELODY = [
     [74, None, 71, 67, None, 71, 74, 79],
 ]
 ARP = [[69, 72, 76, 81], [65, 69, 72, 77], [67, 72, 76, 79], [67, 71, 74, 79]]
+
+
+def write_notes():
+    """每半拍一顆：第 1、2、4 段是主旋律（第 1 段音樂還沒有旋律，由玩家彈出來），第 3 段是音樂當下的琶音。
+    休止延用前一顆；第 4 段音樂高八度，這裡留在原本的高度，按鍵音才不會太尖"""
+    notes = []
+    for m in range(MEASURES):
+        chord = m % 4
+        notes += [ARP[chord][s * 2 % 4] for s in range(8)] if m // 4 == 2 else MELODY[chord]
+    for i, n in enumerate(notes):
+        if n is None:
+            notes[i] = notes[i - 1]
+    out = Path(__file__).resolve().parent.parent / "assets" / "music" / "beat_loop.notes.json"
+    out.write_text(json.dumps({"beats": MEASURES * 4, "steps_per_beat": 2, "notes": notes}), encoding="utf-8")
+
+
+write_notes()
+if "--notes-only" in sys.argv:
+    sys.exit()
 
 for m in range(MEASURES):
     section = m // 4

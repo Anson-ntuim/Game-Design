@@ -77,7 +77,7 @@ const PALETTES: Array[Dictionary] = [
 ]
 
 var deaths: int = 0
-## 這一趟打中幾次 perfect／good（音符、衝刺環、鞦韆放手）
+## 打中幾次 perfect／good（音符、衝刺環、鞦韆放手、長音按下和放開）；倒下重來的段落只算過關那次（main.gd 的 _drop_hits_after）
 var perfects: int = 0
 var goods: int = 0
 ## 連擊：連續打中（perfect 或 good）幾次；按錯拍、放錯手、倒下就歸零
@@ -106,6 +106,8 @@ const AUDIO_OFFSET_MAX := 300.0
 var _skin_textures: Dictionary = {}
 var _theme_textures: Dictionary = {}
 var level_index: int = 0
+## 上一次真的進去玩的關卡（-1＝還沒玩過）：選單放這一關的音樂，關掉遊戲再開也記得
+var last_played: int = -1
 ## 0~1，跟著音樂段落（4 小節）逐漸升高、段落開頭歸零，用來加強背景特效
 var groove: float = 0.0
 var _note_step: int = 0
@@ -206,9 +208,10 @@ static func _quality_key() -> String:
 	return "quality_web2" if OS.has_feature("web") else "quality"
 
 
-## 網頁版換了新的時鐘，以前校正的數字不能沿用（那是補舊時鐘的誤差），所以另外存一格、請玩家重新校正
+## 網頁版的時鐘直接問瀏覽器「耳朵聽到第幾秒」，量起來差不到 3 ms。以前的數字不能沿用，所以另外存一格：
+## web2 那格混進了自動微調（曾把畫面一起挪早約 50 ms），和後來加的按鍵補償重複，畫面、音樂、判定會對不起來
 static func _offset_key() -> String:
-	return "audio_offset_web2" if OS.has_feature("web") else "audio_offset_ms"
+	return "audio_offset_web3" if OS.has_feature("web") else "audio_offset_ms"
 
 
 ## 照這一關實際按的早晚，建議延遲要改多少毫秒（0 = 不用改）。
@@ -323,7 +326,7 @@ const ADAPT_MIN_HITS := 8
 const ADAPT_MAX_PRESS_MS := 180.0
 const ADAPT_MIN_MS := 15.0
 const ADAPT_MAX_SPREAD_MS := 25.0
-const ADAPT_LIMIT_MS := 80.0
+const ADAPT_LIMIT_MS := 40.0
 var _adapt_log: Array[float] = []
 ## 判定額外挪多少（負＝判定變早）。只動判定，不動畫面和音樂：畫面也跟著動的話，看畫面按的人會一直追著跑
 var judge_adjust_ms: float = 0.0
@@ -577,6 +580,14 @@ var persist_enabled: bool = true
 var demo_popups: bool = true
 
 
+## 進到關卡時記下來
+func mark_played(index: int) -> void:
+	if last_played == index:
+		return
+	last_played = index
+	_save()
+
+
 func _save() -> void:
 	if not persist_enabled:
 		return
@@ -593,6 +604,9 @@ func _save() -> void:
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "screen_shake", screen_shake)
+	cfg.set_value("settings", "last_played", last_played)
+	for action: String in game_keys:
+		cfg.set_value("settings", "key_" + action, int(game_keys[action]))
 	for k: int in records:
 		for key: String in records[k]:
 			cfg.set_value("level_%d" % k, key, records[k][key])
@@ -634,12 +648,19 @@ func _load_records() -> void:
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
 	screen_shake = bool(cfg.get_value("settings", "screen_shake", false))
+	for action: String in DEFAULT_KEYS:
+		var key := int(cfg.get_value("settings", "key_" + action, DEFAULT_KEYS[action]))
+		game_keys[action] = key if KEYS.has(key) else DEFAULT_KEYS[action]
+	if game_keys["jump"] == game_keys["dash"]:
+		game_keys = DEFAULT_KEYS.duplicate()
+	_apply_keys()
 	records.clear()
 	boards.clear()
 	var version := int(cfg.get_value("settings", "level_order_version", 1))
 	## 第 4 版以前的關卡全部重新設計過，舊紀錄不再對應任何關卡
 	if version < 4:
 		return
+	last_played = _migrate_index(int(cfg.get_value("settings", "last_played", -1)), version)
 	## 下次存檔會把舊編號蓋掉，先留一份原本的
 	if version < SAVE_VERSION and persist_enabled and not FileAccess.file_exists(V4_BACKUP):
 		cfg.save(V4_BACKUP)
@@ -687,8 +708,11 @@ func _setup_input() -> void:
 	_add_action("up", [KEY_UP, KEY_W], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_LEFT_Y, -1.0]])
 	_add_action("down", [KEY_DOWN, KEY_S], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_LEFT_Y, 1.0]])
 	## PS5 手把：× 跳、R2 衝刺（長音＝按住 R2，到尾端放開）
-	_add_action("jump", [KEY_SPACE], [JOY_BUTTON_A])
-	_add_action("dash", [KEY_C, KEY_SHIFT, KEY_L], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_add_action("jump", [], [JOY_BUTTON_A])
+	_add_action("dash", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_apply_keys()
+	## 選單的確定鍵固定是空白鍵和 Enter：跳改成方向鍵之類的也不會一移動就選下去
+	_add_action("ok", [KEY_SPACE], [JOY_BUTTON_A])
 	_add_action("restart", [KEY_R], [JOY_BUTTON_BACK])
 	_add_action("confirm", [KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_START])
 	## PS5 手把：○ 返回。遊戲中 ○ 不暫停（離 ✕ 太近、容易誤按），用 Options 鍵
@@ -715,6 +739,78 @@ func note_device(event: InputEvent) -> void:
 		using_pad = true
 	elif event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch:
 		using_pad = false
+
+
+## 可以拿來當「跳」「衝刺」的鍵：鍵 → [畫面上的名字, 瀏覽器的 KeyboardEvent.code]。
+## Esc、Enter、R 有固定用途；Ctrl、Alt、Cmd、Tab、F1～F12 會跟瀏覽器或系統的快速鍵打架，都不開放
+const KEYS := {
+	KEY_SPACE: ["空白鍵", ["Space"]], KEY_SHIFT: ["Shift", ["ShiftLeft", "ShiftRight"]],
+	KEY_LEFT: ["←", ["ArrowLeft"]], KEY_RIGHT: ["→", ["ArrowRight"]], KEY_UP: ["↑", ["ArrowUp"]], KEY_DOWN: ["↓", ["ArrowDown"]],
+	KEY_A: ["A", ["KeyA"]], KEY_B: ["B", ["KeyB"]], KEY_C: ["C", ["KeyC"]], KEY_D: ["D", ["KeyD"]],
+	KEY_E: ["E", ["KeyE"]], KEY_F: ["F", ["KeyF"]], KEY_G: ["G", ["KeyG"]], KEY_H: ["H", ["KeyH"]],
+	KEY_I: ["I", ["KeyI"]], KEY_J: ["J", ["KeyJ"]], KEY_K: ["K", ["KeyK"]], KEY_L: ["L", ["KeyL"]],
+	KEY_M: ["M", ["KeyM"]], KEY_N: ["N", ["KeyN"]], KEY_O: ["O", ["KeyO"]], KEY_P: ["P", ["KeyP"]],
+	KEY_Q: ["Q", ["KeyQ"]], KEY_S: ["S", ["KeyS"]], KEY_T: ["T", ["KeyT"]], KEY_U: ["U", ["KeyU"]],
+	KEY_V: ["V", ["KeyV"]], KEY_W: ["W", ["KeyW"]], KEY_X: ["X", ["KeyX"]], KEY_Y: ["Y", ["KeyY"]],
+	KEY_Z: ["Z", ["KeyZ"]],
+	KEY_1: ["1", ["Digit1"]], KEY_2: ["2", ["Digit2"]], KEY_3: ["3", ["Digit3"]], KEY_4: ["4", ["Digit4"]],
+	KEY_5: ["5", ["Digit5"]], KEY_6: ["6", ["Digit6"]], KEY_7: ["7", ["Digit7"]], KEY_8: ["8", ["Digit8"]],
+	KEY_9: ["9", ["Digit9"]], KEY_0: ["0", ["Digit0"]],
+	KEY_COMMA: [",", ["Comma"]], KEY_PERIOD: [".", ["Period"]], KEY_SLASH: ["/", ["Slash"]],
+	KEY_SEMICOLON: [";", ["Semicolon"]], KEY_APOSTROPHE: ["'", ["Quote"]], KEY_BACKSLASH: ["\\", ["Backslash"]],
+	KEY_KP_1: ["數字鍵盤 1", ["Numpad1"]], KEY_KP_2: ["數字鍵盤 2", ["Numpad2"]], KEY_KP_3: ["數字鍵盤 3", ["Numpad3"]],
+	KEY_KP_4: ["數字鍵盤 4", ["Numpad4"]], KEY_KP_5: ["數字鍵盤 5", ["Numpad5"]], KEY_KP_6: ["數字鍵盤 6", ["Numpad6"]],
+	KEY_KP_7: ["數字鍵盤 7", ["Numpad7"]], KEY_KP_8: ["數字鍵盤 8", ["Numpad8"]], KEY_KP_9: ["數字鍵盤 9", ["Numpad9"]],
+	KEY_KP_0: ["數字鍵盤 0", ["Numpad0"]],
+}
+const DEFAULT_KEYS := {"jump": KEY_SPACE, "dash": KEY_SHIFT}
+## 衝刺用預設的 Shift 時，這兩個鍵也可以
+const DASH_EXTRA := [KEY_C, KEY_L]
+var game_keys: Dictionary = DEFAULT_KEYS.duplicate()
+
+
+## 換鍵；另一個動作正在用這個鍵就兩個對調。不能用的鍵回傳 false
+func set_game_key(action: String, key: int) -> bool:
+	if not KEYS.has(key):
+		return false
+	var other := "dash" if action == "jump" else "jump"
+	if int(game_keys[other]) == key:
+		game_keys[other] = game_keys[action]
+	game_keys[action] = key
+	_apply_keys()
+	_save()
+	return true
+
+
+func default_keys() -> bool:
+	return game_keys == DEFAULT_KEYS
+
+
+## 文字裡的按鍵名稱。改過鍵以後空白鍵寫 Space、Shift 寫 SHIFT：教學文字原本就寫「空白鍵」「Shift」，
+## 換字時才分得出哪個是已經換好的
+func key_name(action: String) -> String:
+	var key := int(game_keys[action])
+	if not default_keys():
+		if key == KEY_SPACE:
+			return "Space"
+		if key == KEY_SHIFT:
+			return "SHIFT"
+	return String(KEYS[key][0])
+
+
+func _apply_keys() -> void:
+	for action: String in game_keys:
+		for e in InputMap.action_get_events(action):
+			if e is InputEventKey:
+				InputMap.action_erase_event(action, e)
+		var keys: Array = [int(game_keys[action])]
+		if action == "dash" and keys[0] == KEY_SHIFT:
+			for k: int in DASH_EXTRA:
+				if k != int(game_keys["jump"]):
+					keys.append(k)
+		_add_action(action, keys, [])
+		## 換鍵的當下可能還按著：不放開的話，之後會一直當成按住
+		Input.action_release(action)
 
 
 func _add_action(action: String, keys: Array, buttons: Array, axes: Array = []) -> void:

@@ -6,6 +6,7 @@ extends Node2D
 ##   設定：用暫停選單同一個面板（PauseMenu），左邊換成返回、延遲校正、機關說明。
 ## 從遊戲裡「回選關」會直接進到選擇關卡（GameState 的 meta "home_screen"）。
 
+## 還沒玩過任何一關時放的音樂；玩過之後放上一次玩的那一關的音樂
 const MENU_MUSIC := "res://assets/music/beat_loop.wav"
 const MAIN_SCENE := "res://scenes/main.tscn"
 ## 地圖每一段的場景：背景主題 → 由後往前的圖層
@@ -78,7 +79,7 @@ func _ready() -> void:
 	_view.gui_input.connect(_on_gui_input)
 
 	GameState.reset_stats()
-	Conductor.set_track(MENU_MUSIC)
+	Conductor.set_track(_menu_music())
 	Conductor.start()
 	var tw := create_tween()
 	tw.tween_property(self, "_fade", 0.0, 0.6).set_ease(Tween.EASE_OUT)
@@ -87,6 +88,12 @@ func _ready() -> void:
 		_open_calibrator()
 		_calibrator.first_run = true
 		_calibrator.closed.connect(_open_quality_picker)
+
+
+func _menu_music() -> String:
+	if GameState.last_played < 0:
+		return MENU_MUSIC
+	return String(LevelData.level_info(GameState.last_played)["music"])
 
 
 ## 停在哪一關就先讀哪一關，其他關接著慢慢讀（網頁版只讀選到的和下一關，省手機記憶體）
@@ -183,7 +190,7 @@ func _handle_main() -> void:
 	elif Input.is_action_just_pressed("down"):
 		_menu_row = posmod(_menu_row + 1, MENU.size())
 		GameState.play_sfx("pluck", 3.0, -10.0)
-	elif Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump"):
+	elif Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("ok"):
 		_activate_menu(_menu_row)
 
 
@@ -215,7 +222,7 @@ func _handle_levels() -> void:
 		_select_level(mains[clampi(col + step, 0, mains.size() - 1)])
 	elif Input.is_action_just_pressed("b_side"):
 		_toggle_b_side()
-	if Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump"):
+	if Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("ok"):
 		_start_level(_levels[_selected])
 
 
@@ -284,7 +291,7 @@ func _open_settings() -> void:
 	if not OS.has_feature("web"):
 		acts.append("離開遊戲")
 	_settings.actions = acts
-	_settings.settings = ["music", "sfx", "latency", "quality", "shake"]
+	_settings.settings = ["music", "sfx", "latency", "jump", "dash", "quality", "shake"]
 	add_child(_settings)
 	_settings.chosen.connect(_on_settings_chosen)
 	GameState.play_sfx("pluck", 7.0, -6.0)
@@ -497,7 +504,7 @@ func _draw_levels(size: Vector2) -> void:
 	_draw_detail(_detail_rect())
 
 
-## 三欄：左邊關名、曲名和按鍵，中間本機排行，右邊 B side 和開始
+## 三欄：左邊關名和按鍵，中間本機排行，右邊 B side 和開始
 func _draw_detail(panel: Rect2) -> void:
 	var i := _levels[_selected]
 	var info := LevelData.level_info(i)
@@ -508,8 +515,6 @@ func _draw_detail(panel: Rect2) -> void:
 	var title := String(info.get("desc", ""))
 	var title_size := mini(28, floori(28.0 * 308.0 / UiKit.width_of(title, 28, UiKit.font(0.45))))
 	UiKit.text(_view, p + Vector2(28, 54), -1, title, title_size, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.45))
-	if info.has("music_name"):
-		UiKit.text(_view, p + Vector2(28, 84), 400, "♪ " + String(info["music_name"]), 16, UiKit.YELLOW)
 	if not TouchControls.wanted():
 		var hints := [[["←", "→"], "選關"], [["Enter"], "開始"]]
 		if _b_side_open(i):

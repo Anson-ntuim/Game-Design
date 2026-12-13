@@ -4,8 +4,6 @@ extends RefCounted
 ## 只有網頁版、而且曲子有 <曲名>.flac（tools/export_web.py 產生）時才用；其他情況 Conductor 照舊。
 
 const SCRIPT := "res://scripts/web/heart_audio.js"
-## 遊戲按鍵對應瀏覽器的 KeyboardEvent.code（左右 Shift 是不同的 code）
-const CODES := {KEY_SPACE: ["Space"], KEY_SHIFT: ["ShiftLeft", "ShiftRight"], KEY_C: ["KeyC"], KEY_L: ["KeyL"], KEY_UP: ["ArrowUp"], KEY_W: ["KeyW"]}
 const NOT_PLAYING := -1.0e8
 
 var _js: JavaScriptObject
@@ -73,7 +71,7 @@ func info() -> String:
 func event_age_usec(event: InputEvent, pressed: bool) -> int:
 	var ms := -1.0
 	if event is InputEventKey:
-		for code: String in CODES.get((event as InputEventKey).physical_keycode, []):
+		for code: String in GameState.KEYS.get((event as InputEventKey).physical_keycode, ["", []])[1]:
 			var a := float(_js.keyAge(code, pressed))
 			if a >= 0.0 and (ms < 0.0 or a < ms):
 				ms = a

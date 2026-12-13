@@ -475,9 +475,10 @@ func _event_beat(table: Dictionary, action: StringName) -> float:
 
 ## 網頁版：按下之後要等「下一幀＋瀏覽器輸出延遲」（合計約 40～50 ms）才聽到自己打中的聲音。
 ## 跟著音樂玩的人會把這個聲音對到拍子上，所以手會提早按；判定時把這段補回去，不然準的也會算成偏早、感覺判定太晚。
-## 只影響按下／放開的判定，畫面和音樂不動。藍牙這種很長的延遲，人不會提早那麼多，所以有上限。
+## 只影響按下／放開的判定，畫面和音樂不動。只補一半左右：看畫面準時按的人、聽聲音提早按的人都要在 PERFECT（±50 ms）裡，
+## 全補的話準時按會被算成晚 45 ms。剩下的由自動微調（judge_adjust_ms）照每個人的習慣補。
 const WEB_FRAME_WAIT_SEC := 0.008
-const PRESS_LEAD_MAX_SEC := 0.05
+const PRESS_LEAD_MAX_SEC := 0.02
 
 
 func press_lead() -> float:

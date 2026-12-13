@@ -5,6 +5,7 @@ extends SceneTree
 ##   --level N        只測第 N 個（1～9 = 1、2、2B、3、3B、4、4B、5、5B）
 ##   --flow           從頭一口氣跑到終點，段落之間不能多停；加 --respawn 中途倒下一次
 ##   --shift MS       每一下都早／晚 MS 毫秒（負的是早）；--jitter MS 每一下隨機早晚 ±MS
+##   --die-hits A,B   配 --flow：打中第 A、B 下時倒下（負的＝按「重跑這一段」），最後印出計分；次數要和沒倒下時一樣
 ##   --skip-one       漏一個就要倒：每一顆音符、每個環、每條長音輪流漏掉（其他照按），都不能過關（很久，配 --level 用）
 ##   --trace          印出每一下按鍵時角色的位置
 
@@ -263,6 +264,12 @@ func _flow_level(index: int) -> void:
 	var wait_frames := 0
 	var died := false
 	var holding := false
+	var gs := root.get_node("GameState")
+	var die_hits: Array[int] = []
+	var di := _args().find("--die-hits")
+	if di >= 0:
+		for n in _args()[di + 1].split(","):
+			die_hits.append(int(n))
 	for f in 120 * 400:
 		_tick()
 		var b: float = conductor.song_beat
@@ -310,11 +317,27 @@ func _flow_level(index: int) -> void:
 					if player.global_position.x > float(h["from"]) + 20.0 and player.global_position.x < float(h["from"]) + 60.0:
 						seen["killed"] = true
 						player.kill()
+		if not die_hits.is_empty() and not player.control_locked and gs.perfects + gs.goods >= absi(die_hits[0]):
+			var had: int = gs.perfects + gs.goods
+			if die_hits.pop_front() > 0:
+				player.kill()
+			else:
+				level._on_pause_chosen("重跑這一段")
+				print("    重跑：%d 下 → %d 下" % [had, gs.perfects + gs.goods])
+			seen["die_hits"] = true
+			jump = false
+			dash = false
+			holding = false
+		## 倒下時手放開，重生後長音才會重新按下
+		if player.control_locked:
+			holding = false
 		_set_action("jump", jump)
 		_set_action("dash", dash or holding)
 		await physics_frame
 		if not player.auto_running and not player.control_locked:
 			wait_frames += 1
+		if player.control_locked and seen.has("die_hits") and not level._completed:
+			continue
 		if player.control_locked and not (seen.has("killed") and not seen.has("respawned")):
 			died = not level._completed
 			break
@@ -329,6 +352,7 @@ func _flow_level(index: int) -> void:
 	elif not level._completed:
 		print("    stuck at %s beat %.2f auto_running %s floor %s vel %s" % [player.global_position, conductor.song_beat,
 			player.auto_running, player.is_on_floor(), player.velocity])
+	print("  SCORE perfect %d good %d deaths %d = %.1f" % [gs.perfects, gs.goods, gs.deaths, gs.rank_score(gs.perfects, gs.goods, gs.deaths)])
 	check(level._completed, "Level %02d played straight through to the goal" % [index + 1])
 	## 停不到 0.35 拍（關卡產生器刻意讓人早到一點點）算是無縫；誤按衝刺時允許多停，但要能跑完
 	var stops := 0
@@ -336,6 +360,8 @@ func _flow_level(index: int) -> void:
 		if float(waits[k].split(" ")[-2]) > 0.35:
 			stops += 1
 	## --respawn：重生後一定停下來倒數（不算多停）
+	if seen.has("die_hits"):
+		stops = 0
 	if _args().has("--respawn") and stops > 0:
 		stops -= 1
 	check(stops == 0, "Level %02d: only the start makes you wait (%d extra stops)" % [index + 1, stops])

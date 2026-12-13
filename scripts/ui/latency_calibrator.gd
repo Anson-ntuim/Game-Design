@@ -311,7 +311,7 @@ func _on_view_draw() -> void:
 			_line(c.y + 150, "不是聽到才按，是一起按。也可以點畫面", 18, UiKit.MUTED)
 			_draw_key_prompt(c.y + 210, "空白鍵", "開始")
 			if first_run:
-				_line(size.y - 74, "先校正一次，節奏會比較準。之後可以在主選單按 O 再校正", 15, UiKit.MUTED)
+				_line(size.y - 74, "先校正一次，節奏會比較準。之後隨時可以在「設定」的「聲音延遲」再調整", 15, UiKit.MUTED)
 			_line(size.y - 40, "Esc 跳過", 15, UiKit.MUTED)
 		Phase.COUNT_IN:
 			var left: int = clampi(_start_beat + COUNT_IN_BEATS - floori(_raw_beat()), 1, COUNT_IN_BEATS)
@@ -345,6 +345,7 @@ func _draw_check_page(c: Vector2, drum: Vector2) -> void:
 	var size := _view.size
 	_line(c.y - 290, "確認一下：球落到鼓上的那一刻，剛好聽到鼓聲嗎？", 24, UiKit.TEXT)
 	_line(c.y - 258, _verdict(), 16, UiKit.MUTED)
+	_line(c.y - 230, "之後隨時可以在「設定」的「聲音延遲」再調整", 16, UiKit.TEXT)
 	## 鼓＋落下的球（用 song_beat：已扣延遲的畫面拍子）
 	var b := Conductor.song_beat
 	var f := fposmod(b, 1.0)

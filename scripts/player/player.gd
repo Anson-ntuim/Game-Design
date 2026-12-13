@@ -339,7 +339,7 @@ func _orb_jump(orb: Node) -> void:
 		if r is float:
 			dt = r
 	var verdict := GameState.judge(dt)
-	_hit_feedback((orb as Node2D).global_position, verdict, Vector2(0, -1))
+	_hit_feedback((orb as Node2D).global_position + Vector2(0, RhythmOrb.DRAW_DROP), verdict, Vector2(0, -1))
 	## 判定用的 dt 就是「按下那一刻」離正拍多遠（按早了、跳鍵先保留著，碰到音符才跳也一樣）
 	GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 	var note := GameState.next_note() + 12.0

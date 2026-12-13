@@ -115,7 +115,7 @@ func _process(delta: float) -> void:
 		or _death_bump > 0.0 or _combo_pop > 0.0 or _break_t > 0.0
 	var main := get_tree().get_first_node_in_group("main")
 	var info: Variant = main.call("hud_section_info") if main else null
-	var sig: Array = [GameState.deaths, GameState.combo, info, _fps_text, _view.size, GameState.using_pad, results.showing()]
+	var sig: Array = [GameState.deaths, GameState.combo, info, _fps_text, _view.size, GameState.using_pad, GameState.game_keys.hash(), results.showing()]
 	if animating or sig != _last_sig:
 		_last_sig = sig
 		_view.queue_redraw()
@@ -151,7 +151,28 @@ func fade(duration: float) -> void:
 	tw.tween_property(self, "_fade", 0.0, duration * 0.4)
 
 
+## 字第一次出現時，引擎要當場算字形、上傳貼圖：全螢幕量到「重生點已更新」那一幀多花 11 ms，剛好掉一幀。
+## 所以進場第一次重畫時，把跑到一半才會跳出來的字先用全透明畫一遍
+var _text_warm := false
+
+
+func _warm_up_text() -> void:
+	_text_warm = true
+	var bold := UiKit.font(0.5)
+	var none := Color(1, 1, 1, 0)
+	_ink_text(Vector2.ZERO, "重生點已更新", 17, none, bold)
+	_ink_text(Vector2.ZERO, "連擊中斷　0123456789", 20, none, bold)
+	_ink_text(Vector2.ZERO, "連擊", 17, none, UiKit.font(0.4))
+	_ink_text(Vector2.ZERO, "0123456789", 78, none, UiKit.display_font(700))
+	_ink_text(Vector2.ZERO, "0123456789", 30, none, UiKit.display_font(600))
+	_ink_text(Vector2.ZERO, "0123456789 /", 18, none, UiKit.display_font(500))
+	UiKit.bold_text(_view, Vector2.ZERO, -1, "太早晚了", 42, none, none)
+	UiKit.text(_view, Vector2.ZERO, -1, "音符衝刺環起跳早晚一點按", 19, none, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.25))
+
+
 func _on_view_draw() -> void:
+	if not _text_warm:
+		_warm_up_text()
 	var size := _view.size
 	var safe := UiKit.safe_rect(size)
 	var edge := GameState.color("edge")
