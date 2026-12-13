@@ -22,7 +22,9 @@ var _shake: float = 0.0
 var _look_x: float = 0.0
 var _player_prev := Vector2.ZERO
 var _player_curr := Vector2.ZERO
-var _camera_ground_y: float = 0.0
+## 鏡頭左右移動的速度（px/秒）和追上角色大約要幾秒
+var _camera_vx: float = 0.0
+const CAMERA_SMOOTH := 0.35
 ## 各段落建議重生點
 var _section_spawns: Array[Vector2] = []
 var _section_index: int = 0
@@ -49,7 +51,6 @@ func _ready() -> void:
 	_section_spawns = _built.section_spawns
 	_collect_cullable()
 	_warm_up_effects()
-	_camera_ground_y = spawn_point.y
 	bg.profile = String(info.get("background_profile", ""))
 
 	player = Player.new()
@@ -86,6 +87,7 @@ func _ready() -> void:
 	add_child(TouchControls.new())
 
 	GameState.reset_stats()
+	GameState.mark_played(GameState.level_index)
 	Conductor.set_track(String(info["music"]))
 	Conductor.start()
 
@@ -107,29 +109,19 @@ func _update_camera(delta: float) -> void:
 		_player_prev = player.global_position
 		_player_curr = player.global_position
 		player_pos = player.global_position
-	_look_x = lerpf(_look_x, clampf(player.velocity.x * 0.2, -60.0, 60.0), 1.0 - exp(-2.0 * delta))
-	var target: Vector2 = player_pos + Vector2(_look_x, -30.0)
-	if level_size.y > LevelData.HEIGHT * LevelData.TILE:
-		# 以最近落腳高度為基準，小跳保留下方地形；持續攀升才移動視野。
-		if player.is_on_floor():
-			_camera_ground_y = player.global_position.y
-		target.y = clampf(_camera_ground_y + 20.0,
-			player.global_position.y - view.y * 0.10, player.global_position.y + view.y * 0.12)
-		target.y += clampf(player.velocity.y * 0.08, 0.0, 50.0)
-	elif player.velocity.y > 500.0:
-		target.y += 90.0
-	target.x = clampf(target.x, view.x * 0.5, maxf(view.x * 0.5, level_size.x - view.x * 0.5))
-	target.y = clampf(target.y, view.y * 0.5, maxf(view.y * 0.5, level_size.y - view.y * 0.5))
-	var y_rate := 7.0
-	if level_size.y > LevelData.HEIGHT * LevelData.TILE:
-		y_rate = 5.0 if target.y < camera.position.y else 10.0
-	camera.position.x = lerpf(camera.position.x, target.x, 1.0 - exp(-7.0 * delta))
-	camera.position.y = lerpf(camera.position.y, target.y, 1.0 - exp(-y_rate * delta))
-	if level_size.y > LevelData.HEIGHT * LevelData.TILE:
-		# 平滑追蹤仍有硬性安全範圍，連續接跳也不會把角色推到提示卡後面。
-		camera.position.y = clampf(camera.position.y,
-			player.global_position.y - view.y * 0.28, player.global_position.y + view.y * 0.18)
-		camera.position.y = clampf(camera.position.y, view.y * 0.5, maxf(view.y * 0.5, level_size.y - view.y * 0.5))
+	## 往前看多遠：看實際移動的速度（長音橫條、鞦韆上 velocity 不準），慢慢變
+	var speed := (_player_curr.x - _player_prev.x) * Engine.physics_ticks_per_second
+	_look_x = lerpf(_look_x, clampf(speed * 0.2, -60.0, 60.0) * 2.0, 1.0 - exp(-2.0 * delta))
+	var tx := clampf(player_pos.x + _look_x, view.x * 0.5, maxf(view.x * 0.5, level_size.x - view.x * 0.5))
+	## 左右用臨界阻尼追：衝刺時鏡頭的速度慢慢加、慢慢減，不會每衝一次就猛追一下
+	var w := 2.0 / CAMERA_SMOOTH
+	var gap := camera.position.x - tx
+	var pull := (_camera_vx + w * gap) * delta
+	var keep := exp(-w * delta)
+	camera.position.x = tx + (gap + pull) * keep
+	_camera_vx = (_camera_vx - w * pull) * keep
+	## 上下固定：從關卡最上緣開始照，最高的音符和地面都在畫面裡，跳起落下時背景不會跟著晃
+	camera.position.y = view.y * 0.5
 
 	_shake = move_toward(_shake, 0.0, 40.0 * delta)
 	## 畫面晃動預設關（設定裡可開）；開的時候也只用 35% 的平滑擺動，不用每幀亂跳的雜訊
@@ -274,6 +266,8 @@ func _on_pause_chosen(action: String) -> void:
 	_close_pause()
 	if action == "重跑這一段":
 		if not player.control_locked:
+			## 連擊也重新算，不然反覆重跑同一段連擊會一直加上去
+			GameState.break_combo()
 			_respawn_in_section(player.global_position.x)
 	elif action == "從頭再來":
 		get_tree().reload_current_scene()
@@ -297,10 +291,22 @@ func _exit_tree() -> void:
 	Conductor.set_paused(false)
 
 
+## 這一趟打中的每一下（位置、是不是 perfect）：倒下重來時把重生點後面的收回
+var _hits: Array[Dictionary] = []
+
+
+## 分數只算真正通過的那一趟：重生點後面打中過的都會再打一次，先前的不算（倒下照樣扣分）
+func _drop_hits_after(x: float) -> void:
+	_hits = _hits.filter(func(h: Dictionary) -> bool: return float(h["x"]) < x)
+	GameState.perfects = _hits.reduce(func(n: int, h: Dictionary) -> int: return n + int(h["perfect"]), 0)
+	GameState.goods = _hits.size() - GameState.perfects
+
+
 ## 打中音符／環／鞦韆放手：碎片＋評價字＋角色閃白；perfect 再加亮音（鏡頭不動，不會有停住的感覺）
 func hit_feedback(at: Vector2, grade: String, dir: Vector2, tint: Color = Color(1.0, 0.78, 0.35)) -> void:
 	HitFx.spawn(self, at, "burst", grade, tint)
 	GameState.add_combo()
+	_hits.append({"x": at.x, "perfect": grade == "perfect"})
 	if grade == "perfect":
 		GameState.perfects += 1
 		GameState.play_sfx("pluck", GameState.next_note() + 24.0, -12.0)
@@ -360,9 +366,10 @@ func hud_section_info() -> Dictionary:
 
 
 func _do_respawn(pos: Vector2) -> void:
+	_drop_hits_after(pos.x)
 	player.respawn_at(pos)
-	camera.position = player.global_position
-	_camera_ground_y = player.global_position.y
+	camera.position.x = player.global_position.x
+	_camera_vx = 0.0
 
 
 ## 站在這一段第一下的前一拍，倒數 3、2、1 出發

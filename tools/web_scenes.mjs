@@ -18,9 +18,10 @@ export async function loop({ sleep, ev, med, shot, key }) {
 		console.log(`第 ${i} 圈：音樂比一開始的拍子格晚 ${med(on.map((t) => (((t - base) % 0.25 + 0.375) % 0.25 - 0.125) * 1000)).toFixed(1)} ms（${on.length} 個起音）`);
 	}
 }
-// 選關地圖（停在1）走到第 level 關（1 1、2 2、3 2B、4 3、5 3B、6 4、7 4B、8 5）：B side 要按 B 才出現
+// 選關地圖（停在1）走到第 level 關（1 1、2 2、3 2B、4 3、5 3B、6 4、7 4B、8 5、9 5B）：B side 要按 B 才出現
 async function pick(key, sleep, level) {
-	const [col, b] = [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1], [3, 0], [3, 1], [4, 0]][Number(level) - 1];
+	await key("ArrowDown"); await key("Enter"); await sleep(1200);   // 主選單 → 選擇關卡
+	const [col, b] = [[0, 0], [1, 0], [1, 1], [2, 0], [2, 1], [3, 0], [3, 1], [4, 0], [4, 1]][Number(level) - 1];
 	for (let k = 0; k < col; k++) await key("ArrowRight");
 	if (b) await key("KeyB");
 	await sleep(300);
@@ -93,7 +94,7 @@ export async function judge({ key, sleep, shot, ev, med }) {
 	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
 	
 	await ev(`(()=>{const cv=document.getElementById('canvas');window.__p=[];let last=null;window.__iv=setInterval(()=>{const h=HeartAudio.heard()-(${late})/1000;if(h<0){last=null;return}const b=Math.floor(h*2);if(last!==null&&b>last){window.__p.push([performance.now(),b,(h*2-b)*500]);for(const t of ['keydown','keyup'])cv.dispatchEvent(new KeyboardEvent(t,{code:'Space',key:' ',bubbles:true,cancelable:true}))}last=b},1)})()`);
-	await pick(key, sleep, level); await key("Enter"); await sleep(25000); await shot("judge_" + level); await ev("clearInterval(window.__iv)");
+	await pick(key, sleep, level); await key("Enter"); await sleep(5000); await key("Space"); await sleep(25000); await shot("judge_" + level); await ev("clearInterval(window.__iv)");
 	const j = JSON.parse(await ev("JSON.stringify(window.__judge||[])"));
 	const d = j.map((b) => (b - Math.round(b)) * 500); console.log(`遊戲收到 ${j.length} 下；記成晚 ${d.length ? med(d).toFixed(1) : "?"} ms（${Math.min(...d).toFixed(1)}～${Math.max(...d).toFixed(1)}），實際晚 ${late} ms`);
 }
@@ -118,4 +119,15 @@ export async function map({ key, sleep, shot }) {
 	await sleep(600); await shot("map1");
 	await key("ArrowRight"); await sleep(1000); await key("KeyB"); await sleep(1200); await shot("map2b");
 	await key("Enter"); await sleep(6000); await shot("map_enter");
+}
+// 自訂按鍵：設定裡把跳改成 J、衝刺改成 F，截圖後進第 1 關看提示和跳躍
+export async function keys({ key, sleep, shot, ev }) {
+	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(900); }
+	await key("ArrowDown"); await key("ArrowDown"); await key("ArrowDown"); await shot("k0_menu"); await key("Enter"); await sleep(900);
+	const acts = 2; for (let i = 0; i < acts + 3; i++) await key("ArrowDown");
+	await shot("k1_settings"); await key("Enter"); await sleep(300); await shot("k2_listen"); await key("KeyJ"); await sleep(400);
+	await key("ArrowDown"); await key("Enter"); await sleep(300); await key("KeyF"); await sleep(400); await shot("k3_done");
+	await key("Escape"); await sleep(600); await key("ArrowUp"); await key("ArrowUp"); await key("ArrowUp"); await key("Enter"); await sleep(6000); await shot("k4_popup");
+	await key("KeyJ"); await sleep(4500); await shot("k5_play"); await key("KeyJ"); console.log("J 按下到現在（ms）", await ev("HeartAudio.keyAge('KeyJ', true)")); await shot("k6_jump");
+	await key("Escape"); await sleep(800); await shot("k7_pause");
 }

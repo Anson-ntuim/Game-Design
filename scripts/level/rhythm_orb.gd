@@ -6,6 +6,8 @@ extends Area2D
 ## subdiv：一拍切成幾格（2 = 八分音符／半拍；3 = 三連音，一格 = 1/3 拍）。
 
 const RADIUS := 22.0
+## 整顆音符畫低這麼多：準時按的時候音符在身體偏下的位置（碰撞範圍和路線不動，手感的時間不變）
+const DRAW_DROP := 8.0
 const COLOR := Color(1.0, 0.78, 0.35)
 ## 音符中間的音符圖（所有音符共用同一張小貼圖）
 const NOTE_TEX := preload("res://assets/ui/orb_note.png")
@@ -113,6 +115,7 @@ func _beats_to_next() -> float:
 
 
 func _draw() -> void:
+	draw_set_transform(Vector2(0, DRAW_DROP))
 	var lit := is_ready()
 	var slot := _active_slot()
 	## 大音符（跳得高）畫大、小音符（跳得矮）畫小；顏色一樣是黃色

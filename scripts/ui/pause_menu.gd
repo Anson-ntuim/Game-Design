@@ -9,19 +9,20 @@ extends CanvasLayer
 signal chosen(action: String)
 
 var actions: Array = ["繼續", "重跑這一段", "從頭再來", "回選關"]
-var settings: Array = ["music", "sfx", "latency", "shake"]
+var settings: Array = ["music", "sfx", "latency", "jump", "dash", "shake"]
 var title: String = "暫停"
 const SETTING_LABEL := {"music": "音樂音量", "sfx": "音效音量", "shake": "畫面晃動",
-	"quality": "畫質", "latency": "聲音延遲"}
+	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺"}
 ## 設定分組：同一組排在一起，組名畫在第一列上面
 const SETTING_GROUP := {"music": "聲音", "sfx": "聲音", "latency": "聲音",
-	"quality": "畫面", "shake": "畫面"}
+	"jump": "按鍵", "dash": "按鍵", "quality": "畫面", "shake": "畫面"}
 ## 面板最下面一行：目前選到的項目是做什麼的
 const HELP := {
 	"music": "背景音樂的大小", "sfx": "跳躍、音符、鼓聲這些音效的大小",
 	"latency": "聲音比畫面晚就按「延後」，比較早就按「提早」；用藍牙耳機建議先校正",
 	"shake": "倒下和衝刺時畫面會不會晃，容易暈就關掉",
 	"quality": "畫面卡頓就調低，不影響判定",
+	"jump": "按 Enter 或點一下，再按想用的鍵", "dash": "按 Enter 或點一下，再按想用的鍵；長音要按住",
 	"繼續": "倒數 3 拍後接著跑", "重跑這一段": "回到這一段的開頭，前面的進度保留",
 	"從頭再來": "整關重來，這次的成績不計", "回選關": "離開這一關，關卡中的進度不會保留",
 	"返回": "回到剛才的畫面", "校正聲音延遲": "跟著鼓聲按幾下，自動算出你的裝置延遲",
@@ -35,11 +36,19 @@ var _row: int = 0
 ## 正在拖曳的音量（"music"／"sfx"，沒有就空字串）
 var _drag: String = ""
 var _open_t: float = 0.0
+## 正在等玩家按新的鍵（"jump"／"dash"，沒有就空字串）
+var _listen: String = ""
+## 剛換完鍵的那一下不要又拿去操作選單
+var _lock: float = 0.0
+var _note: String = ""
 
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	## 手機用點的、手把的鍵固定：沒有鍵盤就不用列
+	if TouchControls.wanted():
+		settings = settings.filter(func(id: String) -> bool: return id != "jump" and id != "dash")
 	_view = Control.new()
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -54,29 +63,78 @@ func _rows() -> int:
 
 func _process(delta: float) -> void:
 	_open_t = minf(1.0, _open_t + delta * 6.0)
+	_lock = maxf(0.0, _lock - delta)
+	if _listen != "" or _lock > 0.0:
+		_view.queue_redraw()
+		return
 	if Input.is_action_just_pressed("back"):
 		chosen.emit(String(actions[0]))
 		return
 	if Input.is_action_just_pressed("up"):
 		_row = posmod(_row - 1, _rows())
+		_note = ""
 		GameState.play_sfx("pluck", 3.0, -10.0)
 	elif Input.is_action_just_pressed("down"):
 		_row = posmod(_row + 1, _rows())
+		_note = ""
 		GameState.play_sfx("pluck", 3.0, -10.0)
 	elif Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("easier"):
 		_adjust(-1)
 	elif Input.is_action_just_pressed("move_right") or Input.is_action_just_pressed("harder"):
 		_adjust(1)
-	elif Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump"):
+	elif Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("ok"):
 		_activate()
 	_view.queue_redraw()
+
+
+func _start_listen(action: String) -> void:
+	_listen = action
+	_note = ""
+	GameState.play_sfx("pluck", 7.0, -8.0)
+
+
+func _input(event: InputEvent) -> void:
+	if _listen == "":
+		return
+	## 手把按 ○ 或點畫面其他地方：不換了
+	if (event is InputEventJoypadButton or event is InputEventMouseButton) and event.is_pressed():
+		get_viewport().set_input_as_handled()
+		_end_listen("")
+		return
+	var key := event as InputEventKey
+	if key == null:
+		return
+	get_viewport().set_input_as_handled()
+	if not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_ESCAPE:
+		_end_listen("")
+	elif key.physical_keycode == KEY_BACKSPACE:
+		GameState.set_game_key(_listen, GameState.DEFAULT_KEYS[_listen])
+		_end_listen("已經用回預設的鍵")
+	elif GameState.set_game_key(_listen, key.physical_keycode):
+		_end_listen("換好了：跳 %s、衝刺 %s" % [GameState.key_name("jump"), GameState.key_name("dash")])
+	else:
+		_note = "這個鍵不能用，換一個試試"
+		GameState.play_sfx("pluck", -5.0, -8.0)
+
+
+func _end_listen(note: String) -> void:
+	_listen = ""
+	_note = note
+	_lock = 0.12
+	GameState.play_sfx("pluck", 12.0 if note != "" else 2.0, -8.0)
 
 
 func _activate() -> void:
 	if _row < actions.size():
 		chosen.emit(String(actions[_row]))
 	else:
-		_adjust(1)
+		var id := String(settings[_row - actions.size()])
+		if id == "jump" or id == "dash":
+			_start_listen(id)
+		else:
+			_adjust(1)
 
 
 func _adjust(step: int) -> void:
@@ -91,6 +149,8 @@ func _adjust(step: int) -> void:
 			GameState.set_screen_shake(not GameState.screen_shake)
 		"latency":
 			GameState.nudge_audio_offset_ms(5.0 * step)
+		"jump", "dash":
+			return
 		"quality":
 			GameState.set_quality(clampi(GameState.quality + step, 0, GameState.QUALITIES.size() - 1))
 	GameState.play_sfx("pluck", 6.0, -8.0)
@@ -129,7 +189,7 @@ func _set_volume_at(id: String, x: float, persist: bool) -> void:
 
 func _panel_rect() -> Rect2:
 	var size := _view.size
-	return Rect2(size.x - 96 - 640, 96, 640, 528)
+	return Rect2(size.x - 96 - 640, 64, 640, 584)
 
 
 func _on_gui_input(event: InputEvent) -> void:
@@ -138,6 +198,8 @@ func _on_gui_input(event: InputEvent) -> void:
 	if mm:
 		if _drag != "":
 			_set_volume_at(_drag, mm.position.x, false)
+			return
+		if _listen != "":
 			return
 		for i in _rows():
 			if (_action_rect(i) if i < actions.size() else _setting_rect(i - actions.size())).has_point(mm.position):
@@ -185,6 +247,9 @@ func _click_setting(id: String, r: Rect2, pos: Vector2) -> void:
 		"latency":
 			## 點左半邊 −5 ms、右半邊 +5 ms
 			GameState.nudge_audio_offset_ms(-5.0 if pos.x < right.get_center().x else 5.0)
+		"jump", "dash":
+			_start_listen(id)
+			return
 		_:
 			_adjust(1)
 	GameState.play_sfx("pluck", 6.0, -8.0)
@@ -203,7 +268,8 @@ func _on_draw() -> void:
 	var panel := _panel_rect()
 	UiKit.panel(_view, panel, UiKit.LINE, 0.0, k, 18.0, Color(UiKit.CARD, 0.98))
 	var picked := String(actions[_row]) if _row < actions.size() else String(settings[_row - actions.size()])
-	UiKit.text(_view, Vector2(panel.position.x + 32, panel.end.y - 26), panel.size.x - 64, String(HELP.get(picked, "")), 15, Color(UiKit.MUTED, k))
+	UiKit.text(_view, Vector2(panel.position.x + 32, panel.end.y - 26), panel.size.x - 64, _help(picked), 15,
+		Color(UiKit.YELLOW if _listen != "" or _note != "" else UiKit.MUTED, k))
 	for i in settings.size():
 		var id: String = settings[i]
 		var r := _setting_rect(i)
@@ -236,6 +302,18 @@ func _on_draw() -> void:
 				_view.draw_style_box(st, sw)
 				_view.draw_circle(Vector2(sw.end.x - 18 if value else sw.position.x + 18, sw.get_center().y), 14.0, Color(UiKit.TEXT, k))
 				UiKit.text(_view, Vector2(right.position.x, cy + 6), right.size.x - 80, "開" if value else "關", 15, Color(UiKit.MUTED, k))
+			"jump", "dash":
+				var waiting := _listen == id
+				var st5 := StyleBoxFlat.new()
+				st5.anti_aliasing = true
+				st5.set_corner_radius_all(12)
+				st5.bg_color = Color(UiKit.PINK if waiting else UiKit.CARD, k)
+				st5.set_border_width_all(2)
+				st5.border_color = Color(UiKit.PINK if waiting or on else UiKit.LINE, k)
+				var kr := Rect2(right.position.x, cy - 18, right.size.x, 36)
+				_view.draw_style_box(st5, kr)
+				UiKit.text(_view, Vector2(kr.position.x, cy + 7), kr.size.x, "按下想用的鍵" if waiting else GameState.key_name(id), 17,
+					Color(UiKit.INK if waiting else UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
 			"quality":
 				_draw_choices(GameState.QUALITIES, GameState.quality, right, k)
 			"latency":
@@ -257,6 +335,14 @@ func _on_draw() -> void:
 					Color(UiKit.YELLOW, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.display_font(700))
 	if not TouchControls.wanted():
 		UiKit.key_hints(_view, size.x * 0.5, size.y - 52, [[["↑", "↓"], "選擇"], [["←", "→"], "調整"], [["Enter"], "確定"], [["Esc"], String(actions[0])]], UiKit.LINE, k)
+
+
+func _help(picked: String) -> String:
+	if _note != "":
+		return _note
+	if _listen != "":
+		return "按一下想用的鍵。Esc 取消，Backspace 用回預設"
+	return String(HELP.get(picked, ""))
 
 
 ## 一排選一個的設定（畫質）
