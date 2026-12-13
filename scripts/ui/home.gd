@@ -177,8 +177,9 @@ func _skin_center() -> Vector2:
 
 
 func _skin_arrow_rect(dir: int) -> Rect2:
-	var c := _skin_center() + Vector2(dir * 215.0, -200.0)
-	return Rect2(c - Vector2(30, 30), Vector2(60, 60))
+	var r := 44.0 if _big() else 30.0
+	var c := _skin_center() + Vector2(dir * (225.0 if _big() else 215.0), -200.0)
+	return Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
 
 
 func _handle_main() -> void:
@@ -330,7 +331,17 @@ func _on_settings_chosen(action: String) -> void:
 
 # ---------------------------------------------------------------- 滑鼠
 
+## 手機：按鈕全部放大，不然手指很難點準
+func _big() -> bool:
+	return TouchControls.wanted()
+
+
+## 手機版的其他四個按鈕排成兩欄，每一顆才夠高
 func _menu_rect(i: int) -> Rect2:
+	if _big():
+		if i == 0:
+			return Rect2(88, 270, 540, 116)
+		return Rect2(88 + (i - 1) % 2 * 282.0, 410 + floorf((i - 1) / 2.0) * 120.0, 258, 100)
 	if i == 0:
 		return Rect2(88, 318, 380, 74)
 	return Rect2(88, 406 + (i - 1) * 62.0, 380, 52)
@@ -364,7 +375,7 @@ func _on_gui_input(event: InputEvent) -> void:
 				_activate_menu(i)
 				return
 		return
-	if Rect2(64, 48, 48, 48).has_point(mb.position):
+	if _back_rect().grow(12.0 if _big() else 0.0).has_point(mb.position):
 		_show_screen(Screen.MAIN)
 		return
 	if _settings_rect().has_point(mb.position):
@@ -416,7 +427,13 @@ func _latency_rect() -> Rect2:
 	var size := _view.size
 	var off := "%+.0f ms" % GameState.audio_offset_ms
 	var w := 42.0 + UiKit.width_of("校正延遲", 16) + 10.0 + UiKit.width_of(off, 14) + 18.0
-	return Rect2(size.x - 88 - w, 72, w, 40)
+	var k := _latency_k()
+	return Rect2(size.x - 88 - w * k, 72 if k == 1.0 else 44, w * k, 40 * k)
+
+
+## 「校正延遲」按鈕放大幾倍
+func _latency_k() -> float:
+	return 1.8 if _big() else 1.0
 
 
 func _draw_main(size: Vector2) -> void:
@@ -441,8 +458,8 @@ func _draw_main(size: Vector2) -> void:
 	_view.draw_set_transform(Vector2.ZERO)
 	for dir: int in [-1, 1]:
 		var ar := _skin_arrow_rect(dir)
-		_view.draw_circle(ar.get_center(), 30.0, Color(UiKit.PINK, 0.95))
-		_view.draw_arc(ar.get_center(), 30.0, 0.0, TAU, 32, UiKit.TEXT, 3.0, true)
+		_view.draw_circle(ar.get_center(), ar.size.x * 0.5, Color(UiKit.PINK, 0.95))
+		_view.draw_arc(ar.get_center(), ar.size.x * 0.5, 0.0, TAU, 32, UiKit.TEXT, 3.0, true)
 		UiKit.text(_view, Vector2(ar.position.x, ar.get_center().y + 13), ar.size.x, "‹" if dir < 0 else "›", 40, UiKit.INK, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.9))
 	var skin_name := String(GameState.SKINS[GameState.skin]["name"])
 	var nw := UiKit.width_of(skin_name, 22) + 56.0
@@ -458,11 +475,14 @@ func _draw_main(size: Vector2) -> void:
 		var note := ""
 		if i == 0:
 			note = LevelData.level_title(cont)
-		UiKit.menu_button(_view, r, MENU[i], i == 0, on, 1.0, note, 27 if i == 0 else 21)
+		UiKit.menu_button(_view, r, MENU[i], i == 0, on and not _big(), 1.0, note, (40 if i == 0 else 32) if _big() else (27 if i == 0 else 21))
 
 	## 延遲校正按鈕（獨立一顆，點了就開校正）：耳機圖示＋「校正延遲」＋目前數值
 	var lr := _latency_rect()
 	var hot := lr.has_point(_view.get_local_mouse_position())
+	var lk := _latency_k()
+	_view.draw_set_transform(lr.position, 0.0, Vector2(lk, lk))
+	lr = Rect2(Vector2.ZERO, lr.size / lk)
 	_round(lr, Color(UiKit.CYAN, 0.95 if hot else 0.85), 20, UiKit.TEXT if hot else Color(UiKit.CYAN, 0.0), 2)
 	var hc := Vector2(lr.position.x + 24, lr.get_center().y + 2)
 	_view.draw_arc(hc + Vector2(0, 2), 9.0, PI, TAU, 16, UiKit.INK, 3.0, true)
@@ -471,6 +491,7 @@ func _draw_main(size: Vector2) -> void:
 	UiKit.text(_view, Vector2(lr.position.x + 42, lr.position.y + 27), -1, "校正延遲", 16, UiKit.INK, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.7))
 	var off := "%+.0f ms" % GameState.audio_offset_ms
 	UiKit.text(_view, Vector2(lr.position.x + 42 + UiKit.width_of("校正延遲", 16) + 10, lr.position.y + 27), -1, off, 14, Color(UiKit.INK, 0.7))
+	_view.draw_set_transform(Vector2.ZERO)
 
 	## 左下操作說明（手機用點的，不用寫按鍵）
 	if not TouchControls.wanted():
@@ -493,32 +514,45 @@ func _detail_rect() -> Rect2:
 	return Rect2((_view.size.x - w) * 0.5, _view.size.y - 188.0, w, 166.0)
 
 
+## 地圖左上的返回
+func _back_rect() -> Rect2:
+	return Rect2(64, 40, 80, 80) if _big() else Rect2(64, 48, 48, 48)
+
+
 ## 地圖右上的「設定」
 func _settings_rect() -> Rect2:
+	if _big():
+		return Rect2(_view.size.x - 52 - 170, 32, 170, 92)
 	return Rect2(_view.size.x - 52 - 112, 48, 112, 48)
 
 
 func _start_rect(panel: Rect2) -> Rect2:
+	if _big():
+		return Rect2(panel.end.x - 20 - 200, panel.get_center().y - 58, 200, 108)
 	return Rect2(panel.end.x - 24 - 160, panel.get_center().y - 36, 160, 72)
 
 
 func _b_side_rect(panel: Rect2) -> Rect2:
+	if _big():
+		return Rect2(_start_rect(panel).position.x - 16 - 180, panel.get_center().y - 58, 180, 108)
 	return Rect2(_start_rect(panel).position.x - 16 - 152, panel.get_center().y - 36, 152, 72)
 
 
 func _draw_levels(size: Vector2) -> void:
 	_map.draw(_view, _levels[_selected], THUMBS, _bump)
 	## 標題列
-	var back := Rect2(64, 48, 48, 48)
+	var back := _back_rect()
+	var bx := back.end.x + 16.0
+	var by := back.get_center().y
 	var title_w := UiKit.width_of("選擇關卡", 30, UiKit.font(0.9))
-	_round(Rect2(52, 38, 84 + title_w + 24, 68), Color(UiKit.NIGHT, 0.82), 22)
+	_round(Rect2(52, back.position.y - 10, bx - 52 + title_w + 24, back.size.y + 20), Color(UiKit.NIGHT, 0.82), 22)
 	_round(back, Color(UiKit.NIGHT, 0.0), 14, UiKit.LINE, 2)
-	UiKit.text(_view, Vector2(back.position.x, back.position.y + 33), back.size.x, "‹", 24, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
-	UiKit.text(_view, Vector2(128, 83), -1, "選擇關卡", 30, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.9))
+	UiKit.text(_view, Vector2(back.position.x, by + (15 if _big() else 9)), back.size.x, "‹", 44 if _big() else 24, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
+	UiKit.text(_view, Vector2(bx, by + 11), -1, "選擇關卡", 30, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.9))
 
 	var sr := _settings_rect()
 	_round(sr, Color(UiKit.NIGHT, 0.82), 18, UiKit.PINK if sr.has_point(_view.get_local_mouse_position()) else UiKit.LINE, 2)
-	UiKit.text(_view, Vector2(sr.position.x, sr.position.y + 32), sr.size.x, "設定", 20, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.45))
+	UiKit.text(_view, Vector2(sr.position.x, sr.get_center().y + (12 if _big() else 8)), sr.size.x, "設定", 32 if _big() else 20, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.45))
 
 	_draw_detail(_detail_rect())
 
@@ -537,12 +571,12 @@ func _draw_detail(panel: Rect2) -> void:
 			hints.append([["B"], "本關" if on_b else "B side"])
 		UiKit.key_hints(_view, p.x + 28, panel.end.y - 38, hints, UiKit.LINE, 1.0, HORIZONTAL_ALIGNMENT_LEFT)
 	## 本機排行：不用按鍵，選到哪一關就列哪一關
-	ScoreBoard.draw_rows(_view, Rect2(p.x + 352, p.y + 13, 434, 0), i, -1, 1.0, 28.6)
+	ScoreBoard.draw_rows(_view, Rect2(p.x + (262 if _big() else 352), p.y + 13, 434, 0), i, -1, 1.0, 28.6)
 	var b := _b_side_rect(panel)
 	if _b_side_open(i):
-		UiKit.solid_button(_view, b, "回本關" if on_b else "B side", UiKit.CYAN, Color("2A8E9C"), 22)
+		UiKit.solid_button(_view, b, "回本關" if on_b else "B side", UiKit.CYAN, Color("2A8E9C"), 30 if _big() else 22)
 	elif LevelData.b_side_index(i) >= 0:
 		## 有 B side 但還沒通關本關：先說怎麼拿到
 		UiKit.text(_view, Vector2(b.position.x, b.position.y + 32), b.size.x, "通關這一關", 15, UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		UiKit.text(_view, Vector2(b.position.x, b.position.y + 54), b.size.x, "會出現 B side", 15, UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.solid_button(_view, _start_rect(panel), "開始", UiKit.PINK, UiKit.PINK_DARK, 26)
+	UiKit.solid_button(_view, _start_rect(panel), "開始", UiKit.PINK, UiKit.PINK_DARK, 38 if _big() else 26)

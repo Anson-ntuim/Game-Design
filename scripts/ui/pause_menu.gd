@@ -157,6 +157,8 @@ func _adjust(step: int) -> void:
 
 
 func _action_rect(i: int) -> Rect2:
+	if TouchControls.wanted():
+		return Rect2(96, 210 + i * 110.0, 340, 92)
 	return Rect2(96, 210 + i * 76.0, 300, 60)
 
 
@@ -169,7 +171,7 @@ func _setting_rect(i: int) -> Rect2:
 			groups += 1
 			if k <= i:
 				before += 1
-	var step := minf(70.0, (panel.size.y - HELP_H - 32.0 - groups * GROUP_H) / maxf(1.0, settings.size()))
+	var step := minf(96.0 if TouchControls.wanted() else 70.0, (panel.size.y - HELP_H - 32.0 - groups * GROUP_H) / maxf(1.0, settings.size()))
 	return Rect2(panel.position.x + 28, panel.position.y + 20 + before * GROUP_H + i * step, panel.size.x - 56, step - 10.0)
 
 
@@ -189,7 +191,14 @@ func _set_volume_at(id: String, x: float, persist: bool) -> void:
 
 func _panel_rect() -> Rect2:
 	var size := _view.size
+	if TouchControls.wanted():
+		return Rect2(size.x - 64 - 680, 32, 680, minf(size.y - 64, 720.0))
 	return Rect2(size.x - 96 - 640, 64, 640, 584)
+
+
+## 設定列裡的小按鈕多高
+func _ctl_h() -> float:
+	return 64.0 if TouchControls.wanted() else 36.0
 
 
 func _on_gui_input(event: InputEvent) -> void:
@@ -263,12 +272,12 @@ func _on_draw() -> void:
 	for i in actions.size():
 		var r := _action_rect(i)
 		var on := _row == i
-		UiKit.menu_button(_view, r, actions[i], i == 0, on, k)
+		UiKit.menu_button(_view, r, actions[i], i == 0, on, k, "", 30 if TouchControls.wanted() else 21)
 
 	var panel := _panel_rect()
 	UiKit.panel(_view, panel, UiKit.LINE, 0.0, k, 18.0, Color(UiKit.CARD, 0.98))
 	var picked := String(actions[_row]) if _row < actions.size() else String(settings[_row - actions.size()])
-	UiKit.text(_view, Vector2(panel.position.x + 32, panel.end.y - 26), panel.size.x - 64, _help(picked), 15,
+	UiKit.text(_view, Vector2(panel.position.x + 32, panel.end.y - 26), panel.size.x - 64, _help(picked), 20 if TouchControls.wanted() else 15,
 		Color(UiKit.YELLOW if _listen != "" or _note != "" else UiKit.MUTED, k))
 	for i in settings.size():
 		var id: String = settings[i]
@@ -279,7 +288,7 @@ func _on_draw() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 		UiKit.panel(_view, r, UiKit.PINK, 1.0 if on else 0.0, k, 10.0, Color(UiKit.NIGHT, 0.9))
 		var cy := r.get_center().y
-		UiKit.text(_view, Vector2(r.position.x + 20, cy + 7), -1, SETTING_LABEL[id], 18, Color(UiKit.TEXT, k))
+		UiKit.text(_view, Vector2(r.position.x + 20, cy + 7), -1, SETTING_LABEL[id], 24 if TouchControls.wanted() else 18, Color(UiKit.TEXT, k))
 		var right := Rect2(r.position.x + 190, r.position.y, r.size.x - 210, r.size.y)
 		match id:
 			"music", "sfx":
@@ -289,8 +298,9 @@ func _on_draw() -> void:
 				_view.draw_rect(bar, Color(UiKit.LINE, k))
 				_view.draw_rect(Rect2(bar.position, Vector2(bar.size.x * v, bar.size.y)), Color(col, k))
 				var knob := Vector2(bar.position.x + bar.size.x * v, bar.get_center().y)
-				_view.draw_circle(knob, 13.0, Color(col, k))
-				_view.draw_circle(knob, 9.0, Color(UiKit.TEXT, k))
+				var kr2 := 20.0 if TouchControls.wanted() else 13.0
+				_view.draw_circle(knob, kr2, Color(col, k))
+				_view.draw_circle(knob, kr2 - 4.0, Color(UiKit.TEXT, k))
 				UiKit.text(_view, Vector2(bar.end.x + 12, cy + 8), 58, "%d%%" % roundi(v * 100.0), 18, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_RIGHT, UiKit.display_font(700))
 			"shake":
 				var value := GameState.screen_shake
@@ -319,8 +329,8 @@ func _on_draw() -> void:
 			"latency":
 				## 聲音延遲：−／＋ 和目前數值；邊玩邊聽，聲音比畫面晚就加、早就減
 				var half := (right.size.x - 140.0) * 0.5
-				var mr := Rect2(right.position.x, cy - 18, half, 36)
-				var pr := Rect2(right.end.x - half, cy - 18, half, 36)
+				var mr := Rect2(right.position.x, cy - _ctl_h() * 0.5, half, _ctl_h())
+				var pr := Rect2(right.end.x - half, cy - _ctl_h() * 0.5, half, _ctl_h())
 				for rr: Rect2 in [mr, pr]:
 					var st4 := StyleBoxFlat.new()
 					st4.anti_aliasing = true
@@ -329,8 +339,8 @@ func _on_draw() -> void:
 					st4.set_border_width_all(2)
 					st4.border_color = Color(UiKit.LINE, k)
 					_view.draw_style_box(st4, rr)
-				UiKit.text(_view, Vector2(mr.position.x, cy + 6), mr.size.x, "− 提早", 15, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER)
-				UiKit.text(_view, Vector2(pr.position.x, cy + 6), pr.size.x, "＋ 延後", 15, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER)
+				UiKit.text(_view, Vector2(mr.position.x, cy + 6), mr.size.x, "− 提早", 20 if TouchControls.wanted() else 15, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER)
+				UiKit.text(_view, Vector2(pr.position.x, cy + 6), pr.size.x, "＋ 延後", 20 if TouchControls.wanted() else 15, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER)
 				UiKit.text(_view, Vector2(mr.end.x, cy + 8), pr.position.x - mr.end.x, "%+.0f ms" % GameState.audio_offset_ms, 18,
 					Color(UiKit.YELLOW, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.display_font(700))
 	if not TouchControls.wanted():
@@ -349,7 +359,7 @@ func _help(picked: String) -> String:
 func _draw_choices(choices: Array[Dictionary], picked: int, right: Rect2, k: float) -> void:
 	var w := (right.size.x - 6.0 * (choices.size() - 1)) / choices.size()
 	for i in choices.size():
-		var r := Rect2(right.position.x + i * (w + 6.0), right.get_center().y - 18, w, 36)
+		var r := Rect2(right.position.x + i * (w + 6.0), right.get_center().y - _ctl_h() * 0.5, w, _ctl_h())
 		var on := i == picked
 		var st := StyleBoxFlat.new()
 		st.anti_aliasing = true
@@ -358,5 +368,5 @@ func _draw_choices(choices: Array[Dictionary], picked: int, right: Rect2, k: flo
 		st.set_border_width_all(2)
 		st.border_color = Color(UiKit.PINK if on else UiKit.LINE, k)
 		_view.draw_style_box(st, r)
-		UiKit.text(_view, Vector2(r.position.x, r.position.y + 25), r.size.x, String(choices[i]["name"]),
-			15, Color(UiKit.INK if on else UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER)
+		UiKit.text(_view, Vector2(r.position.x, r.get_center().y + 7), r.size.x, String(choices[i]["name"]),
+			22 if TouchControls.wanted() else 15, Color(UiKit.INK if on else UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER)

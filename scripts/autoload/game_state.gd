@@ -99,6 +99,8 @@ var screen_shake: bool = false
 var audio_offset_ms: float = 0.0
 ## 做過（或跳過）聲音延遲校正：第一次開遊戲才自動跳出校正
 var calibration_done: bool = false
+## 已經教過跳是哪個鍵（JumpIntro）
+var jump_taught: bool = false
 var auto_quality := AutoQuality.new()
 var preloader := LevelPreloader.new()
 const AUDIO_OFFSET_MIN := -300.0
@@ -604,6 +606,7 @@ func _save() -> void:
 	cfg.set_value("settings", _judge_key(), judge_adjust_ms)
 	cfg.set_value("settings", _offset_key() + "_done", calibration_done)
 	cfg.set_value("settings", "calibration_done", calibration_done)
+	cfg.set_value("settings", "jump_taught", jump_taught)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "screen_shake", screen_shake)
@@ -647,6 +650,7 @@ func _load_records() -> void:
 	audio_offset_ms = clampf(float(cfg.get_value("settings", _offset_key(), 0.0)), AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
 	judge_adjust_ms = clampf(float(cfg.get_value("settings", _judge_key(), 0.0)), -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
 	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
+	jump_taught = bool(cfg.get_value("settings", "jump_taught", false))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
 	screen_shake = bool(cfg.get_value("settings", "screen_shake", false))

@@ -17,6 +17,16 @@ static func draw_rows(ci: CanvasItem, area: Rect2, level: int, mark: int, alpha:
 	var rec: Dictionary = GameState.records.get(level, {})
 	if board.is_empty() and rec.has("score"):
 		board = [rec]
+	## 一次都還沒過關：不畫五條空的列，只寫一句話
+	if board.is_empty():
+		var box := Rect2(area.position, Vector2(w, GameState.BOARD_SIZE * row_h - 4.0))
+		st.set_corner_radius_all(16)
+		st.bg_color = Color(UiKit.NIGHT, alpha * 0.6)
+		ci.draw_style_box(st, box)
+		var mid := box.get_center().y
+		UiKit.text(ci, Vector2(box.position.x, mid - 2.0), w, "還沒有紀錄", 22, Color(UiKit.TEXT, alpha), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
+		UiKit.text(ci, Vector2(box.position.x, mid + 26.0), w, "過關後成績會排在這裡", 16, Color(UiKit.MUTED, alpha), HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	for i in GameState.BOARD_SIZE:
 		var r := Rect2(area.position.x, area.position.y + i * row_h, w, row_h - (6.0 if row_h > 30.0 else 4.0))
 		var on := i == mark

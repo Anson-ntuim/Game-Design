@@ -30,6 +30,8 @@ var _shown: Dictionary = {}
 var _card: MoveDemo = null
 var _overlay: Overlay = null
 var _open_t: float = 0.0
+## 第一次玩：第一個示範之前先教跳是哪個鍵
+var _intro: JumpIntro = null
 ## 按下關閉鍵後等放開才真的關（不然這一下會被角色當成跳）
 var _closing: bool = false
 
@@ -64,7 +66,7 @@ func _process(delta: float) -> void:
 		_open_t += delta
 		_layout()
 		return
-	if not GameState.demo_popups or get_tree().paused:
+	if _intro != null or not GameState.demo_popups or get_tree().paused:
 		return
 	if player == null or not is_instance_valid(player):
 		## 關卡是在角色建立之前蓋的：自己找角色
@@ -78,8 +80,22 @@ func _process(delta: float) -> void:
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		if not _shown.has(i) and px >= float(e["from"]) and px < float(e["to"]):
-			_open(i)
+			## 已經過關的人（舊存檔）不用再教
+			if GameState.level_index == 0 and not GameState.jump_taught and GameState.records.is_empty():
+				_intro = JumpIntro.new()
+				_intro.finished.connect(func() -> void:
+					_intro = null
+					_open(i))
+				add_child(_intro)
+				_freeze()
+			else:
+				_open(i)
 			return
+
+
+func _freeze() -> void:
+	Conductor.set_paused(true)
+	get_tree().paused = true
 
 
 func _open(i: int) -> void:
@@ -104,8 +120,7 @@ func _open(i: int) -> void:
 	_card.scale = Vector2.ONE * s
 	_card.position = Vector2((stage.size.x - room.x * s) * 0.5, STAGE_H - GROUND_UP)
 	_layout()
-	Conductor.set_paused(true)
-	get_tree().paused = true
+	_freeze()
 	GameState.play_sfx("pluck", 7.0, -6.0)
 
 
@@ -119,7 +134,7 @@ func _close() -> void:
 
 
 func _exit_tree() -> void:
-	if _card != null:
+	if _card != null or _intro != null:
 		get_tree().paused = false
 		Conductor.set_paused(false)
 
@@ -173,7 +188,8 @@ func _draw_overlay(ci: CanvasItem) -> void:
 
 	## 剛彈出的 MIN_SHOW 秒還不能關：按鈕先淡著
 	var ready := 1.0 if _open_t >= MIN_SHOW else 0.35
-	var b := Rect2(CARD.x - PAD - 190.0, CARD.y - 28.0 - 50.0, 190, 50)
-	UiKit.solid_button(ci, b, "繼續", UiKit.PINK, UiKit.PINK_DARK, 22, ready)
+	var big := TouchControls.wanted()
+	var b := Rect2(CARD.x - PAD - 260.0, CARD.y - 12.0 - 62.0, 260, 62) if big else Rect2(CARD.x - PAD - 190.0, CARD.y - 28.0 - 50.0, 190, 50)
+	UiKit.solid_button(ci, b, "繼續", UiKit.PINK, UiKit.PINK_DARK, 30 if big else 22, ready)
 	if not TouchControls.wanted():
 		UiKit.key_hints(ci, b.position.x - 18.0, b.position.y + 13.0, [[["空白鍵"], ""]], UiKit.LINE, ready, HORIZONTAL_ALIGNMENT_RIGHT, 15)
