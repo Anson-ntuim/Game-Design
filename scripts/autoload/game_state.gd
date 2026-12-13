@@ -24,13 +24,9 @@ const SKINS: Array[Dictionary] = [
 		"frames": "res://assets/characters/monkey/", "frame_anchor": Vector2(224, 280), "frame_height": 192.0,
 	},
 ]
-## 判定難度：音符、衝刺環、長音的判定窗，以 60 fps 的幀數計（x 拍前 early 幀到後 late 幀內按下都算準）。
-## 簡單比半拍（120 BPM 時 15 幀）還寬，提早或晚半拍也算準；音符和衝刺環最多往前找兩個半拍格，所以不能超過 30 幀。
-const DIFFICULTIES: Array[Dictionary] = [
-	{"name": "簡單", "early": 28, "late": 28},
-	{"name": "普通", "early": 16, "late": 17},
-	{"name": "困難", "early": 8, "late": 9},
-]
+## 判定窗：音符、衝刺環、長音都一樣，x 拍前 JUDGE_EARLY 幀到後 JUDGE_LATE 幀內按下都算準（以 60 fps 計）。
+const JUDGE_EARLY := 16
+const JUDGE_LATE := 17
 const JUDGE_FPS := 60.0
 ## 畫質：不鎖幀，用減少動畫／特效量來減輕負擔（瀏覽器預設「中」）
 ## anim：演出強度 0~1；player_frames：跑／待機循環幀數；player_trail：衝刺殘影數
@@ -92,7 +88,6 @@ var max_combo: int = 0
 ## 上一次中斷前的連擊數（HUD 顯示「連擊中斷」用）
 var last_break: int = 0
 var skin: int = 0
-var difficulty: int = 1
 ## 0=低 1=中 2=高；未存檔時桌面預設高、網頁預設中
 var quality: int = 2
 ## 音量（0～1，線性）：音樂走 Music 匯流排、音效走 SFX 匯流排
@@ -104,8 +99,6 @@ var screen_shake: bool = false
 var audio_offset_ms: float = 0.0
 ## 做過（或跳過）聲音延遲校正：第一次開遊戲才自動跳出校正
 var calibration_done: bool = false
-## 選過判定難度了：第一次進遊戲才跳出來問，之後在設定裡改
-var difficulty_chosen: bool = false
 var auto_quality := AutoQuality.new()
 var preloader := LevelPreloader.new()
 const AUDIO_OFFSET_MIN := -300.0
@@ -118,7 +111,7 @@ var groove: float = 0.0
 var _note_step: int = 0
 ## 關卡編號 → {"time": 最快秒數, "deaths": 最少死亡數}
 var records: Dictionary = {}
-## 本機排行榜：關卡編號 → 最好的 BOARD_SIZE 次（{score, deaths, time, difficulty, date}，由好到壞）
+## 本機排行榜：關卡編號 → 最好的 BOARD_SIZE 次（{score, deaths, time, date}，由好到壞）
 const BOARD_SIZE := 5
 var boards: Dictionary = {}
 
@@ -431,7 +424,7 @@ func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int 
 func add_to_board(level: int, time: float, death_count: int, p: int, g: int) -> int:
 	var d := Time.get_date_dict_from_system()
 	var entry := {"score": rank_score(p, g, death_count), "deaths": death_count, "time": time,
-		"difficulty": difficulty, "date": "%d/%d" % [d["month"], d["day"]]}
+		"date": "%d/%d" % [d["month"], d["day"]]}
 	var board: Array = boards.get(level, [])
 	var at := 0
 	while at < board.size() and not _beats(entry, board[at]):
@@ -455,11 +448,6 @@ static func _beats(a: Dictionary, b: Dictionary) -> bool:
 
 func set_skin(index: int) -> void:
 	skin = posmod(index, SKINS.size())
-	_save()
-
-
-func set_difficulty(index: int) -> void:
-	difficulty = clampi(index, 0, DIFFICULTIES.size() - 1)
 	_save()
 
 
@@ -545,12 +533,12 @@ func _apply_quality() -> void:
 
 ## 判定窗（秒）：在 x 拍前多久按下還算準
 func judge_early() -> float:
-	return int(DIFFICULTIES[difficulty]["early"]) / JUDGE_FPS
+	return JUDGE_EARLY / JUDGE_FPS
 
 
 ## 判定窗（秒）：在 x 拍後多久按下還算準
 func judge_late() -> float:
-	return int(DIFFICULTIES[difficulty]["late"]) / JUDGE_FPS
+	return JUDGE_LATE / JUDGE_FPS
 
 
 ## x 拍的 dt 秒後（負數是提早）按下算不算準
@@ -595,8 +583,6 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "level_order_version", SAVE_VERSION)
 	cfg.set_value("settings", "skin", skin)
-	cfg.set_value("settings", "difficulty", difficulty)
-	cfg.set_value("settings", "difficulty_chosen", difficulty_chosen)
 	cfg.set_value("settings", _quality_key(), quality)
 	cfg.set_value("settings", "resolution_cap", auto_quality.cap_index)
 	cfg.set_value("settings", "quality_locked", auto_quality.locked)
@@ -639,9 +625,6 @@ func _load_records() -> void:
 		return
 	skin = clampi(int(cfg.get_value("settings", "skin", 0)), 0, SKINS.size() - 1)
 	## 舊存檔選了已經拿掉的「自由」（第 3 個）就改回普通
-	var saved_difficulty := int(cfg.get_value("settings", "difficulty", 1))
-	difficulty = saved_difficulty if saved_difficulty >= 0 and saved_difficulty < DIFFICULTIES.size() else 1
-	difficulty_chosen = bool(cfg.get_value("settings", "difficulty_chosen", false))
 	quality = clampi(int(cfg.get_value("settings", _quality_key(), default_quality)), 0, QUALITIES.size() - 1)
 	auto_quality.cap_index = clampi(int(cfg.get_value("settings", "resolution_cap", auto_quality.cap_index)), 0, AutoQuality.CAPS.size() - 1)
 	auto_quality.locked = bool(cfg.get_value("settings", "quality_locked", false))
@@ -666,7 +649,7 @@ func _load_records() -> void:
 			var saved: Variant = cfg.get_value("boards", key)
 			if index >= 0 and saved is Array:
 				boards[index] = (saved as Array).filter(func(e: Variant) -> bool:
-					return e is Dictionary and (e as Dictionary).has_all(["score", "deaths", "time", "difficulty"]))
+					return e is Dictionary and (e as Dictionary).has_all(["score", "deaths", "time"]))
 	for section in cfg.get_sections():
 		if not section.begins_with("level_"):
 			continue

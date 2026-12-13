@@ -3,7 +3,7 @@ extends RefCounted
 ## 本機排行（GameState.boards，只存在這台裝置）的畫法：選關地圖下面的資訊卡和結算畫面共用。
 
 
-## 畫某一關的排行：名次、評等、分數、倒下、時間、判定難度、日期。mark = 這次的名次（從 0 算），會亮起來
+## 畫某一關的排行：名次、評等、分數、倒下、時間、日期。mark = 這次的名次（從 0 算），會亮起來
 static func draw_rows(ci: CanvasItem, area: Rect2, level: int, mark: int, alpha: float, row_h: float) -> void:
 	var board: Array = GameState.boards.get(level, [])
 	var st := StyleBoxFlat.new()
@@ -13,7 +13,7 @@ static func draw_rows(ci: CanvasItem, area: Rect2, level: int, mark: int, alpha:
 	var num := UiKit.display_font(700)
 	## 列比較矮的時候字也小一點
 	var small := 2 if row_h < 30.0 else 0
-	## 有這個排行以前就過關的：先列出舊的最佳成績（各項分開記的，沒有難度和日期）
+	## 有這個排行以前就過關的：先列出舊的最佳成績（各項分開記的，沒有日期）
 	var rec: Dictionary = GameState.records.get(level, {})
 	if board.is_empty() and rec.has("score"):
 		board = [rec]
@@ -35,8 +35,7 @@ static func draw_rows(ci: CanvasItem, area: Rect2, level: int, mark: int, alpha:
 		UiKit.text(ci, Vector2(r.position.x + w * 0.18, base), -1, "%.1f 分" % float(e["score"]), 18 - small, ink, HORIZONTAL_ALIGNMENT_LEFT, num)
 		UiKit.text(ci, Vector2(r.position.x + w * 0.38, base), -1, "倒下 %d" % int(e["deaths"]), 15 - small, ink)
 		UiKit.text(ci, Vector2(r.position.x + w * 0.55, base), -1, "%.1f 秒" % float(e["time"]), 15 - small, ink)
-		if not e.has("difficulty"):
+		if not e.has("date"):
 			UiKit.text(ci, Vector2(r.position.x, base), w - 14.0, "以前的最佳", 15 - small, dim, HORIZONTAL_ALIGNMENT_RIGHT)
 			continue
-		UiKit.text(ci, Vector2(r.position.x + w * 0.73, base), -1, String(GameState.DIFFICULTIES[clampi(int(e["difficulty"]), 0, GameState.DIFFICULTIES.size() - 1)]["name"]), 15 - small, dim)
 		UiKit.text(ci, Vector2(r.position.x, base), w - 14.0, String(e.get("date", "")), 15 - small, dim, HORIZONTAL_ALIGNMENT_RIGHT)

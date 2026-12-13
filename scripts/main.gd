@@ -395,7 +395,7 @@ func _on_goal_reached() -> void:
 	var place := GameState.add_to_board(GameState.level_index, _level_time, GameState.deaths, GameState.perfects, GameState.goods)
 	var best: Dictionary = GameState.records[GameState.level_index]
 	hud.results.show_results({
-		"time": _level_time, "deaths": GameState.deaths, "judge": GameState.DIFFICULTIES[GameState.difficulty]["name"],
+		"time": _level_time, "deaths": GameState.deaths,
 		"perfects": GameState.perfects, "goods": GameState.goods,
 		"max_combo": GameState.max_combo, "best_combo": int(best.get("combo", 0)),
 		"score": GameState.rank_score(GameState.perfects, GameState.goods, GameState.deaths),

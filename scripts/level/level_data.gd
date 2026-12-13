@@ -39,7 +39,7 @@ const LEVELS: Array[Dictionary] = [
 		"code": "2B",
 		"music": "res://assets/music/beat_loop.wav", "music_name": "原本節拍",
 		"patterns": Campaign12Data.PATTERNS, "chunks": Campaign12Data.CHUNKS,
-		"background_profile": "rainy_street"},
+		"background_profile": "music_festival"},
 	## 第三關：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者替第六首歌打的 groove
 	{"desc": "我們是不是走太慢",
 		"code": "3",
@@ -75,7 +75,7 @@ const LEVELS: Array[Dictionary] = [
 		"code": "5B", "ring_align": true,
 		"music": "res://assets/music/story/level12_finale.wav", "music_name": "12 迴光返照",
 		"patterns": Campaign18Data.PATTERNS, "chunks": Campaign18Data.CHUNKS,
-		"background_profile": "broken_memory"},
+		"background_profile": "sakura_park"},
 ]
 
 ## 地圖上列出的關卡編號（依順序）：已經解鎖的

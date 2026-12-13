@@ -4,7 +4,7 @@
 事件（拍子從這段第 0 拍算）：
   J(b, rise, kind)   從地板起跳。rise = 地板比地面高幾格（None = 在來得及落地的前提下最低的那一格）；
                      kind = "pit" 實心／"melody" 亮一下就消失／"row" 起跳後彈出整排尖刺
-  O(b) OH(b) OL(b)   踩音符（一般／大／小）。半拍、三連音（1/3）、四分之一拍都可以
+  O(b) OH(b) OL(b)   踩音符（一般／大／小）。半拍或三連音（1/3）；不用四分之一拍，漏掉了還是接得到下一顆
   R(b)               穿衝刺環
   H(b, hold, rise)   長音橫條：b 拍按住衝刺，hold 拍後放開（放開＝從終點起跳），終點比起點高 rise 格（可負）
   S(b)               b 拍在空中抓住鞦韆（座椅剛好盪到最後面），b+2 拍盪到最前面放手
@@ -53,10 +53,10 @@ shift = lambda evs, d: [(e[0], e[1] + d) + tuple(e[2:]) for e in evs]
 
 def _sub(b):
     """這個拍子要一拍切幾格"""
-    for s in (2, 3, 4):
+    for s in (2, 3):
         if abs(b * s - round(b * s)) < 1e-6:
             return s
-    raise AssertionError(("拍子只能是半拍、1/3 或 1/4", b))
+    raise AssertionError(("拍子只能是半拍或 1/3", b))
 
 
 def _notes(b, sub=2):
@@ -107,6 +107,46 @@ def _fall(body, floors, beats=8.0):
     return None
 
 
+def survives_skip(acts, k, rects):
+    """漏掉第 k 個動作、後面照樣按：會不會又接上（或落在地板上）？回傳第幾拍接上，沒接上就 None。
+    acts = [{kind, b, f 按下的幀, x, y, before 按下前的身體, end (身體, 幀) 做完之後}]；判定範圍比遊戲裡多留 4 px"""
+    b, f = acts[k]["before"].copy(), acts[k]["f"]
+    todo, air, cool, pend, ring, caught = list(acts[k + 1:]), True, 0, None, None, None
+    near = lambda a, r, m=4.0: math.hypot(max(abs(b.x - a["x"]) - 9, 0), max(abs(b.y - a["y"]) - 19, 0)) <= r + m
+    while True:
+        if todo and f >= todo[0]["f"]:
+            a = todo.pop(0)
+            if a["kind"] in ("O", "OH", "OL"):
+                pend = (a, f + 12)
+            elif a["kind"] == "R":
+                if air and cool <= 0 and -40 <= a["x"] - b.x <= 110 and abs(a["y"] - b.y) <= 70:
+                    b.vx, b.vy, b.g, b.dash, b.pop = RUN, 0.0, G, DASH_REAL, False
+                    ring, cool, air = a, 66, False
+            elif a["kind"] == "H" and -119 <= b.x - a["x"] <= 79 and abs(b.y - a["y"]) <= 99:
+                b, f = a["end"][0].copy(), a["end"][1]
+                caught, ring, pend, air, cool = a["b"], None, None, True, 0
+                continue
+            elif a["kind"] == "S" and near(a, 90):
+                return a["b"]
+        if pend and near(pend[0], 22):
+            b.jump(pend[0]["kind"])
+            caught, pend, air, ring = pend[0]["b"], None, True, None
+        elif pend and f >= pend[1]:
+            pend = None
+        if ring and b.dash > 0 and near({"x": ring["x"] + RING_AHEAD, "y": ring["y"]}, 26):
+            b.pop, air, cool, caught, ring = True, True, 0, ring["b"], None
+        py = b.y
+        b.step()
+        f += 1
+        cool -= 1
+        if b.y < -160:
+            return None
+        if b.vy <= 0 and b.dash <= 0:
+            for (l, r, top) in rects:
+                if py >= top - 0.01 >= b.y - 0.01 and l - HALF_W < b.x < r + HALF_W:
+                    return caught if caught is not None else f * DT / SPB
+
+
 def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=DASH_T):
     evs = sorted(script, key=lambda e: e[1])
     assert evs[0][0] == "J" and evs[0][1] == 0, (name, "第 0 拍一定是從地面起跳")
@@ -115,6 +155,7 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
     floors = [[0, int((X0 + 12) // T), 0, "pit", None, 0.0]]     ## [左欄, 右欄, 高幾格, 種類, 落地拍, 起跳拍]
     path = []                                                       ## (拍, x, y) 每一幀
     orbs, rings, rails, swings, plan = [], [], [], [], []
+    acts = []                                                       ## 給 survives_skip 用
     needed = []                                                     ## (說明, 不按的話的身體狀態)
     f = 0
 
@@ -173,6 +214,7 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
             continue
         fly_until(f1)
         before = body.copy()
+        acts.append({"kind": kind, "b": b, "f": f1, "x": body.x, "y": body.y, "before": before})
         c = [round(body.x / T, 2), round((GROUND * T - 22 - body.y) / T, 2)]
         if kind in ("O", "OH", "OL"):
             sub = _sub(b)
@@ -205,6 +247,7 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
             needed.append((f"第 {b + hold:g} 拍長音不放", Body(body.x, body.y, vy=0.0)))
             plan.append([round(b + hold, 3), "U", round(body.x)])
             body.jump()
+            acts[-1]["end"] = (body.copy(), f)
         elif kind == "S":
             assert body.y > 70, (name, "抓鞦韆的位置太低", b, round(body.y))
             gx, cy = body.x, GROUND * T - 22 - body.y
@@ -258,6 +301,11 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
     for what, st in needed:
         hit = _fall(st, rects())
         assert hit is None, (name, f"{what}也會落在地板上", hit)
+    ## 只漏掉一個、後面照按：大多要倒。偶爾接得回來沒關係，一段裡超過一成就像作弊，直接報錯
+    loose = [f"{acts[k]['b']:g}" for k in range(len(acts)) if acts[k]["kind"] != "S" and survives_skip(acts, k, rects()) is not None]
+    assert len(loose) <= len(acts) // 10, (name, "太多拍漏掉還是能過關", loose)
+    if loose:
+        print(f"  [{name}] 漏掉還接得回來：第 {'、'.join(loose)} 拍")
     assert all(o[1] > 1.2 for o in orbs + rings) and all(min(r[1], r[3]) > 1.2 for r in rails), (name, "太高，超出畫面")
 
     width = floors[-1][1] + 1

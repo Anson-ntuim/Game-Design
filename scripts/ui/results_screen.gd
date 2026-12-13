@@ -214,8 +214,7 @@ func _draw_results(edge: Color) -> void:
 
 	## 分數跟著四格一起往上數，蓋章時數完
 	var sk := _gauge_fill()
-	UiKit.text(self, p + Vector2(180, 64), -1, "%d 分" % roundi(score * sk), 18, Color(UiKit.MUTED, ck), HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
-	UiKit.text(self, p + Vector2(180, 112), -1, "判定　" + String(_results["judge"]), 24, Color(UiKit.TEXT, ck), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+	UiKit.text(self, p + Vector2(180, 107), -1, "%d 分" % roundi(score * sk), 42, Color(UiKit.TEXT, ck), HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
 
 	## 評等：先是空的虛框，時間到像蓋章一樣從大縮小砸下來，砸下後外圈擴散一圈
 	var g := Rect2(p + Vector2(32, 32), Vector2(120, 120))
