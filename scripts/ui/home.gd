@@ -438,7 +438,7 @@ func _draw_main(size: Vector2) -> void:
 		var on := i == _menu_row
 		var note := ""
 		if i == 0:
-			note = "%s %s" % [LevelData.level_code(cont), String(LevelData.level_info(cont).get("desc", "")).trim_suffix(" B side")]
+			note = LevelData.level_title(cont)
 		UiKit.menu_button(_view, r, MENU[i], i == 0, on, 1.0, note, 27 if i == 0 else 21)
 
 	## 延遲校正按鈕（獨立一顆，點了就開校正）：耳機圖示＋「校正延遲」＋目前數值
@@ -507,14 +507,11 @@ func _draw_levels(size: Vector2) -> void:
 ## 三欄：左邊關名和按鍵，中間本機排行，右邊 B side 和開始
 func _draw_detail(panel: Rect2) -> void:
 	var i := _levels[_selected]
-	var info := LevelData.level_info(i)
 	var on_b := LevelData.is_b_side(i)
 	_round(panel, Color(Color("3A1640") if on_b else UiKit.CARD, 0.96), 24, UiKit.PINK if on_b else UiKit.LINE, 3)
 	var p := panel.position
-	## 關名太長就縮小，不要壓到中間的排行
-	var title := String(info.get("desc", ""))
-	var title_size := mini(28, floori(28.0 * 308.0 / UiKit.width_of(title, 28, UiKit.font(0.45))))
-	UiKit.text(_view, p + Vector2(28, 54), -1, title, title_size, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.45))
+	var title := LevelData.level_title(i)
+	UiKit.text(_view, p + Vector2(28, 54), -1, title, 28, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.45))
 	if not TouchControls.wanted():
 		var hints := [[["←", "→"], "選關"], [["Enter"], "開始"]]
 		if _b_side_open(i):

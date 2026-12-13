@@ -131,3 +131,9 @@ export async function keys({ key, sleep, shot, ev }) {
 	await key("KeyJ"); await sleep(4500); await shot("k5_play"); await key("KeyJ"); console.log("J 按下到現在（ms）", await ev("HeartAudio.keyAge('KeyJ', true)")); await shot("k6_jump");
 	await key("Escape"); await sleep(800); await shot("k7_pause");
 }
+// 每個會寫到關卡的畫面各截一張：主選單、地圖、關卡裡、結算前的暫停
+export async function names({ key, sleep, shot }) {
+	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(900); }
+	await shot("n0_menu"); await key("ArrowDown"); await key("Enter"); await sleep(1500); await shot("n1_map"); await key("ArrowRight"); await sleep(1200); await shot("n2_map2"); await key("KeyB"); await sleep(1200); await shot("n3_b");
+	await key("Enter"); await sleep(5000); await key("Space"); await sleep(3000); await shot("n4_level");
+}

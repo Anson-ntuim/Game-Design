@@ -152,6 +152,12 @@ static func a_side_index(index: int) -> int:
 	return index
 
 
+## 畫面上怎麼稱呼這一關（關卡名字 desc 只給開發時認，玩家看不到）
+static func level_title(index: int) -> String:
+	var main := "第 %s 關" % level_code(a_side_index(index))
+	return main + " B side" if is_b_side(index) else main
+
+
 static func level_code(index: int) -> String:
 	return String(level_info(index)["code"])
 

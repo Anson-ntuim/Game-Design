@@ -178,8 +178,7 @@ func _draw_results(edge: Color) -> void:
 
 	## CLEAR! 下面：哪一關、離下一個評等還差多少
 	var sub := _res_phase(RES_CARD, 0.4)
-	UiKit.text(self, Vector2(100, 306), -1, "%s　%s" % [LevelData.level_code(GameState.level_index),
-		String(LevelData.level_info(GameState.level_index).get("desc", ""))], 26, Color(UiKit.TEXT, sub), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+	UiKit.text(self, Vector2(100, 306), -1, LevelData.level_title(GameState.level_index), 26, Color(UiKit.TEXT, sub), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 	UiKit.text(self, Vector2(100, 344), 480, _next_rank_text(), 18, Color(UiKit.YELLOW, _res_phase(RES_RECORD, 0.4)))
 
 	## 剛解鎖的關卡
