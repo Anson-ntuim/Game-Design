@@ -45,6 +45,12 @@ const EN := {
 	"開始遊戲": "Play", "選擇關卡": "Select level", "怎麼玩": "How to play", "設定": "Settings", "工作人員": "Credits",
 	"校正延遲": "Sync audio", "菜人尾狗": "Rookie Pup", "開心小猴": "Happy Monkey",
 	"選擇": "Select", "換角色": "Character", "確定": "OK", "選關": "Levels", "開始": "Start", "本關": "A side", "回本關": "A side",
+	## 關卡名字
+	"我那天忘了回家": "I Forgot to Go Home That Day", "全場都在唱，只有你在笑": "Everyone Sang, Only You Smiled",
+	"走慢一點，我還在後面": "Slow Down, I'm Still Behind You", "最後一次送你到這裡": "Walking You Here One Last Time",
+	"我知道怎麼回家了": "I Know the Way Home Now",
+	"你靠近一點，我假裝沒聽到": "Come Closer, I'll Pretend I Didn't Hear", "等一下，你的等一下也太久": "Wait, Your Wait Is Taking Forever",
+	"你先走，我會記得迷路": "Go Ahead, I'll Remember to Get Lost", "又是這裡，地圖沒更新嗎": "Here Again? Did the Map Not Update?",
 	"還鎖著": "Locked", "第 %s 關": "Level %s", "通關第 %s 關就會打開": "Clear level %s to unlock",
 	"秘技成功！全部關卡都打開了": "Secret code! Every level is open", "關卡鎖回去了": "Levels are locked again",
 	"打開了": "Unlocked ", "、": ", ",
@@ -156,6 +162,6 @@ const EN := {
 	"瀏覽器不讓我存，可以改用截圖": "The browser blocked it. Take a screenshot instead",
 	# 結尾
 	"全部的歌": "Every song", "過關次數": "Clears", "%s 次": "%s", "一次都沒有倒下，太強了": "You never fell. Amazing",
-	"倒下最多的是%s，%s 次": "Hardest for you: %s, %s falls", "謝謝你陪小狗跑到最後": "Thanks for running to the end",
+	"倒下最多的是 %s「%s」，%s 次": "Hardest for you: %s “%s”, %s falls", "謝謝你陪小狗跑到最後": "Thanks for running to the end",
 	"回到地圖": "Back to map", "看總成績": "See results", "點小狗，一起打鼓": "Tap the dog to drum along", "一起打鼓": "Drum along",
 }

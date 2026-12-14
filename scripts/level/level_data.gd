@@ -19,63 +19,63 @@ const HEIGHT := 20
 ##   platform x 期間是實體的平台（tone = 出現時的音高）    flag 只是產生器的段落記號，遊戲裡不放東西
 ## 各關的節奏型與區塊在 campaign_*_data.gd（tools/campaign.py 產生）。
 
-## 關卡依順序排：主線 1～5，B side 接在本關後面。code 是畫面上的編號，b_side_of 是本關的編號。
+## 關卡依順序排：主線 1～5，B side 接在本關後面。name 是關卡名字（英文在 lang.gd），code 是畫面上的編號，b_side_of 是本關的編號。
 ## 順序就是存檔裡的關卡編號，要插新關卡就加在最後面。
 const LEVELS: Array[Dictionary] = [
 	## 第一關：教學關
-	{"desc": "櫻該是心動",
+	{"name": "我那天忘了回家",
 		"code": "1",
 		"music": "res://assets/music/story/level01_crush.wav",
 		"patterns": Campaign10Data.PATTERNS, "chunks": Campaign10Data.CHUNKS,
 		"background_profile": "sakura_park"},
 	## 第二關：大音符、小音符、盪鞦韆，後半是 4 拍微循環變化的長串跑酷；配樂用原本的節拍
-	{"desc": "聽到音樂就到了",
+	{"name": "全場都在唱，只有你在笑",
 		"code": "2",
 		"music": "res://assets/music/beat_loop.wav",
 		"patterns": Campaign11Data.PATTERNS, "chunks": Campaign11Data.CHUNKS,
 		"background_profile": "music_festival"},
 	## 第二關 B side：同一首配樂、同一個 groove 的困難版
-	{"desc": "聽到音樂就到了 B side", "b_side_of": "2",
+	{"name": "你靠近一點，我假裝沒聽到", "b_side_of": "2",
 		"code": "2B",
 		"music": "res://assets/music/beat_loop.wav",
 		"patterns": Campaign12Data.PATTERNS, "chunks": Campaign12Data.CHUNKS,
 		"background_profile": "music_festival"},
 	## 第三關：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者替第六首歌打的 groove
-	{"desc": "我們是不是走太慢",
+	{"name": "走慢一點，我還在後面",
 		"code": "3",
 		"music": "res://assets/music/story/level06_drifting.wav",
 		"patterns": Campaign13Data.PATTERNS, "chunks": Campaign13Data.CHUNKS,
 		"background_profile": "broken_memory"},
 	## 第三關 B side：groove 最密的小節，幾乎整段都在空中
-	{"desc": "我們是不是走太慢 B side", "b_side_of": "3",
+	{"name": "等一下，你的等一下也太久", "b_side_of": "3",
 		"code": "3B",
 		"music": "res://assets/music/story/level06_drifting.wav",
 		"patterns": Campaign14Data.PATTERNS, "chunks": Campaign14Data.CHUNKS,
 		"background_profile": "broken_memory"},
 	## 第四關：作者替第十一首歌打的 groove，前面教過的東西連成長段
-	{"desc": "你有在看路嗎",
+	{"name": "最後一次送你到這裡",
 		"code": "4",
 		"music": "res://assets/music/story/level11_collision.wav",
 		"patterns": Campaign15Data.PATTERNS, "chunks": Campaign15Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 第四關 B side：groove 最密的小節加三連音，幾乎全程不落地
-	{"desc": "你有在看路嗎 B side", "b_side_of": "4", "phone_view": 1290.0,
+	{"name": "你先走，我會記得迷路", "b_side_of": "4", "phone_view": 1290.0,
 		"code": "4B",
 		"music": "res://assets/music/story/level11_collision.wav",
 		"patterns": Campaign16Data.PATTERNS, "chunks": Campaign16Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 第五關（最終關）：前四關的歌各四小節，最後整首 64 拍連起來
-	{"desc": "對，就是開頭那座公園",
+	{"name": "我知道怎麼回家了",
 		"code": "5",
 		"music": "res://assets/music/story/level12_finale.wav",
 		"patterns": Campaign17Data.PATTERNS, "chunks": Campaign17Data.CHUNKS,
-		"background_profile": "sakura_park"},
+		"background_profile": "sakura_night"},
 	## 第五關 B side：照曲子本身寫的超級難版本
-	{"desc": "對，就是開頭那座公園 B side", "b_side_of": "5", "phone_view": 1200.0,
+	{"name": "又是這裡，地圖沒更新嗎", "b_side_of": "5", "phone_view": 1200.0,
 		"code": "5B",
 		"music": "res://assets/music/story/level12_finale.wav",
 		"patterns": Campaign18Data.PATTERNS, "chunks": Campaign18Data.CHUNKS,
-		"background_profile": "sakura_park"},
+		"background_profile": "sakura_night"},
 ]
 
 ## 地圖上列出的關卡編號（依順序）：已經解鎖的
@@ -152,10 +152,15 @@ static func a_side_index(index: int) -> int:
 	return index
 
 
-## 畫面上怎麼稱呼這一關（關卡名字 desc 只給開發時認，玩家看不到）
+## 畫面上怎麼稱呼這一關：以編號為主
 static func level_title(index: int) -> String:
 	var main := Lang.t("第 %s 關") % level_code(a_side_index(index))
 	return main + " B side" if is_b_side(index) else main
+
+
+## 關卡名字（B side 有自己的名字）：只在選關地圖和結尾出現
+static func level_name(index: int) -> String:
+	return Lang.t(String(level_info(index)["name"]))
 
 
 static func level_code(index: int) -> String:

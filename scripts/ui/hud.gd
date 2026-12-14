@@ -211,7 +211,7 @@ func _on_view_draw() -> void:
 
 
 func _sakura_park_style() -> bool:
-	return String(LevelData.level_info(GameState.level_index).get("background_profile", "")) == "sakura_park"
+	return String(LevelData.level_info(GameState.level_index).get("background_profile", "")) in ["sakura_park", "sakura_night"]
 
 
 func _music_festival_style() -> bool:

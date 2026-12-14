@@ -11,6 +11,7 @@ const FALL_PER_SEC := 0.55
 const WAVE_SEC := 0.7
 const LOOK := {
 	"sakura_park": {"glow": Color("FF8FC0"), "beam": Color("FFE2B0"), "bits": [Color("FFD9E8"), Color("FFA9CF"), Color("FFF1F6")]},
+	"sakura_night": {"glow": Color("5C8DFF"), "beam": Color("CFE3FF"), "bits": [Color("FFD9E8"), Color("FFE6A8"), Color("CFE3FF")]},
 	"music_festival": {"glow": Color("7A5BFF"), "beam": Color("55DFFF"), "bits": [Color("55DFFF"), Color("FF6FD0"), Color("FFD45C")]},
 	"broken_memory": {"glow": Color("C58BE0"), "beam": Color("F0CFFF"), "bits": [Color("F3DCFF"), Color("FFC9E6"), Color("CDB8FF")]},
 	"calm_city": {"glow": Color("FFB45C"), "beam": Color("FFE9A8"), "bits": [Color("FFF6D8"), Color("FFE08A"), Color("BFD4FF")]},
