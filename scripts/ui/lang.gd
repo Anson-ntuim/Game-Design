@@ -111,6 +111,13 @@ const EN := {
 	"低": "Low", "中": "Medium", "高": "High", "選擇畫面品質": "Choose graphics quality",
 	"最順，適合手機或舊電腦": "Smoothest, for phones and old PCs", "畫面和流暢度平衡": "Balanced", "最漂亮，電腦比較好再選": "Prettiest, for faster PCs",
 	"就用這個": "Use this", "之後可以在「設定」裡改": "You can change this later in Settings",
+	# 意見回饋
+	"意見回饋": "Feedback", "遇到問題": "Problem", "建議": "Idea", "喜歡的地方": "Something I like", "其他": "Other", "類型": "Type",
+	"想跟我們說什麼？": "What would you like to tell us?", "想收到回覆就留下聯絡方式（可以不填）": "Want a reply? Leave a contact (optional)",
+	"會一起送出裝置、畫質和玩到第幾關，方便我們找問題": "Your device, graphics setting and level are sent along to help us fix things",
+	"送出": "Send", "傳送中…": "Sending…", "先寫點什麼再送出": "Write something first", "收到了，謝謝你！": "Got it, thank you!",
+	"送得有點快，過 10 分鐘再試": "Too many messages. Try again in 10 minutes", "字太多了，刪短一點再送": "Too long. Shorten it and send again",
+	"沒有送出去，檢查網路後再按一次。內容還在": "Not sent. Check your connection and try again. Your text is still here",
 	# 開場、工作人員
 	"建議使用有線耳機或外放，獲得最佳體驗": "For the best experience, use wired headphones or speakers", "點一下繼續": "Click to continue", "點一下返回": "Tap to go back",
 	"總監與主開發": "Director & lead developer", "美術": "Art", "音樂": "Music", "優化": "Optimization", "測試": "Testing",
