@@ -11,7 +11,6 @@ const SAKURA_ROSE := Color("e6a0b7")
 const FESTIVAL_PINK := Color("ff61d5")
 ## 左上角唱片的半徑；連擊顯示的門檻（下面的小條是離下一個門檻還有多遠）
 const BADGE_R := 62.0
-const COMBO_STEPS := [0, 10, 25, 50, 100]
 
 var player: Player
 var results: ResultsScreen
@@ -286,13 +285,13 @@ func _draw_stats(safe: Rect2) -> void:
 	_view.draw_set_transform(Vector2.ZERO)
 
 
-## 唱片下面：連擊數（2 連擊以上才出現）。10 連擊變黃、25 連擊變粉紅；放左邊才不會蓋到右邊飛過來的音符
+## 唱片下面：連擊數（2 連擊以上才出現）。每升一級換一個顏色（黃、粉、藍，GameState.combo_steps）；放左邊才不會蓋到右邊飛過來的音符
 func _draw_combo(safe: Rect2) -> void:
 	var c := GameState.combo
 	var x := safe.position.x + 10.0
 	var y := safe.position.y + 202.0
 	if c >= 2:
-		var col := UiKit.PINK if c >= 25 else UiKit.YELLOW if c >= 10 else UiKit.TEXT
+		var col: Color = [UiKit.TEXT, UiKit.YELLOW, UiKit.PINK, UiKit.CYAN][GameState.combo_tier()]
 		var s := 1.0 + 0.25 * ease(_combo_pop, 0.5)
 		var font := UiKit.display_font(700)
 		var num := str(c)
@@ -303,10 +302,12 @@ func _draw_combo(safe: Rect2) -> void:
 		_view.draw_set_transform(Vector2.ZERO)
 		_ink_text(Vector2(x, y + 27), "連擊", 17, UiKit.TEXT, UiKit.font(0.4))
 		var done := 1.0
-		for k in COMBO_STEPS.size() - 1:
-			if c < COMBO_STEPS[k + 1]:
-				done = inverse_lerp(float(COMBO_STEPS[k]), float(COMBO_STEPS[k + 1]), float(c))
+		var from := 0
+		for step in GameState.combo_steps:
+			if c < step:
+				done = inverse_lerp(float(from), float(step), float(c))
 				break
+			from = step
 		var bar := Rect2(x + 44.0, y + 17.0, 84.0, 7.0)
 		_capsule(bar, Color(UiKit.NIGHT, 0.65))
 		if done > 0.0:

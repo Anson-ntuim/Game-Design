@@ -313,7 +313,7 @@ func _open_settings() -> void:
 	if not OS.has_feature("web"):
 		acts.append("離開遊戲")
 	_settings.actions = acts
-	_settings.settings = ["music", "sfx", "latency", "jump", "dash", "quality", "shake"]
+	_settings.settings = ["music", "sfx", "latency", "jump", "dash", "assist", "quality", "combo_fx", "shake"]
 	add_child(_settings)
 	_settings.chosen.connect(_on_settings_chosen)
 	GameState.play_sfx("pluck", 7.0, -6.0)

@@ -212,3 +212,15 @@ export async function first({ key, sleep, shot, ev, cdp }) {
 	await tap(88 + 382, 580); await sleep(1800); await shot("fc_credits"); await tap(mid, 300); await sleep(1500);
 	await tap(88 + 100, 460); await sleep(1600); await shot("fd_map"); await tap(Math.min(mid + 500, w / k - 180), H - 105); await sleep(3500); await shot("fe_again");
 }
+// 連擊特效的格數和破關結尾（網址要加 #all，除錯版才有 - 和 0 鍵）
+export async function ending({ key, sleep, shot, ev, fps }) {
+	for (let i = 0; i < 4; i++) { await key("Escape"); await sleep(1300); }
+	await key("Escape"); await sleep(1500); await key("Enter"); await sleep(2600); await key("Enter"); await sleep(4000);
+	for (let i = 0; i < 3; i++) { await key("Space"); await sleep(1600); }
+	for (const n of [1, 3, 5, 7]) {
+		await key("Digit" + n); await sleep(1800); await key("Space"); await sleep(900); await ev("window.__frames=[]"); await key("Minus"); await sleep(1800);
+		await fps("連擊滿 " + n); await shot("e_combo" + n);
+	}
+	await key("Digit0"); await sleep(2500); await ev("window.__frames=[]"); await sleep(3500); await key("Space"); await sleep(120); await shot("e_title"); await fps("結尾");
+	await sleep(8000); await shot("e_staff"); await key("Enter"); await sleep(9000); await shot("e_score"); await key("Enter"); await sleep(3500); await shot("e_map");
+}

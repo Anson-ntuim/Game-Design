@@ -52,10 +52,21 @@
 	}
 
 	// currentTime 一次跳一小塊：用 performance.now 接成平滑的時間
+	// 電腦的音效裝置卡住時 currentTime 會一直停著，遊戲就永遠停在「準備」：停超過 STALL 秒就改用一般時鐘補上（extra），
+	// 聲音恢復的那一刻再從現在的位置重新接回去。extra 是「比 currentTime 多走了幾秒」，cur.t0 也用同一把尺
+	var STALL = 2, seenT = -1, seenAt = 0, lastP = 0, stalled = false, extra = 0;
 	var cPerf = 0, cTime = 0;
 	function ctxNow() {
-		var c = context(), p = performance.now() / 1000, t = c.currentTime;
-		if (c.state !== "running") { cPerf = p; cTime = t; return t; }
+		var c = context(), p = performance.now() / 1000, t = c.currentTime, step = Math.min(p - lastP, 0.25);
+		lastP = p;
+		if (c.state !== "running") { cPerf = p; cTime = t; seenT = -1; return t; }
+		if (t !== seenT) {
+			seenT = t; seenAt = p;
+			if (stalled) { stalled = false; cPerf = p; cTime = t; if (cur && cur.playing) { begin(cur.p0 + (t + extra - cur.t0) * cur.rate); } }
+		} else if (stalled || p - seenAt > STALL) {
+			stalled = true; extra += step; cPerf = p; cTime = t;
+			return t;
+		}
 		var guess = cTime + (p - cPerf), err = t - guess;
 		// 正常情況 t 會落在 guess 後面一小塊之內；慢慢靠過去，差太多就直接對上
 		cTime = Math.abs(err) > 0.06 ? t : guess + err * 0.05;
@@ -90,7 +101,7 @@
 		killSource();
 		var at = c.currentTime + 0.03;
 		open(at, pos);
-		cur.t0 = at;
+		cur.t0 = at + extra;
 		cur.p0 = pos;
 		cur.playing = true;
 		cur.waiting = false;
@@ -124,7 +135,7 @@
 			srcGain.gain.setTargetAtTime(0, at, fade / 4);
 			old.stop(at + fade * 1.5);
 			cur.key = key; cur.len = len;
-			open(at, cur.p0 + (at - cur.t0) * cur.rate);
+			open(at, cur.p0 + (at + extra - cur.t0) * cur.rate);
 			srcGain.gain.setValueAtTime(0, at);
 			srcGain.gain.linearRampToValueAtTime(1, at + fade);
 			return true;
@@ -135,9 +146,9 @@
 		rate: function (r) {
 			if (!cur || r === cur.rate) { return; }
 			if (cur.playing && src) {
-				var t = context().currentTime;
+				var t = context().currentTime + extra;
 				cur.p0 += (t - cur.t0) * cur.rate; cur.t0 = t;
-				src.playbackRate.setValueAtTime(r, t);
+				src.playbackRate.setValueAtTime(r, t - extra);
 			}
 			cur.rate = r;
 		},
@@ -145,7 +156,8 @@
 		// 耳朵現在聽到歌曲第幾秒（連續往上加，不會因為循環跳回 0）；還沒出聲回傳 -1e9
 		heard: function () {
 			if (!cur || !cur.playing || context().state !== "running") { return -1e9; }
-			return cur.p0 + (ctxNow() - smoothLatency() - cur.t0) * cur.rate;
+			var now = ctxNow();   // 先算：聲音剛恢復時會順便改 cur
+			return cur.p0 + (now + extra - smoothLatency() - cur.t0) * cur.rate;
 		},
 		latency: function () { return smoothLatency(); },
 		// 這個按鍵／觸控事件是幾毫秒前發生的（瀏覽器收到的那一刻，不是遊戲下一幀讀到的那一刻）；沒有紀錄回傳 -1
@@ -153,7 +165,7 @@
 		touchAge: function (down) { return age(touches[down ? "d" : "u"]); },
 		// 除錯版匯出時每幀回報遊戲的拍子（自動測試對照真正的聲音用）
 		probe: function (beat, ms) { 
-			var t = context().currentTime, real = cur && cur.playing ? cur.p0 + (t - lat - cur.t0) * cur.rate : null;
+			var t = context().currentTime, real = cur && cur.playing ? cur.p0 + (t + extra - lat - cur.t0) * cur.rate : null;
 			(window.__probe = window.__probe || []).push([performance.now(), t, beat, lat, ms, real === null ? null : (beat * 0.5 - real) * 1000]);
 		},
 		info: function () {

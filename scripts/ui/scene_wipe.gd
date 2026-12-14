@@ -43,6 +43,11 @@ static func to_level(from: Node, level: int, action: Callable, quick: bool = fal
 	_begin(from, kind, LevelData.level_code(level), tint, action, 1.7 if quick else 1.0)
 
 
+## 破關結尾：舞台布幕
+static func to_ending(from: Node, action: Callable) -> void:
+	_begin(from, "curtain", "", UiKit.PINK, action, 0.8)
+
+
 static func to_menu(from: Node, action: Callable, quick: bool = false) -> void:
 	_begin(from, "record", "", TINT["record"], action, 1.4 if quick else 1.0)
 
