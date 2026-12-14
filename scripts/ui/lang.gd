@@ -106,7 +106,7 @@ const EN := {
 	"最順，適合手機或舊電腦": "Smoothest, for phones and old PCs", "畫面和流暢度平衡": "Balanced", "最漂亮，電腦比較好再選": "Prettiest, for faster PCs",
 	"就用這個": "Use this", "之後可以在「設定」裡改": "You can change this later in Settings",
 	# 開場、工作人員
-	"戴上耳機或打開聲音，獲得最佳體驗": "Best played with headphones or the sound on", "點一下繼續": "Click to continue", "點一下返回": "Tap to go back",
+	"建議使用有線耳機或外放，獲得最佳體驗": "For the best experience, use wired headphones or speakers", "點一下繼續": "Click to continue", "點一下返回": "Tap to go back",
 	"總監與主開發": "Director & lead developer", "美術": "Art", "音樂": "Music", "優化": "Optimization", "測試": "Testing",
 	# 聲音校正（電腦）
 	"像打拍子一樣，跟鼓聲同時按空白鍵": "Press 空白鍵 together with the drum, like clapping along",

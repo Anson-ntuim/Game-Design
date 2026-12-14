@@ -42,6 +42,8 @@ def copy_without_dev_tools(dest):
 def check_pck(pck):
     assert b"heart_audio.js" in pck, "播放器沒有包進去"
     assert b"godot_ai" not in pck, "開發工具 godot_ai 被包進去了"
+    for notice in ("OFL.txt", "Fredoka-OFL.txt"):
+        assert f"assets/fonts/{notice}".encode() in pck, f"缺少字型授權 {notice}"
     songs = set(re.findall(r'"music": "res://([^"]+)"', (ROOT / "scripts/level/level_data.gd").read_text(encoding="utf-8")))
     for song in songs | {"assets/music/beat_loop.wav", "assets/music/calibration.wav"}:
         flac = f"assets/music/web/{Path(song).stem}.flac"
