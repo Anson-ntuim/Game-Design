@@ -13,6 +13,7 @@ var spawn_point: Vector2 = Vector2.ZERO
 var hints: Array[Dictionary] = []
 ## 和 hints 一一對應的標準節奏（見 level_data.gd）
 var plans: Array = []
+var path := PackedVector2Array()
 var checkpoints: Array[Checkpoint] = []
 ## 各段落的重生點
 var section_spawns: Array[Vector2] = []
@@ -25,6 +26,7 @@ func build(host: Node2D, level: int) -> void:
 	var grid: Array[String] = data["grid"]
 	hints = data["hints"]
 	plans = data["plans"]
+	path = data["path"]
 	size = Vector2(data["width"], data["height"]) * TILE
 	_add_notices(data["demos"])
 	for s: Dictionary in data["swings"]:

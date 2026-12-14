@@ -59,7 +59,7 @@ const LEVELS: Array[Dictionary] = [
 		"patterns": Campaign15Data.PATTERNS, "chunks": Campaign15Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 第四關 B side：groove 最密的小節加三連音，幾乎全程不落地
-	{"desc": "你有在看路嗎 B side", "b_side_of": "4",
+	{"desc": "你有在看路嗎 B side", "b_side_of": "4", "phone_view": 1290.0,
 		"code": "4B",
 		"music": "res://assets/music/story/level11_collision.wav",
 		"patterns": Campaign16Data.PATTERNS, "chunks": Campaign16Data.CHUNKS,
@@ -71,7 +71,7 @@ const LEVELS: Array[Dictionary] = [
 		"patterns": Campaign17Data.PATTERNS, "chunks": Campaign17Data.CHUNKS,
 		"background_profile": "sakura_park"},
 	## 第五關 B side：照曲子本身寫的超級難版本
-	{"desc": "對，就是開頭那座公園 B side", "b_side_of": "5",
+	{"desc": "對，就是開頭那座公園 B side", "b_side_of": "5", "phone_view": 1200.0,
 		"code": "5B",
 		"music": "res://assets/music/story/level12_finale.wav",
 		"patterns": Campaign18Data.PATTERNS, "chunks": Campaign18Data.CHUNKS,
@@ -100,10 +100,10 @@ static func main_line() -> Array[int]:
 	return out
 
 
-## 這一關出現了沒：第 1 關一開始就有；其他關要通關前一關；B side 要通關本關。
-## 已經通過後面的關卡（舊存檔），前面的也都算出現
+## 這一關打開了沒：第 1 關一開始就能玩；其他關要通關前一關；B side 要通關本關。
+## 已經通過後面的關卡（舊存檔），前面的也都算打開
 static func is_unlocked(index: int) -> bool:
-	if unlock_all or GameState.records.has(index):
+	if unlock_all or GameState.all_open or GameState.records.has(index):
 		return true
 	if is_b_side(index):
 		return GameState.records.has(a_side_index(index))
@@ -154,7 +154,7 @@ static func a_side_index(index: int) -> int:
 
 ## 畫面上怎麼稱呼這一關（關卡名字 desc 只給開發時認，玩家看不到）
 static func level_title(index: int) -> String:
-	var main := "第 %s 關" % level_code(a_side_index(index))
+	var main := Lang.t("第 %s 關") % level_code(a_side_index(index))
 	return main + " B side" if is_b_side(index) else main
 
 
@@ -180,6 +180,8 @@ static func build(level: int) -> Dictionary:
 	var demos: Array[Dictionary] = []
 	## 和 hints 一一對應
 	var plans: Array = []
+	## 照標準節奏跑的話角色會經過的點（手機鏡頭照這個提早往上、往下移）
+	var path := PackedVector2Array()
 	var x_offset := 0
 	for chunk: Dictionary in info["chunks"]:
 		var rows: Array = chunk["rows"]
@@ -221,7 +223,10 @@ static func build(level: int) -> Dictionary:
 		for s: Array in chunk.get("plan", []):
 			steps.append({"beat": float(s[0]), "act": String(s[1]), "x": x_offset * TILE + float(s[2])})
 		plans.append(steps)
+		var ghost: Array = chunk.get("ghost", [])
+		for i in range(0, ghost.size() - 1, 2):
+			path.append(Vector2(x_offset * TILE + float(ghost[i]), float(ghost[i + 1])))
 		x_offset += w
 	out.merge({"width": x_offset, "hints": hints, "plans": plans, "orbs": orbs, "rings": rings,
-		"dash_rails": dash_rails, "swings": swings, "demos": demos})
+		"dash_rails": dash_rails, "swings": swings, "demos": demos, "path": path})
 	return out

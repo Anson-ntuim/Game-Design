@@ -215,7 +215,7 @@ func _draw_result(v: Control) -> void:
 	var hint := "點左邊的鼓，試試看準不準" if _m == 1.0 else "點上面的鼓，試試看準不準"
 	if _c._tests.size() >= 3:
 		var m := _c._test_mean() * 1000.0
-		hint = "你點得剛剛好" if not fix else ("你點得偏晚 %d 毫秒" % roundi(m) if m > 0.0 else "你點得偏早 %d 毫秒" % roundi(-m))
+		hint = "你點得剛剛好" if not fix else (Lang.t("你點得偏晚 %d 毫秒") % roundi(m) if m > 0.0 else Lang.t("你點得偏早 %d 毫秒") % roundi(-m))
 	_text(v, 356, hint, 26, UiKit.TEXT)
 	UiKit.text(v, Vector2(bar.position.x, _panel.position.y + 432.0 * _m), -1, "早", int(26 * _m), UiKit.MUTED)
 	UiKit.text(v, Vector2(bar.position.x, _panel.position.y + 432.0 * _m), bar.size.x, "晚", int(26 * _m), UiKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)

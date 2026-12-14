@@ -38,6 +38,8 @@ func _ready() -> void:
 	## 大張背景縮小畫：用 mipmap 取樣，捲動時不會閃爍（背景圖 .import 已開 mipmaps）
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	z_index = -100
+	## 手機鏡頭拉近時，main 每個畫面更新都會重設位置；引擎再做物理插值會慢一拍、抖動
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
 func _process(delta: float) -> void:

@@ -125,6 +125,15 @@ func mark_combo_hint_seen() -> void:
 	_save()
 
 
+## 在地圖上打對秘技：全部關卡都打開（再打一次鎖回去）。不會動到成績
+var all_open: bool = false
+
+
+func set_all_open(on: bool) -> void:
+	all_open = on
+	_save()
+
+
 func set_combo_fx(on: bool) -> void:
 	combo_fx = on
 	combo_hint_seen = true
@@ -221,6 +230,11 @@ func set_sfx_volume(v: float, persist: bool = true) -> void:
 	_apply_volumes()
 	if persist:
 		_save()
+
+
+func set_language(id: String) -> void:
+	Lang.current = id
+	_save()
 
 
 func set_screen_shake(on: bool) -> void:
@@ -485,6 +499,52 @@ func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int 
 	return improved
 
 
+## 從第一次玩到現在的累計：關卡編號 → {deaths, perfects, goods, time, clears, combo}（結尾和成績圖用）。
+## 重來的、沒過關的都算，所以和 records 的「最佳」不一樣
+var totals: Dictionary = {}
+const TOTAL_KEYS := ["deaths", "perfects", "goods", "time", "clears", "combo"]
+
+
+## 累加一項；不馬上寫存檔（玩到一半會卡），倒下、過關、離開關卡時才存
+func tally(key: String, amount: float = 1.0) -> void:
+	var t: Dictionary = totals.get_or_add(level_index, {})
+	t[key] = maxf(float(t.get(key, 0)), amount) if key == "combo" else float(t.get(key, 0)) + amount
+	_adapt_dirty = true
+
+
+## 全部關卡加起來（combo 取最長的）
+func total_of(key: String) -> float:
+	var sum := 0.0
+	for i: int in totals:
+		var v := float(totals[i].get(key, 0))
+		sum = maxf(sum, v) if key == "combo" else sum + v
+	return sum
+
+
+## 倒下最多的關卡（從來沒倒下就 -1）
+func hardest_level() -> int:
+	var best := -1
+	for i: int in totals:
+		if float(totals[i].get("deaths", 0)) > (float(totals[best]["deaths"]) if best >= 0 else 0.0):
+			best = i
+	return best
+
+
+## 以前的存檔沒有記累計：用排行榜上的每一次和最佳成績當起點（比真正的少，但都是真的發生過的）
+func _seed_totals() -> void:
+	for i: int in records:
+		var rec: Dictionary = records[i]
+		var board: Array = boards.get(i, [])
+		if rec.get("assisted", false):
+			continue
+		var t := {"deaths": 0.0, "time": 0.0, "clears": maxf(1.0, board.size()), "perfects": float(rec.get("perfects", 0)),
+			"goods": float(rec.get("goods", 0)), "combo": float(rec.get("combo", 0))}
+		for e: Dictionary in (board if not board.is_empty() else [rec]):
+			t["deaths"] += float(e["deaths"])
+			t["time"] += float(e["time"])
+		totals[i] = t
+
+
 ## 有跳過段落的過關：後面的關卡照樣解鎖，但不留成績（地圖上是 ✓，沒有評等）
 func record_assisted(level: int) -> void:
 	if not records.has(level):
@@ -668,9 +728,11 @@ func _save() -> void:
 	cfg.set_value("settings", "assist", assist)
 	cfg.set_value("settings", "combo_fx", combo_fx)
 	cfg.set_value("settings", "combo_hint_seen", combo_hint_seen)
+	cfg.set_value("settings", "all_open", all_open)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "screen_shake", screen_shake)
+	cfg.set_value("settings", "language", Lang.current)
 	for action: String in game_keys:
 		cfg.set_value("settings", "key_" + action, int(game_keys[action]))
 	for k: int in records:
@@ -678,6 +740,9 @@ func _save() -> void:
 			cfg.set_value("level_%d" % k, key, records[k][key])
 	for k: int in boards:
 		cfg.set_value("boards", str(k), boards[k])
+	cfg.set_value("totals", "since", 1)
+	for k: int in totals:
+		cfg.set_value("totals", str(k), totals[k])
 	cfg.save(SAVE_PATH)
 
 
@@ -702,6 +767,8 @@ func _load_records() -> void:
 		auto_quality.cap_index = 1
 	if cfg.load(SAVE_PATH) != OK:
 		quality = default_quality
+		## 第一次玩：系統（瀏覽器）是中文就用中文，其他用英文
+		Lang.current = "zh" if OS.get_locale_language() == "zh" else "en"
 		return
 	skin = clampi(int(cfg.get_value("settings", "skin", 0)), 0, SKINS.size() - 1)
 	## 舊存檔選了已經拿掉的「自由」（第 3 個）就改回普通
@@ -717,11 +784,14 @@ func _load_records() -> void:
 	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
 	combo_fx = bool(cfg.get_value("settings", "combo_fx", true))
 	combo_hint_seen = bool(cfg.get_value("settings", "combo_hint_seen", false))
+	all_open = bool(cfg.get_value("settings", "all_open", false))
 	assist = bool(cfg.get_value("settings", "assist", false))
 	jump_taught = bool(cfg.get_value("settings", "jump_taught", false))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
 	screen_shake = bool(cfg.get_value("settings", "screen_shake", false))
+	## 以前就玩過的人（存檔裡沒有這一項）維持中文
+	Lang.current = "en" if cfg.get_value("settings", "language", "zh") == "en" else "zh"
 	for action: String in DEFAULT_KEYS:
 		var key := int(cfg.get_value("settings", "key_" + action, DEFAULT_KEYS[action]))
 		game_keys[action] = key if KEYS.has(key) else DEFAULT_KEYS[action]
@@ -730,6 +800,7 @@ func _load_records() -> void:
 	_apply_keys()
 	records.clear()
 	boards.clear()
+	totals.clear()
 	var version := int(cfg.get_value("settings", "level_order_version", 1))
 	## 第 4 版以前的關卡全部重新設計過，舊紀錄不再對應任何關卡
 	if version < 4:
@@ -760,6 +831,16 @@ func _load_records() -> void:
 			records[index]["score"] = float(cfg.get_value(section, "score", 0.0))
 			for key: String in ["perfects", "goods", "combo"]:
 				records[index][key] = int(cfg.get_value(section, key, 0))
+	if not cfg.has_section("totals"):
+		_seed_totals()
+		return
+	for key in cfg.get_section_keys("totals"):
+		var saved: Variant = cfg.get_value("totals", key)
+		if key.is_valid_int() and int(key) < LevelData.LEVELS.size() and saved is Dictionary:
+			var t := {}
+			for part: String in TOTAL_KEYS:
+				t[part] = float((saved as Dictionary).get(part, 0))
+			totals[int(key)] = t
 
 
 func color(key: String) -> Color:
@@ -799,6 +880,8 @@ func _setup_input() -> void:
 	_add_action("guide", [KEY_H, KEY_TAB], [JOY_BUTTON_Y])
 	## 選關地圖：叫出／收起這一關的 B side（手把 □）
 	_add_action("b_side", [KEY_B], [JOY_BUTTON_X])
+	## 過關、結尾：存成績圖（手把 △）
+	_add_action("share", [KEY_P], [JOY_BUTTON_Y])
 	_add_action("easier", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
 	_add_action("harder", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER])
 	_add_action("quality_down", [KEY_BRACKETLEFT, KEY_MINUS], [])
@@ -872,7 +955,7 @@ func key_name(action: String) -> String:
 			return "Space"
 		if key == KEY_SHIFT:
 			return "SHIFT"
-	return String(KEYS[key][0])
+	return Lang.t(String(KEYS[key][0]))
 
 
 ## 輔助模式的兩個鍵：Q 回前一段、E 跳過；被玩家拿去當跳或衝刺的話換下一個

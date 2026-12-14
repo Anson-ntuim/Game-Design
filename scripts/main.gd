@@ -27,6 +27,16 @@ var _player_curr := Vector2.ZERO
 ## 鏡頭左右移動的速度（px/秒）和追上角色大約要幾秒
 var _camera_vx: float = 0.0
 const CAMERA_SMOOTH := 0.35
+var _camera_vy: float = 0.0
+const CAMERA_SMOOTH_Y := 0.42
+var _background: Background
+## 地面的高度、平常畫面的下緣
+const FLOOR_Y := 640.0
+const VIEW_BOTTOM := 720.0
+## 手機鏡頭：往前看多遠的路線，路線上、下各留多少
+const PATH_AHEAD := 620.0
+const PATH_ABOVE := 105.0
+const PATH_BELOW := 95.0
 ## 各段落建議重生點
 var _section_spawns: Array[Vector2] = []
 var _section_index: int = 0
@@ -70,16 +80,20 @@ func _ready() -> void:
 	_sync = SectionSync.new()
 	_sync.setup(player, _hints, _plans, objs)
 	add_child(_sync)
+	_reached = _sync.section_for_death(spawn_point.x)
 
 	camera = Camera2D.new()
-	camera.limit_left = 0
-	camera.limit_top = 0
+	camera.limit_left = int(_camera_left())
+	## 上下的範圍由 _camera_y 自己管
+	camera.limit_top = -10000
 	camera.limit_right = int(level_size.x)
-	camera.limit_bottom = int(level_size.y)
+	camera.limit_bottom = 10000
 	camera.position = spawn_point
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)
 	camera.make_current()
+	_background = bg
+	_snap_camera()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 
 	_combo_fx = ComboFx.new()
@@ -103,12 +117,14 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	_player_prev = _player_curr
 	_player_curr = player.global_position
+	_track_section()
 
 
 ## 鏡頭每個畫面更新一次（不是每個物理步），追的是物理插值後的角色位置：
 ## 螢幕更新率和 120 物理頻率對不上時（144Hz、網頁）不會一幀不動一幀跳兩步。
 ## 前視距離跟水平速度走、慢慢變化，不再跟面向（轉身、蹬牆時不會左右甩）。
 func _update_camera(delta: float) -> void:
+	camera.zoom = Vector2.ONE * _camera_zoom()
 	var view := get_viewport_rect().size / camera.zoom
 	var player_pos: Vector2 = _player_prev.lerp(_player_curr, Engine.get_physics_interpolation_fraction())
 	if _player_curr.distance_to(player.global_position) > 1.0:
@@ -120,7 +136,9 @@ func _update_camera(delta: float) -> void:
 	## 往前看多遠：看實際移動的速度（長音橫條、鞦韆上 velocity 不準），慢慢變
 	var speed := (_player_curr.x - _player_prev.x) * Engine.physics_ticks_per_second
 	_look_x = lerpf(_look_x, clampf(speed * 0.2, -60.0, 60.0) * 2.0, 1.0 - exp(-2.0 * delta))
-	var tx := clampf(player_pos.x + _look_x, view.x * 0.5, maxf(view.x * 0.5, level_size.x - view.x * 0.5))
+	## 手機拉近後角色站偏左一點，前面看得比較遠
+	var ahead := view.x * 0.09 if TouchControls.wanted() else 0.0
+	var tx := clampf(player_pos.x + _look_x + ahead, view.x * 0.5 + _camera_left(), maxf(view.x * 0.5, level_size.x - view.x * 0.5))
 	## 左右用臨界阻尼追：衝刺時鏡頭的速度慢慢加、慢慢減，不會每衝一次就猛追一下
 	var w := 2.0 / CAMERA_SMOOTH
 	var gap := camera.position.x - tx
@@ -128,8 +146,12 @@ func _update_camera(delta: float) -> void:
 	var keep := exp(-w * delta)
 	camera.position.x = tx + (gap + pull) * keep
 	_camera_vx = (_camera_vx - w * pull) * keep
-	## 上下固定：從關卡最上緣開始照，最高的音符和地面都在畫面裡，跳起落下時背景不會跟著晃
-	camera.position.y = view.y * 0.5
+	var gy := camera.position.y - _camera_y(view, player_pos)
+	var wy := 2.0 / CAMERA_SMOOTH_Y
+	var pull_y := (_camera_vy + wy * gy) * delta
+	var keep_y := exp(-wy * delta)
+	camera.position.y += (gy + pull_y) * keep_y - gy
+	_camera_vy = (_camera_vy - wy * pull_y) * keep_y
 
 	_shake = move_toward(_shake, 0.0, 40.0 * delta)
 	## 畫面晃動預設關（設定裡可開）；開的時候也只用 35% 的平滑擺動，不用每幀亂跳的雜訊
@@ -138,6 +160,59 @@ func _update_camera(delta: float) -> void:
 		camera.offset = Vector2(sin(_level_time * 37.0), cos(_level_time * 29.0)) * amt
 	else:
 		camera.offset = Vector2.ZERO
+	## 背景照原本的大小畫，不跟著鏡頭拉近（不然遠景會被放大、裁掉）
+	camera.force_update_scroll()
+	var k := 1.0 / camera.zoom.x
+	_background.scale = Vector2(k, k)
+	_background.position = camera.get_screen_center_position() * (1.0 - k)
+
+
+## 鏡頭最左照到哪裡。手機多照一點起點左邊，站在起點的角色才不會被衝刺鍵蓋住
+func _camera_left() -> float:
+	return -240.0 if TouchControls.wanted() else 0.0
+
+
+## 手機畫面小，鏡頭拉近讓角色大一點：橫拿時左右固定看得到 1120 px（路線特別高的關卡寫在 level_data.gd 的 phone_view），直拿時 760 px（前面大約 3 拍）。電腦不拉近。
+func _camera_zoom() -> float:
+	if not TouchControls.wanted():
+		return 1.0
+	var s := get_viewport_rect().size
+	return clampf(s.x / (float(LevelData.level_info(GameState.level_index).get("phone_view", 1120.0)) if s.x > s.y else 760.0), 1.0, 1.7)
+
+
+## 鏡頭中心的高度。
+##   電腦：固定從關卡最上緣開始照，最高的音符和地面都在畫面裡，跳起落下時背景不會跟著晃。
+##   手機橫拿：拉近之後裝不下整關的高度。先看接下來的路線最高、最低到哪裡，裝不下才移動；
+##     整段都裝不下時先照顧近的。
+##   手機直拿：畫面比關卡高，地面放在中間偏下，按鈕不會蓋到。
+func _camera_y(view: Vector2, at: Vector2) -> float:
+	if not TouchControls.wanted():
+		return view.y * 0.5
+	if view.y >= VIEW_BOTTOM:
+		return FLOOR_Y - view.y * lerpf(FLOOR_Y / VIEW_BOTTOM, 0.62, clampf((view.y - VIEW_BOTTOM) / 600.0, 0.0, 1.0)) + view.y * 0.5
+	var room := view.y - PATH_ABOVE - PATH_BELOW
+	var lo := minf(at.y, FLOOR_Y)
+	var hi := lo
+	var path := _built.path
+	for i in range(path.bsearch(Vector2(at.x, 0.0)), path.size()):
+		var p := path[i]
+		if p.x > at.x + PATH_AHEAD or maxf(hi, p.y) - minf(lo, p.y) > room:
+			break
+		lo = minf(lo, p.y)
+		hi = maxf(hi, p.y)
+	## 已經都在畫面裡就不動
+	var half := view.y * 0.5
+	var y := clampf(camera.position.y, hi + PATH_BELOW - half, lo - PATH_ABOVE + half)
+	return clampf(y, -PATH_ABOVE * 2.0 + half, VIEW_BOTTOM - half)
+
+
+func _snap_camera() -> void:
+	camera.zoom = Vector2.ONE * _camera_zoom()
+	var view := get_viewport_rect().size / camera.zoom
+	camera.position = Vector2(player.global_position.x + (view.x * 0.09 if TouchControls.wanted() else 0.0), VIEW_BOTTOM - view.y * 0.5)
+	camera.position.y = _camera_y(view, player.global_position)
+	_camera_vx = 0.0
+	_camera_vy = 0.0
 
 
 func _process(delta: float) -> void:
@@ -146,6 +221,7 @@ func _process(delta: float) -> void:
 	_watch_frame_rate(delta)
 	if not _completed:
 		_level_time += delta
+		GameState.tally("time", delta)
 	var px := player.global_position.x
 	for i in _hints.size():
 		var h: Dictionary = _hints[i]
@@ -154,8 +230,8 @@ func _process(delta: float) -> void:
 			player.kill_y = float(h["kill_y"])
 			break
 	hud.start_count = _sync.count_left() if not player.control_locked else -1.0
-	## 轉場中不收按鍵
-	if SceneWipe.busy():
+	## 轉場中、看成績圖時不收按鍵
+	if SceneWipe.busy() or ShareSheet.blocking():
 		return
 	_update_assist()
 
@@ -168,7 +244,7 @@ func _process(delta: float) -> void:
 		var q := clampi(GameState.quality + quality_step, 0, GameState.QUALITIES.size() - 1)
 		if q != GameState.quality:
 			GameState.set_quality(q)
-			hud.show_message("畫質　%s" % String(GameState.QUALITIES[q]["name"]), 1.2)
+			hud.show_message(Lang.t("畫質　%s") % Lang.t(String(GameState.QUALITIES[q]["name"])), 1.2)
 
 	## 手把：遊戲中用 Options 暫停，○ 不暫停（容易誤按）；結算畫面 ○ 才是回選關
 	var back := Input.is_action_just_pressed("back")
@@ -179,6 +255,8 @@ func _process(delta: float) -> void:
 			_go_select()
 		else:
 			_open_pause()
+	elif _completed and Input.is_action_just_pressed("share"):
+		hud.results.share()
 	elif _completed and Input.is_action_just_pressed("up"):
 		hud.results.apply_offset_tip()
 	elif Input.is_action_just_pressed("restart"):
@@ -321,7 +399,7 @@ func _on_pause_chosen(action: String) -> void:
 		if not player.control_locked:
 			## 連擊也重新算，不然反覆重跑同一段連擊會一直加上去
 			GameState.break_combo()
-			_respawn_in_section(player.global_position.x)
+			_respawn_in_section()
 
 
 func _close_pause() -> void:
@@ -357,6 +435,8 @@ func hit_feedback(at: Vector2, grade: String, dir: Vector2, tint: Color = Color(
 	GameState.add_combo()
 	var milestone := GameState.play_combo_sfx()
 	_hits.append({"x": at.x, "perfect": grade == "perfect"})
+	GameState.tally("perfects" if grade == "perfect" else "goods")
+	GameState.tally("combo", GameState.combo)
 	if grade == "perfect":
 		GameState.perfects += 1
 		if not milestone:
@@ -379,6 +459,7 @@ func _on_player_damaged() -> void:
 func _on_player_died() -> void:
 	GameState.break_combo()
 	GameState.deaths += 1
+	GameState.tally("deaths")
 	hud.fade(0.9)
 	_count_section_death()
 	GameState.save_adapt()
@@ -387,7 +468,7 @@ func _on_player_died() -> void:
 	tw.tween_callback(func() -> void:
 		## 已經被別的地方放回去（例如按了重跑這一段）就不要再拉回倒下的地方
 		if player.control_locked:
-			_respawn_in_section(player.death_pos.x))
+			_respawn_in_section())
 
 
 # ---------------------------------------------------------------- 輔助模式
@@ -400,16 +481,18 @@ var _offer_section: int = -1
 var _offered: bool = false
 ## 這一趟跳過了哪幾段
 var _skipped: Dictionary = {}
-## 上一次被放到第幾段的起點、站在哪裡：起點在這一段的範圍外面一點，只看位置會算成前一段
-var _stand_section: int = -1
-var _stand_x: float = 0.0
+## 現在到第幾段（_sync.sections 的編號）。腳真的踩到下一段的地面才往後加：兩段的分界有時落在坑的上方，
+## 只看倒下的位置的話，掉進那個坑會在對岸復活，等於白白過關
+var _reached: int = -1
+
+
+func _track_section() -> void:
+	if not player.control_locked and player.is_on_floor():
+		_reached = maxi(_reached, _sync.section_for_death(player.global_position.x))
 
 
 func _current_section() -> int:
-	var x := player.death_pos.x if player.control_locked else player.global_position.x
-	if _stand_section >= 0 and absf(x - _stand_x) < SectionSync.RUN_PX_PER_BEAT:
-		return _stand_section
-	return _sync.section_for_death(x)
+	return _reached
 
 
 func _count_section_death() -> void:
@@ -478,8 +561,7 @@ func _place_at(j: int) -> void:
 		return
 	var goal := get_tree().get_first_node_in_group("goal") as Node2D
 	_do_respawn(LevelBuilder._stand_at(goal.position - Vector2(GOAL_RUN_UP, 0)))
-	_stand_section = j
-	_stand_x = player.global_position.x
+	_reached = j
 	_sync.restart(HOP_WAIT)
 
 
@@ -502,13 +584,12 @@ func hud_section_info() -> Dictionary:
 func _do_respawn(pos: Vector2) -> void:
 	_drop_hits_after(pos.x)
 	player.respawn_at(pos)
-	camera.position.x = player.global_position.x
-	_camera_vx = 0.0
+	_snap_camera()
 
 
 ## 站在這一段第一下的前一拍，倒數 3、2、1 出發
-func _respawn_in_section(at_x: float) -> void:
-	var j := _sync.section_for_death(at_x)
+func _respawn_in_section() -> void:
+	var j := mini(_reached, _sync.sections.size() - 1)
 	if j < 0:
 		_do_respawn(player.checkpoint_position)
 		return
@@ -520,8 +601,7 @@ func _respawn_at_section(j: int, extra_beats: float = 0.0) -> void:
 	var hi := int(sec["hint"])
 	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
 	_do_respawn(Vector2(float(sec["x_target"]) - SectionSync.RUN_PX_PER_BEAT, stand.y))
-	_stand_section = j
-	_stand_x = player.global_position.x
+	_reached = j
 	_sync.restart(extra_beats)
 
 
@@ -540,6 +620,7 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 func _on_goal_reached() -> void:
 	_completed = true
 	player.control_locked = true
+	GameState.tally("clears")
 	var before := LevelData.menu_levels()
 	var new_record := false
 	var place := -1
@@ -561,16 +642,17 @@ func _on_goal_reached() -> void:
 		"unlocked": _unlock_text(before),
 		"place": place,
 		"skipped": _skipped.size(),
+		"hits": _hits.map(func(h: Dictionary) -> bool: return h["perfect"]),
 	})
 
 
-## 這次過關讓地圖上多出哪些關卡
+## 這次過關打開了哪些關卡
 func _unlock_text(before: Array[int]) -> String:
 	var names: Array[String] = []
 	for i in LevelData.menu_levels():
 		if not before.has(i):
-			names.append("B side" if LevelData.is_b_side(i) else "第 %s 關" % LevelData.level_code(i))
-	return "" if names.is_empty() else "地圖上出現了" + "、".join(names)
+			names.append("B side" if LevelData.is_b_side(i) else Lang.t("第 %s 關") % LevelData.level_code(i))
+	return "" if names.is_empty() else Lang.t("打開了") + Lang.t("、").join(names)
 
 
 ## 自動遊玩用：這一段（以左端 x 認）鎖定在第幾拍開始連招；還沒鎖定回傳 INF

@@ -47,6 +47,22 @@ static var _safe_for := Vector2(-1, -1)
 static var _safe_at := 0
 
 
+## 手機直拿時，畫面是把 1280 寬縮進去的，東西會變得很小。關卡裡的介面改成照 720 寬排（平板 1080），再整個放大。
+## 每幀呼叫也沒關係，大小沒變就什麼都不做。回傳放大幾倍（電腦和橫拿都是 1）
+static func fit_phone(c: Control) -> float:
+	var view := c.get_viewport_rect().size
+	var k := 1.0
+	if view.y > view.x and TouchControls.wanted():
+		k = view.x / lerpf(1080.0, 720.0, clampf((view.y / view.x - 1.35) / 0.35, 0.0, 1.0))
+	if not is_equal_approx(c.scale.x, k) or not is_equal_approx(c.anchor_right, 1.0 / k):
+		c.scale = Vector2(k, k)
+		c.anchor_right = 1.0 / k
+		c.anchor_bottom = 1.0 / k
+		c.offset_right = 0.0
+		c.offset_bottom = 0.0
+	return k
+
+
 static func _measure_safe_rect(view_size: Vector2) -> Rect2:
 	var pad_l := SAFE_PAD
 	var pad_t := SAFE_PAD
@@ -106,12 +122,28 @@ static func display_font(weight: int = 700) -> Font:
 
 
 ## 用手把的時候，文字裡的按鍵名稱換成 PS5 手把的（× 跳、R2 衝刺、○ 返回）
-const PAD_WORDS := [["空白鍵", "×"], ["C／Shift", "R2"], ["C 或 Shift", "R2"], ["Shift", "R2"], ["Enter", "×"], ["Esc", "○"],
-	["R　再玩一次", "Create　再玩一次"]]
-const PAD_CAPS := {"Q": "L1", "E": "R1", "H": "△", "B": "□", "O": "R3"}
+const PAD_WORDS := [["空白鍵", "×"], ["C／Shift", "R2"], ["C 或 Shift", "R2"], ["Shift", "R2"], ["Enter", "×"], ["Esc", "○"]]
+const PAD_LABELS := [["R　再玩一次", "Create　再玩一次"], ["P　存成績圖", "△　存成績圖"]]
+const PAD_CAPS := {"Q": "L1", "E": "R1", "H": "△", "P": "△", "B": "□", "O": "R3"}
 
 
 static func key_text(s: String) -> String:
+	if GameState.using_pad and not TouchControls.wanted():
+		for w: Array in PAD_LABELS:
+			s = s.replace(w[0], w[1])
+	s = _key_names(Lang.t(s))
+	return s.replace("空白鍵", "Space") if Lang.en() else s
+
+
+## 英文比較長：指定了寬度又放不下時，字縮小到放得下
+static func fit(s: String, size: int, width: float, f: Font) -> int:
+	if not Lang.en() or width <= 0.0:
+		return size
+	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	return size if w <= width else maxi(9, floori(size * width / w))
+
+
+static func _key_names(s: String) -> String:
 	if TouchControls.wanted():
 		return s
 	if not GameState.using_pad:
@@ -141,6 +173,7 @@ static func text(ci: CanvasItem, pos: Vector2, width: float, s: String, size: in
 	if f == null:
 		f = font()
 	s = key_text(s)
+	size = fit(s, size, width, f)
 	## 很淡的陰影（只給淺色字）：深色字（按鈕上的字）加陰影反而糊掉，就不加
 	if color.get_luminance() > 0.5:
 		ci.draw_string(f, pos + Vector2(0, 1), s, align, width, size, Color(0, 0, 0, color.a * 0.22))
@@ -194,7 +227,9 @@ static func solid_button(ci: CanvasItem, rect: Rect2, label: String, fill: Color
 	ci.draw_style_box(st, Rect2(rect.position + Vector2(0, 5), rect.size))
 	st.bg_color = Color(fill, alpha)
 	ci.draw_style_box(st, rect)
-	ci.draw_string(font(0.25), Vector2(rect.position.x, rect.get_center().y + size * 0.36), key_text(label),
+	label = key_text(label)
+	size = fit(label, size, rect.size.x - 16.0, font(0.25))
+	ci.draw_string(font(0.25), Vector2(rect.position.x, rect.get_center().y + size * 0.36), label,
 		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, size, Color(INK, alpha))
 
 
@@ -291,6 +326,7 @@ static func notes(ci: CanvasItem, pos: Vector2, n: int, total: int, color: Color
 ## 膠囊形標籤：回傳寬度
 static func pill(ci: CanvasItem, pos: Vector2, label: String, fill: Color, ink: Color, size: int = 13) -> float:
 	var f := font()
+	label = key_text(label)
 	var h := size + 11.0
 	var w := width_of(label, size, f) + h
 	var r := h * 0.5

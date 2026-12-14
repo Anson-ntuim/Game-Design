@@ -401,7 +401,7 @@ func _draw_check_page(c: Vector2, drum: Vector2) -> void:
 	var hint := "跟著鼓聲按空白鍵（或點鼓）試幾下"
 	if _tests.size() >= 3:
 		var m := _test_mean() * 1000.0
-		hint = "你平均按得剛好" if absf(m) < 15.0 else ("你平均按晚 %d ms" % roundi(m) if m > 0.0 else "你平均按早 %d ms" % roundi(-m))
+		hint = "你平均按得剛好" if absf(m) < 15.0 else (Lang.t("你平均按晚 %d ms") % roundi(m) if m > 0.0 else Lang.t("你平均按早 %d ms") % roundi(-m))
 	UiKit.text(_view, Vector2(bar.position.x, bar.position.y + 32), -1, hint, 15, UiKit.TEXT)
 	if _tests.size() >= 3:
 		UiKit.solid_button(_view, _fix_rect(), "↑ 照這個修正", UiKit.CYAN, Color("2A8C97"), 15)
@@ -421,7 +421,7 @@ func _verdict_touch() -> String:
 		return "剛剛點得有點不穩，建議再測一次"
 	if absf(_result_ms) < 15.0:
 		return "你的聲音幾乎沒有延遲"
-	return "你的聲音有點%s，已經幫你對齊" % ("慢" if _result_ms > 0.0 else "快")
+	return Lang.t("你的聲音有點%s，已經幫你對齊") % Lang.t("慢" if _result_ms > 0.0 else "快")
 
 
 ## 結果一句話：不講毫秒，講「快／慢」
@@ -432,8 +432,8 @@ func _verdict() -> String:
 	if absf(ms) < 15.0:
 		return "你的聲音幾乎沒有延遲"
 	if ms > 0.0:
-		return "你的聲音大約慢了 %d 毫秒，已經幫你對齊" % roundi(ms)
-	return "你的聲音大約快了 %d 毫秒，已經幫你對齊" % roundi(-ms)
+		return Lang.t("你的聲音大約慢了 %d 毫秒，已經幫你對齊") % roundi(ms)
+	return Lang.t("你的聲音大約快了 %d 毫秒，已經幫你對齊") % roundi(-ms)
 
 
 func _line(y: float, s: String, size: int, col: Color) -> void:

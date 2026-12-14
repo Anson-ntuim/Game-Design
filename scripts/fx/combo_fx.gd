@@ -143,7 +143,7 @@ func _draw() -> void:
 		draw_arc(at, 30.0, 0.0, TAU, 72, none, 4.0, true)
 	if cam == null or heat <= 0.001:
 		return
-	var size := get_viewport_rect().size + Vector2(80, 80)
+	var size := get_viewport_rect().size / cam.zoom + Vector2(80, 80)
 	var tl := cam.get_screen_center_position() - size * 0.5
 	var look: Dictionary = LOOK.get(profile, LOOK["sakura_park"])
 	var k := heat / 3.0

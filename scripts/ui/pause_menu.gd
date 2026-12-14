@@ -14,10 +14,10 @@ var settings: Array = ["music", "sfx", "latency", "jump", "dash", "assist", "com
 var in_level: bool = false
 var title: String = "暫停"
 const SETTING_LABEL := {"music": "音樂音量", "sfx": "音效音量", "shake": "畫面晃動",
-	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺", "assist": "輔助模式", "combo_fx": "連擊特效"}
+	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺", "assist": "輔助模式", "combo_fx": "連擊特效", "language": "語言"}
 ## 設定分組：同一組排在一起，組名畫在第一列上面
 const SETTING_GROUP := {"music": "聲音", "sfx": "聲音", "latency": "聲音",
-	"jump": "按鍵", "dash": "按鍵", "assist": "難度", "quality": "畫面", "combo_fx": "畫面", "shake": "畫面"}
+	"jump": "按鍵", "dash": "按鍵", "assist": "難度", "quality": "畫面", "combo_fx": "畫面", "shake": "畫面", "language": "畫面"}
 ## 面板最下面一行：目前選到的項目是做什麼的
 const HELP := {
 	"music": "背景音樂的大小", "sfx": "跳躍、音符、鼓聲這些音效的大小",
@@ -31,9 +31,10 @@ const HELP := {
 	"繼續": "倒數 3 拍後接著跑", "重跑這一段": "回到這一段的開頭，前面的進度保留",
 	"從頭再來": "整關重來，這次的成績不計", "回選關": "離開這一關，關卡中的進度不會保留",
 	"返回": "回到剛才的畫面", "校正聲音延遲": "跟著鼓聲按幾下，自動算出你的裝置延遲",
-	"離開遊戲": "關閉遊戲",
+	"離開遊戲": "關閉遊戲", "language": "選擇介面的語言",
 }
 const HELP_H := 50.0
+const LANGUAGES: Array[Dictionary] = [{"name": "繁體中文"}, {"name": "English"}]
 
 var _view: Control
 var _row: int = 0
@@ -133,7 +134,7 @@ func _input(event: InputEvent) -> void:
 		GameState.set_game_key(_listen, GameState.DEFAULT_KEYS[_listen])
 		_end_listen("已經用回預設的鍵")
 	elif GameState.set_game_key(_listen, key.physical_keycode):
-		_end_listen("換好了：跳 %s、衝刺 %s" % [GameState.key_name("jump"), GameState.key_name("dash")])
+		_end_listen(Lang.t("換好了：跳 %s、衝刺 %s") % [GameState.key_name("jump"), GameState.key_name("dash")])
 	else:
 		_note = "這個鍵不能用，換一個試試"
 		GameState.play_sfx("pluck", -5.0, -8.0)
@@ -176,6 +177,8 @@ func _adjust(step: int) -> void:
 			GameState.nudge_audio_offset_ms(5.0 * step)
 		"jump", "dash":
 			return
+		"language":
+			GameState.set_language("zh" if step < 0 else "en")
 		"quality":
 			GameState.set_quality(clampi(GameState.quality + step, 0, GameState.QUALITIES.size() - 1))
 	GameState.play_sfx("pluck", 6.0, -8.0)
@@ -281,6 +284,10 @@ func _click_setting(id: String, r: Rect2, pos: Vector2) -> void:
 			var n := GameState.QUALITIES.size()
 			var k := clampi(int((pos.x - right.position.x) / (right.size.x / n)), 0, n - 1)
 			GameState.set_quality(k)
+		"language":
+			if pos.x < right.position.x:
+				return
+			GameState.set_language("zh" if pos.x < right.get_center().x else "en")
 		"shake":
 			GameState.set_screen_shake(not GameState.screen_shake)
 		"combo_fx":
@@ -323,7 +330,7 @@ func _on_draw() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 		UiKit.panel(_view, r, UiKit.PINK, 1.0 if on else 0.0, k, 10.0, Color(UiKit.NIGHT, 0.9))
 		var cy := r.get_center().y
-		UiKit.text(_view, Vector2(r.position.x + 20, cy + 7), -1, SETTING_LABEL[id], 24 if TouchControls.wanted() else 18, Color(UiKit.TEXT, k))
+		UiKit.text(_view, Vector2(r.position.x + 20, cy + 7), 158, SETTING_LABEL[id], 24 if TouchControls.wanted() else 18, Color(UiKit.TEXT, k))
 		var right := Rect2(r.position.x + 190, r.position.y, r.size.x - 210, r.size.y)
 		match id:
 			"music", "sfx":
@@ -361,6 +368,8 @@ func _on_draw() -> void:
 					Color(UiKit.INK if waiting else UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
 			"quality":
 				_draw_choices(GameState.QUALITIES, GameState.quality, right, k)
+			"language":
+				_draw_choices(LANGUAGES, 1 if Lang.en() else 0, right, k)
 			"latency":
 				## 聲音延遲：−／＋ 和目前數值；邊玩邊聽，聲音比畫面晚就加、早就減
 				var half := (right.size.x - 140.0) * 0.5

@@ -176,7 +176,7 @@ func _tick_count() -> void:
 		GameState.play_cue("cue", 12.0 if left > 1 else 19.0, -8.0)
 
 
-## 倒下重生用：倒在 x 的話，要從哪一段重來（回傳 sections 的編號，沒有就 -1）
+## x 這個位置算第幾段（回傳 sections 的編號，沒有就 -1）。只能拿站在地上的位置來問：分界可能在坑的上方
 func section_for_death(x: float) -> int:
 	var k := -1
 	for i in sections.size():

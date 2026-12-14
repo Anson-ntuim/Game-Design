@@ -1,7 +1,7 @@
 extends Node2D
 ## 破關結尾：第 5 關（或 5B）過關後，結算畫面按「看結尾」進來。整段照第 5 關那首歌的拍子走：
-##   暗場數四拍 → 聚光燈亮、小狗開始打鼓 → 標題 → 工作人員一項一項出來 → 全場亮燈、每一關的評等和總成績。
-## 隨時可以按空白鍵（手機點小狗那邊）跟著一起打鼓；Enter 先跳到總成績，再按一次回地圖；Esc 直接回地圖。
+##   暗場數四拍 → 聚光燈亮、小狗開始打鼓 → 標題 → 工作人員一項一項出來 → 全場亮燈、每一關的評等和從第一次玩到現在的累計數字。
+## 隨時可以按空白鍵（手機點小狗那邊）跟著一起打鼓；Enter 先跳到總成績，再按一次回地圖；Esc 直接回地圖。總成績出來後可以存成績圖（P）。
 
 const HOME_SCENE := "res://scenes/home.tscn"
 const MUSIC := "res://assets/music/story/level12_finale.wav"
@@ -73,7 +73,9 @@ var _light: float = 0.0
 var _full: float = 0.0
 var _leaving: bool = false
 var _rows: Array[Dictionary] = []
-var _summary: String = ""
+## 累計的六格：[名稱, 數字, 怎麼寫（把數字變成字）, 顏色]
+var _tiles: Array[Array] = []
+var _hardest: String = ""
 var _average: float = -1.0
 
 
@@ -192,29 +194,40 @@ func _pose_dog(b: float) -> void:
 		m.set_shader_parameter("glow", _dog.modulate)
 
 
-## 每一關的成績；平均只算真的打完、有分數的關卡
+## 每一關的成績；平均只算真的打完、有分數的關卡。下面六格是累計（GameState.totals）
 func _collect_scores() -> void:
-	var deaths := 0
 	var total := 0.0
 	var n := 0
-	var cleared := 0
+	var mains := LevelData.main_line()
 	for i in LevelData.LEVELS.size():
 		var rec: Dictionary = GameState.records.get(i, {})
 		var mark := "—"
 		if not rec.is_empty():
-			cleared += 1
 			mark = "✓"
 			if rec.has("score"):
 				mark = GameState.rank_of(float(rec["score"]))
 				total += float(rec["score"])
-				deaths += int(rec["deaths"])
 				n += 1
-		_rows.append({"code": LevelData.level_code(i), "b": LevelData.is_b_side(i), "mark": mark, "done": not rec.is_empty()})
+		_rows.append({"code": LevelData.level_code(i), "b": LevelData.is_b_side(i), "mark": mark, "done": not rec.is_empty(),
+			"col": mains.find(LevelData.a_side_index(i))})
 	if n > 0:
 		_average = total / n
-	_summary = "打完 %d 首，一共 %d 首" % [cleared, _rows.size()]
-	if n > 0:
-		_summary += "　最佳成績合計倒下 %d 次" % deaths
+	var count := func(v: float) -> String: return ShareCard.commas(roundi(v))
+	_tiles = [
+		["總共倒下", GameState.total_of("deaths"), count, UiKit.PINK],
+		["PERFECT", GameState.total_of("perfects"), count, UiKit.YELLOW],
+		["GOOD", GameState.total_of("goods"), count, UiKit.CYAN],
+		["最長連擊", GameState.total_of("combo"), count, UiKit.YELLOW],
+		["過關次數", GameState.total_of("clears"), func(v: float) -> String: return Lang.t("%s 次") % ShareCard.commas(roundi(v)), UiKit.CYAN],
+		["玩了", GameState.total_of("time"), ShareCard.play_time, UiKit.TEXT],
+	]
+	var worst := GameState.hardest_level()
+	_hardest = "一次都沒有倒下，太強了" if worst < 0 else Lang.t("倒下最多的是%s，%s 次") % [LevelData.level_title(worst), ShareCard.commas(int(GameState.totals[worst]["deaths"]))]
+
+
+func _share() -> void:
+	ShareSheet.open(self, {"rows": _rows, "average": _average, "deaths": GameState.total_of("deaths"),
+		"perfects": GameState.total_of("perfects"), "combo": GameState.total_of("combo"), "time": GameState.total_of("time")})
 
 
 func _score_beat() -> float:
@@ -268,9 +281,11 @@ func _process(delta: float) -> void:
 	_sparks = _sparks.filter(func(s: Dictionary) -> bool: return s["t"] < 0.9)
 	_view.queue_redraw()
 
-	if _leaving or SceneWipe.busy():
+	if _leaving or SceneWipe.busy() or ShareSheet.blocking():
 		return
-	if Input.is_action_just_pressed("back"):
+	if Input.is_action_just_pressed("share") and Conductor.song_beat >= _score_beat():
+		_share()
+	elif Input.is_action_just_pressed("back"):
 		_leave()
 	elif Input.is_action_just_pressed("jump"):
 		_drum()
@@ -316,8 +331,10 @@ func _on_gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or _leaving or SceneWipe.busy():
 		return
-	if _button_rect().grow(12.0).has_point(mb.position):
+	if _button_rect().grow(8.0).has_point(mb.position):
 		_next()
+	elif _share_rect().grow(8.0).has_point(mb.position) and Conductor.song_beat >= _score_beat():
+		_share()
 	else:
 		_drum()
 
@@ -349,6 +366,13 @@ func _button_rect() -> Rect2:
 	if TouchControls.wanted():
 		return Rect2(s.x - 48.0 - 230.0, s.y - 36.0 - 84.0, 230.0, 84.0)
 	return Rect2(s.x - 48.0 - 190.0, s.y - 36.0 - 52.0, 190.0, 52.0)
+
+
+## 「存成績圖」在「回到地圖」左邊
+func _share_rect() -> Rect2:
+	var r := _button_rect()
+	r.position.x -= r.size.x + 14.0
+	return r
 
 
 # ---------------------------------------------------------------- 畫面
@@ -433,6 +457,7 @@ static func _in(b: float, at: float, beats: float = 0.8) -> float:
 func _shadowed(ci: CanvasItem, at: Vector2, s: String, size: int, a: float) -> void:
 	var f := UiKit.title_font()
 	var d := maxf(2.0, size * 0.055)
+	s = Lang.t(s)
 	ci.draw_string(f, at + Vector2(d, d), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(UiKit.PINK, a))
 	ci.draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(UiKit.TEXT, a))
 
@@ -469,40 +494,58 @@ func _draw_credits(ci: CanvasItem, col: Rect2, b: float) -> void:
 		_shadowed(ci, Vector2(x, y + 72.0), names, fs, a)
 
 
-## 總成績：上排 1～5 關、下排 B side，每半拍亮一張唱片；最後是平均
+## 總成績：上排 1～5 關、下排 B side（排在自己那一關下面），每半拍亮一張唱片；接著平均和六格累計，一格一格往上數
 func _draw_scores(ci: CanvasItem, col: Rect2, t: float) -> void:
 	var x := col.position.x
-	var top := col.position.y + 26.0
-	_shadowed(ci, Vector2(x, top + 56.0), "全部的歌", 56, _in(t, 0.0))
-	var step := col.size.x / 5.0
-	var r := minf(54.0, step * 0.42)
-	var order: Array[int] = []
+	var top := col.position.y
+	var w := col.size.x
+	_shadowed(ci, Vector2(x, top + 56.0), "全部的歌", 50, _in(t, 0.0))
+	var step := w / 5.0
+	var r := minf(38.0, step * 0.36)
+	var n := 0
 	for pass_b: bool in [false, true]:
-		for i in _rows.size():
-			if bool(_rows[i]["b"]) == pass_b:
-				order.append(i)
-	var mains := order.filter(func(i: int) -> bool: return not bool(_rows[i]["b"])).size()
-	for n in order.size():
-		var k := clampf((t - 1.0 - n * 0.5) / 0.6, 0.0, 1.0)
-		if k <= 0.0:
-			continue
-		var row: Dictionary = _rows[order[n]]
-		var slot := n if n < mains else n - mains
-		var c := Vector2(x + step * (slot + 0.5), top + (146.0 if n < mains else 306.0))
-		var pop := 1.0 + 2.70158 * pow(k - 1.0, 3.0) + 1.70158 * pow(k - 1.0, 2.0)
-		ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2(pop, pop), 0.0, c))
-		_draw_disc(ci, row, r, t)
-		ci.draw_set_transform_matrix(_base)
-	var done := 1.0 + order.size() * 0.5 + 1.0
-	var a := _in(t, done)
-	var y := top + 448.0
+		for row: Dictionary in _rows:
+			if bool(row["b"]) != pass_b:
+				continue
+			var k := clampf((t - 1.0 - n * 0.5) / 0.6, 0.0, 1.0)
+			n += 1
+			if k <= 0.0:
+				continue
+			var c := Vector2(x + step * (int(row["col"]) + 0.5), top + (228.0 if pass_b else 124.0))
+			var pop := 1.0 + 2.70158 * pow(k - 1.0, 3.0) + 1.70158 * pow(k - 1.0, 2.0)
+			ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2(pop, pop), 0.0, c))
+			_draw_disc(ci, row, r, t)
+			ci.draw_set_transform_matrix(_base)
+	var done := 1.0 + n * 0.5 + 0.5
 	if _average >= 0.0:
-		var f := UiKit.display_font(700)
+		var a := _in(t, done)
 		var num := "%.1f" % (_average * clampf((t - done) / 2.0, 0.0, 1.0))
-		UiKit.text(ci, Vector2(x, y), -1, "平均", 26, Color(UiKit.TEXT, a), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
-		ci.draw_string(f, Vector2(x + 72.0, y + 6.0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color(UiKit.YELLOW, a))
-		UiKit.text(ci, Vector2(x + 84.0 + f.get_string_size("%.1f" % _average, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x, y), -1, "分", 26, Color(UiKit.TEXT, a), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
-	UiKit.text(ci, Vector2(x, y + 44.0), -1, _summary, 20, Color(UiKit.TEXT, _in(t, done + 1.0) * 0.85))
+		var nw := UiKit.title_font().get_string_size("%.1f" % _average, HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x
+		ci.draw_string(UiKit.title_font(), Vector2(x + w - nw, top + 60.0), num, HORIZONTAL_ALIGNMENT_RIGHT, nw, 60, Color(UiKit.YELLOW, a))
+		UiKit.text(ci, Vector2(x + w - nw - 120.0, top + 56.0), 106.0, "平均", 24, Color(UiKit.TEXT, a), HORIZONTAL_ALIGNMENT_RIGHT, UiKit.font(0.6))
+	## 六格累計
+	var gap := 12.0
+	var tw := (w - gap * 2.0) / 3.0
+	for i in _tiles.size():
+		var at := done + 1.0 + i * 0.5
+		var a := _in(t, at)
+		if a <= 0.0:
+			continue
+		var box := Rect2(x + i % 3 * (tw + gap), top + 310.0 + floorf(i / 3.0) * 104.0 + 16.0 * (1.0 - a), tw, 92.0)
+		var tile: Array = _tiles[i]
+		var st := StyleBoxFlat.new()
+		st.anti_aliasing = true
+		st.set_corner_radius_all(16)
+		st.bg_color = Color(UiKit.NIGHT, 0.88 * a)
+		ci.draw_style_box(st, box)
+		UiKit.text(ci, box.position + Vector2(16, 32), -1, String(tile[0]), 17, Color(tile[3], a), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+		var fmt: Callable = tile[2]
+		## 字級照最後的數字定，數到一半才不會忽大忽小
+		var f := UiKit.title_font()
+		var fs := mini(34, floori(34.0 * (tw - 30.0) / f.get_string_size(String(fmt.call(tile[1])), HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x))
+		ci.draw_string(f, box.position + Vector2(16, 74), String(fmt.call(float(tile[1]) * ease(clampf((t - at) / 1.5, 0.0, 1.0), 0.4))),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiKit.TEXT, a))
+	UiKit.text(ci, Vector2(x, top + 550.0), w, _hardest, 20, Color(UiKit.TEXT, _in(t, done + 5.0)), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 
 
 ## 一張小唱片：中間是評等，上面是第幾關；還沒過的只有暗暗的外框
@@ -516,11 +559,11 @@ func _draw_disc(ci: CanvasItem, row: Dictionary, r: float, t: float) -> void:
 	if done:
 		for side: float in [0.0, PI]:
 			ci.draw_arc(Vector2.ZERO, r * 0.8, t * 0.4 + side, t * 0.4 + side + 0.5, 10, Color(1, 1, 1, 0.16), r * 0.26)
-	ci.draw_circle(Vector2.ZERO, r * 0.6, tint if done else UiKit.LINE, true, -1.0, true)
+	ci.draw_circle(Vector2.ZERO, r * 0.62, tint if done else UiKit.LINE, true, -1.0, true)
 	var mark := String(row["mark"])
 	var fs := int(r * (0.78 if mark.length() < 2 else 0.62))
 	ci.draw_string(UiKit.title_font(), Vector2(-r, fs * 0.36), mark, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, UiKit.INK if done else UiKit.MUTED)
-	UiKit.text(ci, Vector2(-r, r + 24.0), r * 2.0, String(row["code"]), 18, UiKit.TEXT if done else UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
+	UiKit.text(ci, Vector2(-r, r + 19.0), r * 2.0, String(row["code"]), 16, UiKit.TEXT if done else UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
 
 
 func _draw_button(ci: CanvasItem, at_end: bool) -> void:
@@ -529,10 +572,16 @@ func _draw_button(ci: CanvasItem, at_end: bool) -> void:
 	var touch := TouchControls.wanted()
 	if at_end:
 		UiKit.solid_button(ci, r, "回到地圖", UiKit.PINK, UiKit.PINK_DARK, 28 if touch else 20, a)
+		var sr := _share_rect()
+		UiKit.panel(ci, sr, UiKit.CYAN, 0.0, a, 14.0, Color(UiKit.NIGHT, 0.9 * a))
+		UiKit.text(ci, Vector2(sr.position.x, sr.get_center().y + 8.0), sr.size.x, "存成績圖", 28 if touch else 20, Color(UiKit.CYAN, a), HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		UiKit.panel(ci, r, UiKit.PINK, 0.0, a, 14.0, Color(UiKit.NIGHT, 0.85))
 		UiKit.text(ci, Vector2(r.position.x, r.get_center().y + 8.0), r.size.x, "看總成績", 26 if touch else 19, Color(UiKit.TEXT, a), HORIZONTAL_ALIGNMENT_CENTER)
 	if touch:
 		UiKit.text(ci, Vector2(48.0, _view.size.y - 24.0), -1, "點小狗，一起打鼓", 24, Color(UiKit.TEXT, a * 0.9))
 	else:
-		UiKit.key_hints(ci, 48.0, _view.size.y - 48.0, [[["空白鍵"], "一起打鼓"], [["Enter"], "回到地圖" if at_end else "看總成績"]], UiKit.LINE, a, HORIZONTAL_ALIGNMENT_LEFT, 15)
+		var hints := [[["空白鍵"], "一起打鼓"], [["Enter"], "回到地圖" if at_end else "看總成績"]]
+		if at_end:
+			hints.append([["P"], "存成績圖"])
+		UiKit.key_hints(ci, 48.0, _view.size.y - 48.0, hints, UiKit.LINE, a, HORIZONTAL_ALIGNMENT_LEFT, 15)

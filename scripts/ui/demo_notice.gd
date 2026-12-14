@@ -154,11 +154,11 @@ func _input(event: InputEvent) -> void:
 		_close()
 
 
-## 整張卡放在畫面正中間，彈出時從小一點放大進來；螢幕矮就整張縮小
+## 整張卡放在畫面正中間，彈出時從小一點放大進來；螢幕矮就整張縮小，手機直拿時放大到和畫面一樣寬
 func _layout() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var pop := ease(clampf(_open_t / 0.22, 0.0, 1.0), 0.35)
-	var s := minf(1.0, minf((view.x - 32.0) / CARD.x, (view.y - 32.0) / CARD.y)) * lerpf(0.92, 1.0, pop)
+	var s := minf(1.4 if TouchControls.wanted() and view.y > view.x else 1.0, minf((view.x - 32.0) / CARD.x, (view.y - 32.0) / CARD.y)) * lerpf(0.92, 1.0, pop)
 	_overlay.scale = Vector2.ONE * s
 	_overlay.position = (view - CARD * s) * 0.5
 	_overlay.modulate.a = pop

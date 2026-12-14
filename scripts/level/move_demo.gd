@@ -350,7 +350,7 @@ func _draw() -> void:
 	if not bare:
 		var panel := panel_rect()
 		UiKit.panel(self, panel, UiKit.LINE, 0.0, 1.0, 14.0, UiKit.CARD)
-		draw_string(UiKit.font(0.5), Vector2(-8, panel.position.y + 36), String(info["title"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UiKit.TEXT)
+		draw_string(UiKit.font(0.5), Vector2(-8, panel.position.y + 36), Lang.t(String(info["title"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UiKit.TEXT)
 
 	## 整條路線（虛線）：一眼看出「跳起來 → 最高點衝過去 → 落地」
 	var prev := Vector2.INF
@@ -414,6 +414,7 @@ func draw_lane(ci: CanvasItem, rect: Rect2, u: float) -> void:
 			_cap(ci, c, Vector2(kw, (30.0 if small else 36.0) * u), key, col, now, small, u)
 		if now:
 			var word := "放開！" if release else ("按住！" if not hold.is_empty() and key == SHIFT else "按！")
+			word = Lang.t(word)
 			var f := UiKit.font(0.9)
 			var size := roundi(19.0 * u)
 			var ww := UiKit.width_of(word, size, f) + 24.0 * u
@@ -448,7 +449,7 @@ func _cap(ci: CanvasItem, c: Vector2, size: Vector2, key: String, col: Color, do
 	ci.draw_style_box(st, r)
 	var label := UiKit.key_text("空白鍵" if key == SPACE else "Shift")
 	if TouchControls.wanted():
-		label = "右邊" if key == SPACE else "左邊"
+		label = Lang.t("右邊" if key == SPACE else "左邊")
 	var fs := roundi((13.0 if small else 15.0) * u)
 	while fs > 9 and UiKit.width_of(label, fs, UiKit.font(0.8)) > size.x - 8.0 * u:
 		fs -= 1
