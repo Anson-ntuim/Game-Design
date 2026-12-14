@@ -13,6 +13,8 @@ extends RefCounted
 
 const TILE := 40
 const HEIGHT := 20
+## 站在地面時角色的 y
+const GROUND_Y := 618.0
 
 ## 節奏型地形（patterns）：字元 → 種類與節奏型（一格 = 半拍，x = 觸發；8 格 = 1 小節、16 格 = 2 小節）
 ##   spike 地板尖刺在 x 拍彈出    ceiling 天花板尖刺在 x 拍落下
@@ -20,6 +22,7 @@ const HEIGHT := 20
 ## 各關的節奏型與區塊在 campaign_*_data.gd（tools/campaign.py 產生）。
 
 ## 關卡依順序排：主線 1～5，B side 接在本關後面。name 是關卡名字（英文在 lang.gd），code 是畫面上的編號，b_side_of 是本關的編號。
+## phone_height 是手機橫拿時上下要看得到多高（px，沒寫就 518）：有從高處一路掉回地面的關卡要看得到更高，720 是整關的高度。
 ## 順序就是存檔裡的關卡編號，要插新關卡就加在最後面。
 const LEVELS: Array[Dictionary] = [
 	## 第一關：教學關
@@ -37,6 +40,7 @@ const LEVELS: Array[Dictionary] = [
 	## 第二關 B side：同一首配樂、同一個 groove 的困難版
 	{"name": "你靠近一點，我假裝沒聽到", "b_side_of": "2",
 		"code": "2B",
+		"phone_height": 720.0,
 		"music": "res://assets/music/beat_loop.wav",
 		"patterns": Campaign12Data.PATTERNS, "chunks": Campaign12Data.CHUNKS,
 		"background_profile": "music_festival"},
@@ -55,24 +59,28 @@ const LEVELS: Array[Dictionary] = [
 	## 第四關：作者替第十一首歌打的 groove，前面教過的東西連成長段
 	{"name": "最後一次送你到這裡",
 		"code": "4",
+		"phone_height": 640.0,
 		"music": "res://assets/music/story/level11_collision.wav",
 		"patterns": Campaign15Data.PATTERNS, "chunks": Campaign15Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 第四關 B side：groove 最密的小節加三連音，幾乎全程不落地
-	{"name": "你先走，我會記得迷路", "b_side_of": "4", "phone_view": 1290.0,
+	{"name": "你先走，我會記得迷路", "b_side_of": "4",
 		"code": "4B",
+		"phone_height": 720.0,
 		"music": "res://assets/music/story/level11_collision.wav",
 		"patterns": Campaign16Data.PATTERNS, "chunks": Campaign16Data.CHUNKS,
 		"background_profile": "calm_city"},
 	## 第五關（最終關）：前四關的歌各四小節，最後整首 64 拍連起來
 	{"name": "我知道怎麼回家了",
 		"code": "5",
+		"phone_height": 720.0,
 		"music": "res://assets/music/story/level12_finale.wav",
 		"patterns": Campaign17Data.PATTERNS, "chunks": Campaign17Data.CHUNKS,
 		"background_profile": "sakura_night"},
 	## 第五關 B side：照曲子本身寫的超級難版本
-	{"name": "又是這裡，地圖沒更新嗎", "b_side_of": "5", "phone_view": 1200.0,
+	{"name": "又是這裡，地圖沒更新嗎", "b_side_of": "5",
 		"code": "5B",
+		"phone_height": 720.0,
 		"music": "res://assets/music/story/level12_finale.wav",
 		"patterns": Campaign18Data.PATTERNS, "chunks": Campaign18Data.CHUNKS,
 		"background_profile": "sakura_night"},
@@ -232,6 +240,20 @@ static func build(level: int) -> Dictionary:
 		for i in range(0, ghost.size() - 1, 2):
 			path.append(Vector2(x_offset * TILE + float(ghost[i]), float(ghost[i + 1])))
 		x_offset += w
+	## 示範路線每段只有前 8 拍左右，後面補上音符、環、長音、鞦韆最低點的位置，不然手機鏡頭不知道前面要往下
+	for o: Dictionary in orbs + rings:
+		path.append(o["pos"])
+	for o: Dictionary in dash_rails:
+		path.append(o["pos"])
+		path.append(o["end"])
+	for s: Dictionary in swings:
+		path.append(s["anchor"] + Vector2(0.0, s["length"]))
+	for h: Dictionary in hints:
+		## 每一段都從地面開始、在地面結束
+		path.append(Vector2(float(h["from"]) + TILE, GROUND_Y))
+		path.append(Vector2(float(h["to"]) - TILE, GROUND_Y))
+	## main.gd 用二分搜尋找位置，要照 x 排好（PackedVector2Array 先比 x 再比 y）
+	path.sort()
 	out.merge({"width": x_offset, "hints": hints, "plans": plans, "orbs": orbs, "rings": rings,
 		"dash_rails": dash_rails, "swings": swings, "demos": demos, "path": path})
 	return out

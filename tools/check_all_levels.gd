@@ -7,6 +7,7 @@ extends SceneTree
 ##   --shift MS       每一下都早／晚 MS 毫秒（負的是早）；--jitter MS 每一下隨機早晚 ±MS
 ##   --die-hits A,B   配 --flow：打中第 A、B 下時倒下（負的＝按「重跑這一段」），最後印出計分；次數要和沒倒下時一樣
 ##   --skip-one       漏一個就要倒：每一顆音符、每個環、每條長音輪流漏掉（其他照按），都不能過關，而且要在這一段的開頭復活（很久，配 --level 用）
+##   --where          配 --flow：每 4 步（1/30 秒）印出角色的位置（檢查手機鏡頭用）
 ##   --trace          印出每一下按鍵時角色的位置
 
 
@@ -343,6 +344,8 @@ func _flow_level(index: int) -> void:
 		_set_action("jump", jump)
 		_set_action("dash", dash or holding)
 		await physics_frame
+		if _args().has("--where") and f % 4 == 0:
+			print("AT %d %d" % [player.global_position.x, player.global_position.y])
 		if not player.auto_running and not player.control_locked:
 			wait_frames += 1
 		if player.control_locked and seen.has("die_hits") and not level._completed:

@@ -33,9 +33,6 @@ var _background: Background
 ## 地面的高度、平常畫面的下緣
 const FLOOR_Y := 640.0
 const VIEW_BOTTOM := 720.0
-## 手機橫拿時最扁算到這個比例（844×390）。瀏覽器有網址列時畫面更扁，再照寬度拉近，上下就看不到要往下掉的地方；
-## 比這還扁就改照高度算，鏡頭拉遠一點
-const PHONE_ASPECT := 2.164
 ## 手機鏡頭：往前看多遠的路線，路線上、下各留多少
 const PATH_AHEAD := 620.0
 const PATH_ABOVE := 105.0
@@ -175,15 +172,17 @@ func _camera_left() -> float:
 	return -240.0 if TouchControls.wanted() else 0.0
 
 
-## 手機畫面小，鏡頭拉近讓角色大一點：橫拿時左右固定看得到 1120 px（路線特別高的關卡寫在 level_data.gd 的 phone_view），直拿時 760 px（前面大約 3 拍）。電腦不拉近。
+## 手機畫面小，鏡頭拉近讓角色大一點：橫拿時上下看得到 518 px（落差大的關卡寫在 level_data.gd 的 phone_height），
+## 左右至少 1120 px；直拿時左右 760 px（前面大約 3 拍）。電腦不拉近。
+## 用高度算：瀏覽器有網址列時畫面更扁，照寬度拉近的話，要往下掉的地方會看不到
 func _camera_zoom() -> float:
 	if not TouchControls.wanted():
 		return 1.0
 	var s := get_viewport_rect().size
 	if s.x <= s.y:
 		return clampf(s.x / 760.0, 1.0, 1.7)
-	var wide := float(LevelData.level_info(GameState.level_index).get("phone_view", 1120.0))
-	return clampf(minf(s.x / wide, s.y * PHONE_ASPECT / wide), 1.0, 1.7)
+	var tall := float(LevelData.level_info(GameState.level_index).get("phone_height", 518.0))
+	return clampf(minf(s.x / 1120.0, s.y / tall), 1.0, 1.7)
 
 
 ## 鏡頭中心的高度。
