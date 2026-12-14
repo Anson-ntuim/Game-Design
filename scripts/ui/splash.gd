@@ -1,5 +1,5 @@
 extends Node2D
-## 開機畫面：①「戴上耳機或打開聲音」提示 → ② Logo → 進主選單。
+## 開機畫面：①「建議使用有線耳機或外放」提示 → ② Logo → 進主選單。
 ## 按任意鍵或點一下跳到下一步。網頁版瀏覽器要先有一次點擊才能出聲，所以第一步會等玩家點一下再繼續。
 ## Logo 圖放在 res://assets/ui/logo.png（透明背景）；還沒有圖時用角色＋遊戲名稱代替。
 
@@ -69,7 +69,7 @@ func _on_draw() -> void:
 	if _phase == 0:
 		var a := _alpha(NOTICE_TIME) if not _waiting_click else clampf(_t / FADE, 0.0, 1.0)
 		_draw_headphones(c + Vector2(0, -60), Color(UiKit.TEXT, a))
-		var line := "戴上耳機或打開聲音，獲得最佳體驗"
+		var line := "建議使用有線耳機或外放，獲得最佳體驗"
 		UiKit.text(_view, Vector2(0, c.y + 60), size.x, line, 26, Color(UiKit.TEXT, a), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
 		if _waiting_click:
 			UiKit.text(_view, Vector2(0, c.y + 104), size.x, "點一下繼續", 18, Color(UiKit.MUTED, a), HORIZONTAL_ALIGNMENT_CENTER)
