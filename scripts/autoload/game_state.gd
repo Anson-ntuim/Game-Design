@@ -85,6 +85,22 @@ var goods: int = 0
 var show_fps: bool = false
 var combo: int = 0
 var max_combo: int = 0
+## 連擊三級的門檻（畫面熱鬧程度、數字顏色）：一般是 10／25／50，
+## 短的關卡打不到那麼多下，就照這一關總共幾下按比例降低（main.gd 蓋好關卡時設定）
+var combo_steps: Array[int] = [10, 25, 50]
+
+
+func set_combo_total(total: int) -> void:
+	combo_steps = [clampi(roundi(total * 0.25), 3, 10), clampi(roundi(total * 0.5), 6, 25), clampi(roundi(total * 0.8), 9, 50)]
+
+
+## 目前連擊到第幾級（0～3）
+func combo_tier() -> int:
+	var t := 0
+	for s in combo_steps:
+		if combo >= s:
+			t += 1
+	return t
 ## 上一次中斷前的連擊數（HUD 顯示「連擊中斷」用）
 var last_break: int = 0
 var skin: int = 0
@@ -101,6 +117,22 @@ var audio_offset_ms: float = 0.0
 var calibration_done: bool = false
 ## 已經教過跳是哪個鍵（JumpIntro）
 var jump_taught: bool = false
+## 連擊越高畫面越熱鬧（ComboFx）：設定裡可以關
+var combo_fx: bool = true
+
+
+func set_combo_fx(on: bool) -> void:
+	combo_fx = on
+	_save()
+
+
+## 輔助模式：同一段一直倒下時可以選擇跳過（main.gd、SkipPrompt）
+var assist: bool = false
+
+
+func set_assist(on: bool) -> void:
+	assist = on
+	_save()
 var auto_quality := AutoQuality.new()
 var preloader := LevelPreloader.new()
 const AUDIO_OFFSET_MIN := -300.0
@@ -419,6 +451,9 @@ static func rank_of(score: float) -> String:
 ## 記下過關成績（時間、倒下、perfect／good、評等分數，各自留最好的），回傳是否刷新了任何一項紀錄
 func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int = 0, best_combo: int = 0) -> bool:
 	var old: Dictionary = records.get(level, {})
+	## 之前是跳過段落過關的：沒有成績可比，這次直接蓋掉
+	if old.get("assisted", false):
+		old = {}
 	var score := rank_score(p, g, death_count)
 	var improved := old.is_empty() or time < float(old["time"]) or death_count < int(old["deaths"]) \
 		or score > float(old.get("score", -1.0)) or best_combo > int(old.get("combo", 0))
@@ -433,6 +468,13 @@ func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int 
 	}
 	_save()
 	return improved
+
+
+## 有跳過段落的過關：後面的關卡照樣解鎖，但不留成績（地圖上是 ✓，沒有評等）
+func record_assisted(level: int) -> void:
+	if not records.has(level):
+		records[level] = {"time": 0.0, "deaths": 0, "assisted": true}
+		_save()
 
 
 ## 把這次成績放進排行，回傳名次（從 0 算；沒進榜回傳 -1）
@@ -607,6 +649,8 @@ func _save() -> void:
 	cfg.set_value("settings", _offset_key() + "_done", calibration_done)
 	cfg.set_value("settings", "calibration_done", calibration_done)
 	cfg.set_value("settings", "jump_taught", jump_taught)
+	cfg.set_value("settings", "assist", assist)
+	cfg.set_value("settings", "combo_fx", combo_fx)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "screen_shake", screen_shake)
@@ -650,6 +694,8 @@ func _load_records() -> void:
 	audio_offset_ms = clampf(float(cfg.get_value("settings", _offset_key(), 0.0)), AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
 	judge_adjust_ms = clampf(float(cfg.get_value("settings", _judge_key(), 0.0)), -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
 	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
+	combo_fx = bool(cfg.get_value("settings", "combo_fx", true))
+	assist = bool(cfg.get_value("settings", "assist", false))
 	jump_taught = bool(cfg.get_value("settings", "jump_taught", false))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
@@ -686,6 +732,8 @@ func _load_records() -> void:
 			"time": float(cfg.get_value(section, "time", 0.0)),
 			"deaths": int(cfg.get_value(section, "deaths", 0)),
 		}
+		if cfg.get_value(section, "assisted", false):
+			records[index]["assisted"] = true
 		if cfg.has_section_key(section, "score"):
 			records[index]["score"] = float(cfg.get_value(section, "score", 0.0))
 			for key: String in ["perfects", "goods", "combo"]:

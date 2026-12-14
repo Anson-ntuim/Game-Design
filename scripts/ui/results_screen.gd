@@ -201,7 +201,7 @@ func _draw_results(edge: Color) -> void:
 	var lk := _res_phase(RES_RECORD, 0.4)
 	if lk > 0.0:
 		var place := int(_results.get("place", -1))
-		UiKit.text(self, Vector2(100, 426), 480, "本機排行　這次第 %d 名" % (place + 1) if place >= 0 else "本機排行　這次沒進前 %d 名" % GameState.BOARD_SIZE,
+		UiKit.text(self, Vector2(100, 426), 480, "本機排行" if int(_results.get("skipped", 0)) > 0 else "本機排行　這次第 %d 名" % (place + 1) if place >= 0 else "本機排行　這次沒進前 %d 名" % GameState.BOARD_SIZE,
 			18, Color(UiKit.TEXT, lk), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 		ScoreBoard.draw_rows(self, Rect2(100, 438, 500, 0), GameState.level_index, place, lk, 35.0)
 
@@ -224,7 +224,7 @@ func _draw_results(edge: Color) -> void:
 
 	## 分數跟著四格一起往上數，蓋章時數完
 	var sk := _gauge_fill()
-	UiKit.text(self, p + Vector2(180, 107), -1, "%d 分" % roundi(score * sk), 42, Color(UiKit.TEXT, ck), HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
+	UiKit.text(self, p + Vector2(180, 107), -1, "過關" if int(_results.get("skipped", 0)) > 0 else "%d 分" % roundi(score * sk), 42, Color(UiKit.TEXT, ck), HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
 
 	## 評等：先是空的虛框，時間到像蓋章一樣從大縮小砸下來，砸下後外圈擴散一圈
 	var g := Rect2(p + Vector2(32, 32), Vector2(120, 120))
@@ -244,6 +244,10 @@ func _draw_results(edge: Color) -> void:
 		st.set_corner_radius_all(30)
 		## 章的底色和分數條同一套等級顏色；SS 兩個字縮小一點才塞得下
 		var gi := ["F", "C", "B", "A", "S", "SS"].find(grade)
+		## 跳過段落的不給評等，蓋一個 ✓
+		if int(_results.get("skipped", 0)) > 0:
+			grade = "✓"
+			gi = 2
 		st.bg_color = Color(GAUGE_COLORS[maxi(gi, 0)], minf(1.0, stamp * 1.6))
 		draw_style_box(st, Rect2(-g.size * 0.5, g.size))
 		var gsz := 80 if grade.length() < 2 else 58
@@ -299,19 +303,22 @@ func _draw_results(edge: Color) -> void:
 		UiKit.text(self, p + Vector2(32, 316 + (1.0 - mk) * 12.0), box.size.x - 64, "最大連擊　%d　（最佳 %d）" % [
 			shown, maxi(int(_results.get("best_combo", 0)), combo)],
 			19, Color(UiKit.YELLOW, mk), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
-		UiKit.text(self, p + Vector2(32, 346 + (1.0 - mk) * 12.0), box.size.x - 64, "最佳評等　%s（%d 分）　最佳時間　%.1f 秒　最少倒下　%d 次" % [
-			GameState.rank_of(float(_results.get("best_score", score))), roundi(float(_results.get("best_score", score))),
-			float(_results["best_time"]), int(_results["best_deaths"])], 15, Color(UiKit.MUTED, mk))
+		## 只有跳過段落的過關就沒有最佳成績可寫
+		if int(_results.get("skipped", 0)) == 0:
+			UiKit.text(self, p + Vector2(32, 346 + (1.0 - mk) * 12.0), box.size.x - 64, "最佳評等　%s（%d 分）　最佳時間　%.1f 秒　最少倒下　%d 次" % [
+				GameState.rank_of(float(_results.get("best_score", score))), roundi(float(_results.get("best_score", score))),
+				float(_results["best_time"]), int(_results["best_deaths"])], 15, Color(UiKit.MUTED, mk))
 
-	_draw_score_gauge(Rect2(p.x + 32.0, p.y + 384, box.size.x - 64.0, 26.0), score)
+	if int(_results.get("skipped", 0)) == 0:
+		_draw_score_gauge(Rect2(p.x + 32.0, p.y + 384, box.size.x - 64.0, 26.0), score)
 
 	## 按鈕：最後由下往上浮出來
 	var bk := _res_phase(RES_BUTTONS, 0.3)
 	if bk <= 0.0:
 		return
-	var labels := ["Esc　選關", "R　再玩一次", ("Enter　下一關" if _results["has_next"] else "Enter　選關")]
+	var labels := ["Esc　選關", "R　再玩一次", ("Enter　下一關" if _results["has_next"] else "Enter　看結尾")]
 	if TouchControls.wanted():
-		labels = ["選關", "再玩一次", "下一關" if _results["has_next"] else "選關"]
+		labels = ["選關", "再玩一次", "下一關" if _results["has_next"] else "看結尾"]
 	var hover := button_at(get_local_mouse_position()) if not TouchControls.wanted() else -1
 	for i in 3:
 		var r := _button_rect(box, i)
@@ -325,6 +332,9 @@ func _draw_results(edge: Color) -> void:
 
 ## 離下一個評等還差幾分，以及最有效的補分方向
 func _next_rank_text() -> String:
+	var skipped := int(_results.get("skipped", 0))
+	if skipped > 0:
+		return "跳過了 %d 段，成績不列入排行" % skipped
 	var score := float(_results.get("score", 0.0))
 	for m in GAUGE_MARKS:
 		if score < float(m[0]) - 0.001:

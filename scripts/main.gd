@@ -1,6 +1,7 @@
 extends Node2D
 ## 主場景：依 LevelData 建出整個關卡，負責鏡頭、存檔點、死亡重生與過關。
 
+const ENDING_SCENE := "res://scenes/ending.tscn"
 const SELECT_SCENE := "res://scenes/home.tscn"
 
 var player: Player
@@ -18,6 +19,7 @@ var _checkpoints: Array[Checkpoint] = []
 var _sync: SectionSync = null
 var _level_time: float = 0.0
 var _completed: bool = false
+var _combo_fx: ComboFx
 var _shake: float = 0.0
 var _look_x: float = 0.0
 var _player_prev := Vector2.ZERO
@@ -81,6 +83,16 @@ func _ready() -> void:
 	camera.make_current()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 
+	## 連擊特效：先數這一關總共有幾下（長音按下和放開各算一下）
+	var total := 0
+	for c in get_children():
+		total += 2 if c is DashRail else int(c is RhythmOrb or c is DashRing or c is SwingRope)
+	GameState.set_combo_total(total)
+	_combo_fx = ComboFx.new()
+	_combo_fx.profile = bg.profile
+	_combo_fx.background = bg
+	add_child(_combo_fx)
+
 	hud = Hud.new()
 	hud.player = player
 	add_child(hud)
@@ -108,6 +120,7 @@ func _update_camera(delta: float) -> void:
 		_player_prev = player.global_position
 		_player_curr = player.global_position
 		player_pos = player.global_position
+	_combo_fx.runner = player_pos
 	## 往前看多遠：看實際移動的速度（長音橫條、鞦韆上 velocity 不準），慢慢變
 	var speed := (_player_curr.x - _player_prev.x) * Engine.physics_ticks_per_second
 	_look_x = lerpf(_look_x, clampf(speed * 0.2, -60.0, 60.0) * 2.0, 1.0 - exp(-2.0 * delta))
@@ -184,7 +197,9 @@ func _process(delta: float) -> void:
 				GameState.level_index = next
 				tree.reload_current_scene())
 		else:
-			_go_select()
+			## 最後一關（第 5 關、5B）打完：看結尾
+			var tree := get_tree()
+			SceneWipe.to_ending(self, func() -> void: tree.change_scene_to_file(ENDING_SCENE))
 
 
 ## 回選關、從頭再來：轉場蓋住畫面之後才真的換
@@ -211,6 +226,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	## 數字鍵換關是開發用的，正式版玩家誤按會直接離開這一關
 	if not OS.is_debug_build():
 		return
+	## 測試用：0 直接看結尾，- 把連擊加滿
+	if key.physical_keycode == KEY_0:
+		get_tree().change_scene_to_file(ENDING_SCENE)
+		return
+	if key.physical_keycode == KEY_MINUS:
+		GameState.combo = 99
+		return
 	var idx := key.physical_keycode - KEY_1
 	if idx >= 0 and idx < LevelData.menu_levels().size():
 		GameState.level_index = LevelData.menu_levels()[idx]
@@ -225,6 +247,7 @@ func _open_pause() -> void:
 	if _pause != null:
 		return
 	_pause = PauseMenu.new()
+	_pause.in_level = true
 	add_child(_pause)
 	_pause.chosen.connect(_on_pause_chosen)
 	Conductor.set_paused(true)
@@ -288,6 +311,8 @@ func _on_pause_chosen(action: String) -> void:
 			_go_select()
 		return
 	_close_pause()
+	if action == "跳過這一段" and not player.control_locked:
+		_skip_section(player.global_position.x)
 	if action == "重跑這一段":
 		if not player.control_locked:
 			## 連擊也重新算，不然反覆重跑同一段連擊會一直加上去
@@ -366,8 +391,67 @@ func _on_player_died() -> void:
 	tw.tween_interval(0.4)
 	tw.tween_callback(func() -> void:
 		## 已經被別的地方放回去（例如按了重跑這一段）就不要再拉回倒下的地方
-		if player.control_locked:
+		if player.control_locked and not _ask_skip():
 			_respawn_in_section(player.death_pos.x))
+
+
+# ---------------------------------------------------------------- 輔助模式
+## 同一段倒下幾次會問：開著輔助模式是 ASK_AT 次（之後每多 ASK_AGAIN 次再問）；
+## 沒開的話 OFFER_AT 次時問一次要不要開，這一關就不再問
+const ASK_AT := 3
+const ASK_AGAIN := 2
+const OFFER_AT := 6
+var _section_deaths: Dictionary = {}
+var _offered: bool = false
+## 這一趟跳過了幾段
+var _skipped: int = 0
+
+
+func _ask_skip() -> bool:
+	var j := _sync.section_for_death(player.death_pos.x)
+	if j < 0 or not GameState.demo_popups:
+		return false
+	var n := int(_section_deaths.get(j, 0)) + 1
+	_section_deaths[j] = n
+	if GameState.assist:
+		if n < ASK_AT or (n - ASK_AT) % ASK_AGAIN != 0:
+			return false
+	elif _offered or n < OFFER_AT:
+		return false
+	var ask := SkipPrompt.new()
+	ask.deaths = n
+	ask.offer = not GameState.assist
+	_offered = true
+	add_child(ask)
+	get_tree().paused = true
+	Conductor.set_paused(true)
+	ask.answered.connect(func(skip: bool) -> void:
+		ask.queue_free()
+		get_tree().paused = false
+		Conductor.set_paused(false)
+		if skip:
+			if not GameState.assist:
+				GameState.set_assist(true)
+			_skip_section(player.death_pos.x)
+		else:
+			_respawn_in_section(player.death_pos.x))
+	return true
+
+
+## 跳過 at_x 所在的這一段：站到下一段的起點；已經是最後一段就站到終點前面
+func _skip_section(at_x: float) -> void:
+	_skipped += 1
+	GameState.break_combo()
+	var j := _sync.section_for_death(at_x)
+	if j + 1 < _sync.sections.size():
+		_respawn_at_section(j + 1)
+		return
+	var goal := get_tree().get_first_node_in_group("goal") as Node2D
+	_do_respawn(LevelBuilder._stand_at(goal.position - Vector2(GOAL_RUN_UP, 0)))
+	_sync.restart()
+
+
+const GOAL_RUN_UP := 180.0
 
 
 ## HUD 用：目前段落在「有連招的段落」裡是第幾段、共幾段
@@ -396,6 +480,10 @@ func _respawn_in_section(at_x: float) -> void:
 	if j < 0:
 		_do_respawn(player.checkpoint_position)
 		return
+	_respawn_at_section(j)
+
+
+func _respawn_at_section(j: int) -> void:
 	var sec: Dictionary = _sync.sections[j]
 	var hi := int(sec["hint"])
 	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
@@ -415,9 +503,14 @@ func _on_goal_reached() -> void:
 	_completed = true
 	player.control_locked = true
 	var before := LevelData.menu_levels()
-	var new_record := GameState.record_clear(GameState.level_index, _level_time, GameState.deaths,
-		GameState.perfects, GameState.goods, GameState.max_combo)
-	var place := GameState.add_to_board(GameState.level_index, _level_time, GameState.deaths, GameState.perfects, GameState.goods)
+	var new_record := false
+	var place := -1
+	if _skipped > 0:
+		GameState.record_assisted(GameState.level_index)
+	else:
+		new_record = GameState.record_clear(GameState.level_index, _level_time, GameState.deaths,
+			GameState.perfects, GameState.goods, GameState.max_combo)
+		place = GameState.add_to_board(GameState.level_index, _level_time, GameState.deaths, GameState.perfects, GameState.goods)
 	var best: Dictionary = GameState.records[GameState.level_index]
 	hud.results.show_results({
 		"time": _level_time, "deaths": GameState.deaths,
@@ -429,6 +522,7 @@ func _on_goal_reached() -> void:
 		"has_next": LevelData.next_level(GameState.level_index) >= 0,
 		"unlocked": _unlock_text(before),
 		"place": place,
+		"skipped": _skipped,
 	})
 
 

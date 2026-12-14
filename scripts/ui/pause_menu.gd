@@ -9,17 +9,22 @@ extends CanvasLayer
 signal chosen(action: String)
 
 var actions: Array = ["繼續", "重跑這一段", "從頭再來", "回選關"]
-var settings: Array = ["music", "sfx", "latency", "jump", "dash", "shake"]
+var settings: Array = ["music", "sfx", "latency", "jump", "dash", "assist", "combo_fx", "shake"]
+## 關卡中的暫停：開了輔助模式會多一個「跳過這一段」
+var in_level: bool = false
 var title: String = "暫停"
 const SETTING_LABEL := {"music": "音樂音量", "sfx": "音效音量", "shake": "畫面晃動",
-	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺"}
+	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺", "assist": "輔助模式", "combo_fx": "連擊特效"}
 ## 設定分組：同一組排在一起，組名畫在第一列上面
 const SETTING_GROUP := {"music": "聲音", "sfx": "聲音", "latency": "聲音",
-	"jump": "按鍵", "dash": "按鍵", "quality": "畫面", "shake": "畫面"}
+	"jump": "按鍵", "dash": "按鍵", "assist": "難度", "quality": "畫面", "combo_fx": "畫面", "shake": "畫面"}
 ## 面板最下面一行：目前選到的項目是做什麼的
 const HELP := {
 	"music": "背景音樂的大小", "sfx": "跳躍、音符、鼓聲這些音效的大小",
 	"latency": "聲音比畫面晚就按「延後」，比較早就按「提早」；用藍牙耳機建議先校正",
+	"combo_fx": "連擊越高，背景越亮、花瓣越多，小狗後面會有拖尾；覺得干擾就關掉",
+	"assist": "打開後，同一段倒下 3 次會問你要不要跳過；有跳過的成績不列入排行",
+	"跳過這一段": "直接到下一段；這次成績不列入排行",
 	"shake": "倒下和衝刺時畫面會不會晃，容易暈就關掉",
 	"quality": "畫面卡頓就調低，不影響判定",
 	"jump": "按 Enter 或點一下，再按想用的鍵", "dash": "按 Enter 或點一下，再按想用的鍵；長音要按住",
@@ -28,7 +33,6 @@ const HELP := {
 	"返回": "回到剛才的畫面", "校正聲音延遲": "跟著鼓聲按幾下，自動算出你的裝置延遲",
 	"離開遊戲": "關閉遊戲",
 }
-const GROUP_H := 34.0
 const HELP_H := 50.0
 
 var _view: Control
@@ -49,12 +53,28 @@ func _ready() -> void:
 	## 手機用點的、手把的鍵固定：沒有鍵盤就不用列
 	if TouchControls.wanted():
 		settings = settings.filter(func(id: String) -> bool: return id != "jump" and id != "dash")
+	_sync_actions()
 	_view = Control.new()
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_view)
 	_view.draw.connect(_on_draw)
 	_view.gui_input.connect(_on_gui_input)
+
+
+## 「跳過這一段」只在輔助模式打開時出現
+func _sync_actions() -> void:
+	if not in_level:
+		return
+	var has := actions.has("跳過這一段")
+	if GameState.assist and not has:
+		actions.insert(2, "跳過這一段")
+		if _row >= 2:
+			_row += 1
+	elif not GameState.assist and has:
+		actions.erase("跳過這一段")
+		if _row > 2:
+			_row -= 1
 
 
 func _rows() -> int:
@@ -147,6 +167,11 @@ func _adjust(step: int) -> void:
 			GameState.set_sfx_volume(GameState.sfx_volume + 0.1 * step)
 		"shake":
 			GameState.set_screen_shake(not GameState.screen_shake)
+		"combo_fx":
+			GameState.set_combo_fx(not GameState.combo_fx)
+		"assist":
+			GameState.set_assist(not GameState.assist)
+			_sync_actions()
 		"latency":
 			GameState.nudge_audio_offset_ms(5.0 * step)
 		"jump", "dash":
@@ -158,8 +183,13 @@ func _adjust(step: int) -> void:
 
 func _action_rect(i: int) -> Rect2:
 	if TouchControls.wanted():
-		return Rect2(96, 210 + i * 110.0, 340, 92)
+		return Rect2(96, 210 + i * minf(110.0, 480.0 / actions.size()), 340, minf(92.0, 480.0 / actions.size() - 14.0))
 	return Rect2(96, 210 + i * 76.0, 300, 60)
+
+
+## 組名那一行多高：項目多的時候擠一點
+func _group_h() -> float:
+	return 34.0 if settings.size() < 7 else 26.0
 
 
 func _setting_rect(i: int) -> Rect2:
@@ -171,8 +201,8 @@ func _setting_rect(i: int) -> Rect2:
 			groups += 1
 			if k <= i:
 				before += 1
-	var step := minf(96.0 if TouchControls.wanted() else 70.0, (panel.size.y - HELP_H - 32.0 - groups * GROUP_H) / maxf(1.0, settings.size()))
-	return Rect2(panel.position.x + 28, panel.position.y + 20 + before * GROUP_H + i * step, panel.size.x - 56, step - 10.0)
+	var step := minf(96.0 if TouchControls.wanted() else 70.0, (panel.size.y - HELP_H - 32.0 - groups * _group_h()) / maxf(1.0, settings.size()))
+	return Rect2(panel.position.x + 28, panel.position.y + 20 + before * _group_h() + i * step, panel.size.x - 56, step - 10.0)
 
 
 func _group_starts(i: int) -> bool:
@@ -193,12 +223,12 @@ func _panel_rect() -> Rect2:
 	var size := _view.size
 	if TouchControls.wanted():
 		return Rect2(size.x - 64 - 680, 32, 680, minf(size.y - 64, 720.0))
-	return Rect2(size.x - 96 - 640, 64, 640, 584)
+	return Rect2(size.x - 96 - 640, 64, 640, 584) if settings.size() < 8 else Rect2(size.x - 96 - 640, 28, 640, 626)
 
 
 ## 設定列裡的小按鈕多高
 func _ctl_h() -> float:
-	return 64.0 if TouchControls.wanted() else 36.0
+	return 54.0 if TouchControls.wanted() else 36.0
 
 
 func _on_gui_input(event: InputEvent) -> void:
@@ -253,6 +283,11 @@ func _click_setting(id: String, r: Rect2, pos: Vector2) -> void:
 			GameState.set_quality(k)
 		"shake":
 			GameState.set_screen_shake(not GameState.screen_shake)
+		"combo_fx":
+			GameState.set_combo_fx(not GameState.combo_fx)
+		"assist":
+			GameState.set_assist(not GameState.assist)
+			_sync_actions()
 		"latency":
 			## 點左半邊 −5 ms、右半邊 +5 ms
 			GameState.nudge_audio_offset_ms(-5.0 if pos.x < right.get_center().x else 5.0)
@@ -302,8 +337,8 @@ func _on_draw() -> void:
 				_view.draw_circle(knob, kr2, Color(col, k))
 				_view.draw_circle(knob, kr2 - 4.0, Color(UiKit.TEXT, k))
 				UiKit.text(_view, Vector2(bar.end.x + 12, cy + 8), 58, "%d%%" % roundi(v * 100.0), 18, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_RIGHT, UiKit.display_font(700))
-			"shake":
-				var value := GameState.screen_shake
+			"shake", "assist", "combo_fx":
+				var value: bool = {"shake": GameState.screen_shake, "assist": GameState.assist, "combo_fx": GameState.combo_fx}[id]
 				var sw := Rect2(right.end.x - 64, right.get_center().y - 18, 64, 36)
 				var st := StyleBoxFlat.new()
 				st.anti_aliasing = true
