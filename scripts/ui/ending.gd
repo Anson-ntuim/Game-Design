@@ -222,7 +222,7 @@ func _collect_scores() -> void:
 		["玩了", GameState.total_of("time"), ShareCard.play_time, UiKit.TEXT],
 	]
 	var worst := GameState.hardest_level()
-	_hardest = "一次都沒有倒下，太強了" if worst < 0 else Lang.t("倒下最多的是%s，%s 次") % [LevelData.level_title(worst), ShareCard.commas(int(GameState.totals[worst]["deaths"]))]
+	_hardest = "一次都沒有倒下，太強了" if worst < 0 else Lang.t("倒下最多的是 %s「%s」，%s 次") % [LevelData.level_code(worst), LevelData.level_name(worst), ShareCard.commas(int(GameState.totals[worst]["deaths"]))]
 
 
 func _share() -> void:
@@ -545,7 +545,8 @@ func _draw_scores(ci: CanvasItem, col: Rect2, t: float) -> void:
 		var fs := mini(34, floori(34.0 * (tw - 30.0) / f.get_string_size(String(fmt.call(tile[1])), HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x))
 		ci.draw_string(f, box.position + Vector2(16, 74), String(fmt.call(float(tile[1]) * ease(clampf((t - at) / 1.5, 0.0, 1.0), 0.4))),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiKit.TEXT, a))
-	UiKit.text(ci, Vector2(x, top + 550.0), w, _hardest, 20, Color(UiKit.TEXT, _in(t, done + 5.0)), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+	var hs := mini(20, floori(20.0 * w / UiKit.width_of(_hardest, 20, UiKit.font(0.6))))
+	UiKit.text(ci, Vector2(x, top + 550.0), w, _hardest, hs, Color(UiKit.TEXT, _in(t, done + 5.0)), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 
 
 ## 一張小唱片：中間是評等，上面是第幾關；還沒過的只有暗暗的外框

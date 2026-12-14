@@ -298,8 +298,9 @@ func _draw_node(ci: CanvasItem, col: int, level: int, bump: float, thumbs: Dicti
 		ci.draw_circle(c, r + 15.0 + 4.0 * Conductor.pulse(5.0), Color(UiKit.PINK, 0.4), true, -1.0, true)
 	_disk(ci, c, r, UiKit.CARD, UiKit.PINK if here else (UiKit.YELLOW if GameState.records.has(i) else UiKit.LINE.lerp(UiKit.TEXT, open)))
 	## 牌子裡是那一關的場景，蓋一層深色讓數字清楚
-	for path: String in thumbs.get(String(LevelData.level_info(i).get("background_profile", "calm_city")), thumbs["calm_city"]):
-		_disk_art(ci, _texture(path), c, r)
+	var theme := String(LevelData.level_info(i).get("background_profile", "calm_city"))
+	for path: String in thumbs.get(theme, thumbs["calm_city"]):
+		_disk_art(ci, _texture(path), c, r, Background.art_tint(theme, path))
 	ci.draw_circle(c, r, Color(UiKit.NIGHT, lerpf(0.76, 0.38, open)), true, -1.0, true)
 	var ink := lerpf(0.55, 1.0, open)
 	ci.draw_string_outline(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, 10, Color(UiKit.INK, ink))
@@ -336,7 +337,7 @@ func _padlock(ci: CanvasItem, c: Vector2, level: int, selected: int) -> void:
 
 
 ## 把場景圖裁成圓形（取圖中央偏下的正方形）
-func _disk_art(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float) -> void:
+func _disk_art(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, tint := Color.WHITE) -> void:
 	if tex == null or r < 2.0:
 		return
 	var ts := tex.get_size()
@@ -351,7 +352,7 @@ func _disk_art(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float) -> void:
 		var d := Vector2.from_angle(TAU * k / 40.0)
 		pts.append(c + d * r)
 		uvs.append((mid + d * side * 0.5) / ts)
-	ci.draw_polygon(pts, PackedColorArray([Color.WHITE]), uvs, tex)
+	ci.draw_polygon(pts, PackedColorArray([tint]), uvs, tex)
 
 
 ## 通關後右上角的評等

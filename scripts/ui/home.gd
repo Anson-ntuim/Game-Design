@@ -13,6 +13,8 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 const THUMBS := {
 	"calm_city": ["res://assets/themes/heartbeat_city/bg/sky.png", "res://assets/themes/heartbeat_city/bg/city_near.png"],
 	"sakura_park": ["res://assets/themes/sakura_park/bg/sky.png", "res://assets/themes/sakura_park/bg/park_near.png"],
+	"sakura_night": ["res://assets/themes/heartbeat_city/bg/animated/sky_base.png", "res://assets/themes/heartbeat_city/bg/animated/stars.png",
+		"res://assets/themes/sakura_park/bg/park_near.png"],
 	"music_festival": ["res://assets/themes/music_festival/bg/sky.png", "res://assets/themes/music_festival/bg/festival_near.png"],
 	## 和關卡內背景（scripts/level/background.gd）用同一組圖層
 	"rainy_street": ["res://assets/themes/rainy_street/bg/sky_base.png", "res://assets/themes/rainy_street/bg/city_far.png",
@@ -45,15 +47,19 @@ var _credits: Credits
 var _calibrator: LatencyCalibrator
 var _settings: PauseMenu
 var _quality_picker: QualityPicker
-var _skin_bump: float = 0.0
+## 換角色的動畫：走了幾秒、往哪邊換、換掉的是誰
+const SWAP_SEC := 0.62
+const SWAP_LAND := 0.58
+var _swap_t: float = SWAP_SEC
+var _swap_dir: int = 1
+var _swap_from: int = 0
 
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
-	## 剛開遊戲：直接進地圖，站在下一個還沒通關的關卡（主選單按 Esc 或左上角返回）
+	## 剛開遊戲：停在主選單，地圖先站到下一個還沒通關的關卡
 	if not _booted:
 		_booted = true
-		_screen = Screen.LEVELS
 		GameState.level_index = _continue_level()
 	_selected = maxi(0, _levels.find(GameState.level_index))
 	GameState.level_index = _levels[_selected]
@@ -78,6 +84,10 @@ func _ready() -> void:
 	_view.draw.connect(_on_view_draw)
 	_view.gui_input.connect(_on_gui_input)
 
+	## 換角色會用到的圖先讀好，第一次換才不會頓一下
+	for i in GameState.SKINS.size():
+		for pose: String in ["jump_0", "land_0", "idle_0", "idle_1", "idle_2", "idle_3", "idle_4", "idle_5"]:
+			GameState.skin_frame(pose, i)
 	GameState.reset_stats()
 	Conductor.set_track(_map_music())
 	Conductor.start()
@@ -135,7 +145,10 @@ func _process(delta: float) -> void:
 		GameState.play_sfx("pluck", 12.0 + [0, 4, 7, 12, 16][posmod(LevelData.main_line().find(i), 5)], -5.0)
 	_notice_t = maxf(0.0, _notice_t - delta)
 	_follow_music()
-	_skin_bump = move_toward(_skin_bump, 0.0, delta * 4.0)
+	var was := _swap_t
+	_swap_t = minf(SWAP_SEC, _swap_t + delta)
+	if was < SWAP_SEC * SWAP_LAND and _swap_t >= SWAP_SEC * SWAP_LAND:
+		GameState.play_sfx("pluck", 14.0, -7.0)
 	_view.queue_redraw()
 	if _starting or SceneWipe.busy() or _fade > 0.05 or _input_lock > 0.0 or _overlay_open():
 		return
@@ -223,8 +236,10 @@ func _open_quality_picker() -> void:
 
 ## 主畫面換角色（← → 或點角色兩邊的箭頭）
 func _change_skin(step: int) -> void:
+	_swap_from = GameState.skin
+	_swap_dir = step
+	_swap_t = 0.0
 	GameState.set_skin(GameState.skin + step)
-	_skin_bump = 1.0
 	GameState.play_sfx("pluck", 7.0 + step * 2.0, -6.0)
 
 
@@ -564,19 +579,24 @@ func _draw_main(size: Vector2) -> void:
 	## 角色（右下）：兩邊箭頭可以換，下面是名字
 	var bob := sin(Conductor.song_beat * PI) * 4.0
 	var sc := _skin_center()
-	var pop := 1.0 + 0.12 * ease(_skin_bump, 0.5)
 	_view.draw_circle(sc + Vector2(0, -150), 190.0, Color(UiKit.PINK, 0.10 + 0.06 * Conductor.pulse(6.0)))
-	PlayerLook.draw_skin(_view, GameState.skin, Vector2(sc.x, sc.y + bob), Vector2(7.0, 7.0) * pop, 0.0,
-		Color.WHITE, PlayerLook.idle_pose(Conductor.song_beat))
-	_view.draw_set_transform(Vector2.ZERO)
+	if _swap_t >= SWAP_SEC:
+		PlayerLook.draw_skin(_view, GameState.skin, Vector2(sc.x, sc.y + bob), Vector2(7.0, 7.0), 0.0,
+			Color.WHITE, PlayerLook.idle_pose(Conductor.song_beat))
+	else:
+		_draw_swap(sc, _swap_t / SWAP_SEC)
 	for dir: int in [-1, 1]:
 		var ar := _skin_arrow_rect(dir)
+		if dir == _swap_dir:
+			## 按下去的那顆縮一下再彈回來
+			ar = ar.grow(-7.0 * sin(PI * clampf(_swap_t / 0.2, 0.0, 1.0)))
 		_view.draw_circle(ar.get_center(), ar.size.x * 0.5, Color(UiKit.PINK, 0.95))
 		_view.draw_arc(ar.get_center(), ar.size.x * 0.5, 0.0, TAU, 32, UiKit.TEXT, 3.0, true)
 		UiKit.text(_view, Vector2(ar.position.x, ar.get_center().y + 13), ar.size.x, "‹" if dir < 0 else "›", 40, UiKit.INK, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.9))
 	var skin_name := String(GameState.SKINS[GameState.skin]["name"])
 	var nw := UiKit.width_of(skin_name, 22) + 56.0
 	var nr := Rect2(sc.x - nw * 0.5, sc.y + 8.0, nw, 44.0)
+	nr.position.y += 10.0 * sin(PI * clampf((_swap_t / SWAP_SEC - SWAP_LAND) / 0.3, 0.0, 1.0))
 	_round(nr, Color(UiKit.NIGHT, 0.9), 22, UiKit.PINK, 3)
 	UiKit.text(_view, Vector2(nr.position.x, nr.position.y + 30), nr.size.x, skin_name, 22, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
 
@@ -612,6 +632,39 @@ func _draw_main(size: Vector2) -> void:
 	if not TouchControls.wanted():
 		UiKit.key_hints(_view, 88.0, size.y - 58, [[["↑", "↓"], "選擇"], [["←", "→"], "換角色"], [["Enter"], "確定"]],
 			UiKit.LINE, 1.0, HORIZONTAL_ALIGNMENT_LEFT)
+
+
+## 換角色：舊的往一邊跳走、越跳越小，新的從另一邊跳進來，落地時壓扁彈一下、噴出一圈音符
+func _draw_swap(sc: Vector2, u: float) -> void:
+	var out := clampf(u / 0.46, 0.0, 1.0)
+	if out < 1.0:
+		var x := -_swap_dir * 215.0 * out * out
+		var k := lerpf(7.0, 2.2, out * out)
+		var feet := sc + Vector2(x, -150.0 * sin(PI * minf(1.0, out * 0.62)) - 40.0 * out)
+		PlayerLook.draw_skin(_view, _swap_from, feet, Vector2(-_swap_dir * k, k), -_swap_dir * 0.35 * out,
+			Color(1, 1, 1, 1.0 - smoothstep(0.6, 1.0, out)), "jump_0")
+	var into := clampf((u - 0.14) / (SWAP_LAND - 0.14), 0.0, 1.0)
+	if into <= 0.0:
+		return
+	var land := clampf((u - SWAP_LAND) / (1.0 - SWAP_LAND), 0.0, 1.0)
+	if land <= 0.0:
+		var e := 1.0 - (1.0 - into) * (1.0 - into)
+		var k := lerpf(2.2, 7.0, e)
+		var feet := sc + Vector2(_swap_dir * 215.0 * (1.0 - e), -120.0 * (1.0 - into) - 62.0 * sin(PI * into))
+		PlayerLook.draw_skin(_view, GameState.skin, feet, Vector2(-_swap_dir * k, k), _swap_dir * 0.30 * (1.0 - into),
+			Color(1, 1, 1, smoothstep(0.0, 0.3, into)), "jump_0")
+		return
+	## 落地：先扁、再拉長一點、最後站好
+	var squash := cos(land * PI * 2.5) * exp(-land * 4.0) * 0.22
+	var f := UiKit.font(0.9)
+	_view.draw_arc(sc + Vector2(0, -150), lerpf(120.0, 250.0, ease(land, 0.4)), 0.0, TAU, 64, Color(UiKit.TEXT, 0.5 * (1.0 - land)), 8.0 * (1.0 - land) + 1.0, true)
+	for i in 8:
+		var d := Vector2.from_angle(-PI * (0.04 + 0.92 * i / 7.0))
+		var at := sc + Vector2(0, -90) + d * lerpf(110.0, 245.0, ease(land, 0.4)) + Vector2(0, 40.0 * land * land)
+		var col: Color = [UiKit.PINK, UiKit.YELLOW, UiKit.CYAN][i % 3]
+		_view.draw_string(f, at + Vector2(-14, 14), ["♪", "♫"][i % 2], HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color(col, 1.0 - land * land))
+	PlayerLook.draw_skin(_view, GameState.skin, sc, Vector2(7.0 * (1.0 + squash), 7.0 * (1.0 - squash)), 0.0,
+		Color.WHITE, "land_0" if land < 0.35 else "idle_0")
 
 
 ## 主線關卡（不含 B side）
@@ -680,6 +733,29 @@ func _draw_levels(size: Vector2) -> void:
 		UiKit.text(_view, Vector2(r.position.x, r.position.y + 43), w, _notice, 30, Color(UiKit.INK, a), HORIZONTAL_ALIGNMENT_CENTER, f)
 
 
+const NAME_SIZE := 19
+## 編號下面的關卡名字：一行放不下就從逗號（英文沒有逗號就從中間的空格）分成兩行，兩行一樣大
+func _draw_name(at: Vector2, w: float, title: String) -> void:
+	var f := UiKit.font(0.45)
+	var lines := PackedStringArray([title])
+	if UiKit.width_of(title, NAME_SIZE, f) > w:
+		var cut := -1
+		for i in title.length() - 1:
+			if title[i] in ["，", ",", "?"]:
+				cut = i + 1
+		if cut < 0:
+			for i in title.length():
+				if title[i] == " " and (cut < 0 or absi(i * 2 - title.length()) < absi(cut * 2 - title.length())):
+					cut = i
+		if cut > 0:
+			lines = PackedStringArray([title.left(cut), title.substr(cut).strip_edges()])
+	var fs := NAME_SIZE
+	for s in lines:
+		fs = mini(fs, floori(NAME_SIZE * w / UiKit.width_of(s, NAME_SIZE, f)))
+	for i in lines.size():
+		UiKit.text(_view, at + Vector2(0, i * 25.0), -1, lines[i], fs, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_LEFT, f)
+
+
 ## 三欄：左邊關名和按鍵，中間本機排行，右邊 B side 和開始
 func _draw_detail(panel: Rect2) -> void:
 	var i := _levels[_selected]
@@ -687,8 +763,8 @@ func _draw_detail(panel: Rect2) -> void:
 	var locked := not LevelData.is_unlocked(i)
 	_round(panel, Color(Color("3A1640") if on_b else UiKit.CARD, 0.96), 24, UiKit.PINK if on_b else UiKit.LINE, 3)
 	var p := panel.position
-	var title := LevelData.level_title(i)
-	UiKit.text(_view, p + Vector2(28, 54), -1, title, 28, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.45))
+	UiKit.text(_view, p + Vector2(28, 50), -1, LevelData.level_title(i), 28, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.45))
+	_draw_name(p + Vector2(28, 82), 222.0 if _big() else 312.0, LevelData.level_name(i))
 	if not TouchControls.wanted():
 		var hints := [[["←", "→"], "選關"]]
 		if not locked:

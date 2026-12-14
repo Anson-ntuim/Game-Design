@@ -121,7 +121,7 @@ func _draw_art_layers(tl: Vector2, size: Vector2, center: Vector2, dim: bool) ->
 	if profile == "calm_city" and not dim:
 		_draw_calm_city(tl, size, center)
 		return
-	if profile == "sakura_park" and not dim:
+	if profile in ["sakura_park", "sakura_night"] and not dim:
 		_draw_sakura_park(tl, size, center)
 		return
 	if profile == "music_festival" and not dim:
@@ -249,10 +249,100 @@ func _draw_calm_city(tl: Vector2, size: Vector2, center: Vector2) -> void:
 			Color(1, 1, 1, 0.12 + beat_pulse * 0.24), true, 0.50)
 
 
-## 第二關：夕陽遊樂園，加入低干擾的花瓣景深與緩慢摩天輪。
+## 夜晚公園（第 5 關）：圖和白天的公園同一組，只換天空、染成夜色，再把路燈和摩天輪車廂點亮
+const NIGHT_SKY := Color(0.46, 0.74, 0.92)
+const NIGHT_FAR := Color(0.40, 0.48, 0.86)
+const NIGHT_TREES := Color(0.50, 0.50, 0.84)
+const NIGHT_NEAR := Color(0.52, 0.54, 0.86)
+const LAMP := Color("FFD68A")
+## 路燈的燈罩在 park_near_bottom.png 上的範圍（不染色，亮著）
+const LAMP_HEADS := [Rect2(280, 300, 76, 92), Rect2(1818, 300, 76, 92)]
+## 月亮在 moon.png 上的範圍
+const MOON_SRC := Rect2(886, 94, 227, 230)
+static var _glow: GradientTexture2D
+
+
+## 選關地圖的牌子、成績圖用同一組圖拼縮圖時，這張圖要染成什麼顏色
+static func art_tint(theme: String, path: String) -> Color:
+	if theme != "sakura_night" or path.ends_with("stars.png"):
+		return Color.WHITE
+	return NIGHT_TREES if path.contains("sakura_park") else NIGHT_SKY
+
+
+## 柔光：中間亮、往外淡掉
+func _draw_glow(at: Vector2, r: float, col: Color) -> void:
+	if _glow == null:
+		_glow = GradientTexture2D.new()
+		_glow.width = 128
+		_glow.height = 128
+		_glow.fill = GradientTexture2D.FILL_RADIAL
+		_glow.fill_from = Vector2(0.5, 0.5)
+		_glow.fill_to = Vector2(1.0, 0.5)
+		_glow.gradient = Gradient.new()
+		_glow.gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		_glow.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.36), Color(1, 1, 1, 0)])
+	draw_texture_rect(_glow, Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+
+
+func _draw_night_sky(tl: Vector2, size: Vector2, center: Vector2) -> void:
+	var base := "res://assets/themes/heartbeat_city/bg/animated/"
+	var sky := GameState.theme_texture(base + "sky_base.png")
+	var stars := GameState.theme_texture(base + "stars.png")
+	var anim := GameState.anim_amount()
+	if sky != null:
+		_blit_cover(sky, tl, size, center, 0.0, NIGHT_SKY)
+	for i in [12, 22, 34][clampi(GameState.quality_int("detail", 2), 0, 2)]:
+		var at := tl + Vector2(_hash(i + 900), _hash(i + 950) * 0.55) * size
+		var blink := 0.5 + 0.35 * sin(_ambient_time * (0.6 + _hash(i + 20)) + i * 2.1) * anim
+		Shapes.dot(self, at, 0.9 + _hash(i + 60) * 1.2, Color(0.86, 0.92, 1.0, blink))
+	if stars != null:
+		_blit_cover(stars, tl, size, center, 0.0, Color(1, 1, 1, 0.75 + 0.18 * sin(_ambient_time * 0.85) * anim))
+
+
+## 月亮畫在雲的前面：雲飄過去會把它蓋成灰的
+func _draw_night_moon(tl: Vector2, size: Vector2) -> void:
+	var moon := GameState.theme_texture("res://assets/themes/heartbeat_city/bg/animated/moon.png")
+	var anim := GameState.anim_amount()
+	if moon != null:
+		var r := size.y * 0.15
+		var at := tl + size * Vector2(0.37, 0.24)
+		_draw_glow(at, r * 2.4, Color(0.70, 0.84, 1.0, 0.30 + 0.05 * Conductor.pulse(6.0) * anim))
+		draw_texture_rect_region(moon, Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), MOON_SRC, Color(1.0, 0.98, 0.95))
+
+
+## 路燈：燈罩用原本的顏色再畫一次，外面一圈跟著拍子亮的光。位置的算法和 _blit_parallax 一樣
+func _draw_park_lamps(tex: Texture2D, tl: Vector2, size: Vector2, center: Vector2, factor: float, frac: float) -> void:
+	var ts := tex.get_size()
+	var k := size.y * frac / ts.y
+	var step := ts.x * k
+	var shift := center.x * (1.0 - factor)
+	var top := tl.y + size.y - ts.y * k
+	var pulse := Conductor.pulse(6.0) * GameState.anim_amount()
+	## 先畫完全部的光、再畫全部的燈罩：同一張圖連著畫，顯示卡可以併成一次
+	var heads: Array[Rect2] = []
+	var sources: Array[Rect2] = []
+	for i in range(floori((tl.x - shift) / step) - 1, ceili((tl.x + size.x - shift) / step) + 1):
+		var flip := posmod(i, 2) != 0
+		for head: Rect2 in LAMP_HEADS:
+			var left := ts.x - head.end.x if flip else head.position.x
+			var dest := Rect2(Vector2(i * step + shift + left * k, top + head.position.y * k), head.size * k)
+			var mid := dest.get_center()
+			if mid.x < tl.x - 160.0 or mid.x > tl.x + size.x + 160.0:
+				continue
+			_draw_glow(mid, 120.0 + 10.0 * pulse, Color(LAMP, 0.42 + 0.12 * pulse))
+			if flip:
+				dest.size.x = -dest.size.x
+			heads.append(dest)
+			sources.append(head)
+	for i in heads.size():
+		draw_texture_rect_region(tex, heads[i], sources[i])
+
+
+## 夕陽遊樂園（第 1 關）和夜晚版（第 5 關）：低干擾的花瓣景深與緩慢摩天輪。
 func _draw_sakura_park(tl: Vector2, size: Vector2, center: Vector2) -> void:
 	var base := "res://assets/themes/sakura_park/bg/"
-	var sky := GameState.theme_texture(base + "sky_clean.png")
+	var night := profile == "sakura_night"
+	var sky: Texture2D = null if night else GameState.theme_texture(base + "sky_clean.png")
 	var clouds_far := GameState.theme_texture(base + "clouds_far.png")
 	var clouds_near := GameState.theme_texture(base + "clouds_near.png")
 	var park_far := GameState.theme_texture(base + "park_far_clean.png")
@@ -260,26 +350,32 @@ func _draw_sakura_park(tl: Vector2, size: Vector2, center: Vector2) -> void:
 	var trees_mid := GameState.theme_texture(base + "trees_mid.png")
 	var park_near_bottom := GameState.theme_texture(base + "park_near_bottom.png")
 
-	if sky != null:
+	if night:
+		_draw_night_sky(tl, size, center)
+	elif sky != null:
 		_blit_cover(sky, tl, size, center, 0.0, Color.WHITE)
 	if clouds_far != null:
 		_blit_cover_looping(clouds_far, tl, size, _far_cloud_scroll,
-			Color(1.0, 0.96, 1.0, 0.46))
+			Color(NIGHT_FAR, 0.34) if night else Color(1.0, 0.96, 1.0, 0.46))
 	if clouds_near != null:
 		_blit_cover_looping(clouds_near, tl, size, _near_cloud_scroll,
-			Color(1.0, 0.98, 1.0, 0.60))
+			Color(NIGHT_FAR, 0.42) if night else Color(1.0, 0.98, 1.0, 0.60))
+	if night:
+		_draw_night_moon(tl, size)
 	if park_far != null:
 		_blit_parallax(park_far, tl, size, center, 0.16, "bottom",
-			Color(1.0, 0.96, 1.0, 0.80), true, 0.55)
+			Color(NIGHT_FAR, 0.86) if night else Color(1.0, 0.96, 1.0, 0.80), true, 0.55)
 	if wheel != null and park_far != null:
 		_draw_sakura_wheels(wheel, park_far, tl, size, center)
 	_draw_sakura_petals(tl, size, false)
 	if trees_mid != null:
 		_blit_parallax(trees_mid, tl, size, center, 0.34, "bottom",
-			Color(1.0, 0.97, 1.0, 0.72), true, 0.36)
+			Color(NIGHT_TREES, 0.92) if night else Color(1.0, 0.97, 1.0, 0.72), true, 0.36)
 	if park_near_bottom != null:
 		_blit_parallax(park_near_bottom, tl, size, center, 0.58, "bottom",
-			Color(1.0, 0.98, 1.0, 0.76), true, 0.27)
+			Color(NIGHT_NEAR, 0.94) if night else Color(1.0, 0.98, 1.0, 0.76), true, 0.27)
+		if night:
+			_draw_park_lamps(park_near_bottom, tl, size, center, 0.58, 0.27)
 	_draw_sakura_petals(tl, size, true)
 
 
@@ -294,22 +390,33 @@ func _draw_sakura_wheels(wheel: Texture2D, reference: Texture2D, tl: Vector2,
 	var last := ceili((tl.x + size.x - shift) / draw_w) + 1
 	var y := tl.y + size.y - draw_h
 	var diameter := draw_h * 0.49
+	var night := profile == "sakura_night"
+	var leg := Color("4A4580", 0.85) if night else Color("a878a6", 0.72)
+	var pulse := Conductor.pulse(6.0) * GameState.anim_amount()
+	var lights := night and GameState.quality_int("detail", 2) > 0
 	for i in range(first, last):
 		var mirrored := posmod(i, 2) != 0
 		var local_x := draw_w * (0.715 if mirrored else 0.285)
 		var wheel_center := Vector2(float(i) * draw_w + shift + local_x, y + draw_h * 0.66)
 		var base_y := y + draw_h * 0.99
+		if wheel_center.x < tl.x - diameter or wheel_center.x > tl.x + size.x + diameter:
+			continue
 		## 支架不跟著輪體旋轉，讓機械結構看起來有固定在地面上。
 		draw_line(wheel_center + Vector2(-diameter * 0.04, diameter * 0.08),
-			Vector2(wheel_center.x - diameter * 0.20, base_y), Color("a878a6", 0.72),
+			Vector2(wheel_center.x - diameter * 0.20, base_y), leg,
 			diameter * 0.035, true)
 		draw_line(wheel_center + Vector2(diameter * 0.04, diameter * 0.08),
-			Vector2(wheel_center.x + diameter * 0.20, base_y), Color("a878a6", 0.72),
+			Vector2(wheel_center.x + diameter * 0.20, base_y), leg,
 			diameter * 0.035, true)
 		draw_set_transform(wheel_center, -_ferris_angle if mirrored else _ferris_angle,
 			Vector2.ONE)
 		draw_texture_rect(wheel, Rect2(Vector2(-diameter, -diameter) * 0.5,
-			Vector2(diameter, diameter)), false, Color(1.0, 0.96, 1.0, 0.88))
+			Vector2(diameter, diameter)), false, Color(NIGHT_TREES, 0.95) if night else Color(1.0, 0.96, 1.0, 0.88))
+		if lights:
+			## 十二個車廂的燈，跟著拍子一明一暗輪流亮
+			for c in 12:
+				var lit := 0.55 + 0.35 * (pulse if (c + floori(Conductor.song_beat)) % 2 == 0 else 0.0)
+				_draw_glow(Vector2.from_angle(TAU * c / 12.0) * diameter * 0.396, diameter * 0.085, Color(LAMP, lit))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

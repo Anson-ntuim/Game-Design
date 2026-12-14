@@ -10,6 +10,8 @@ const THEMES := "res://assets/themes/"
 ## 背景主題 → 由後往前的圖層
 const SCENES := {
 	"sakura_park": ["sakura_park/bg/sky.png", "sakura_park/bg/park_far_clean.png", "sakura_park/bg/trees_mid.png"],
+	"sakura_night": ["heartbeat_city/bg/animated/sky_base.png", "heartbeat_city/bg/animated/stars.png",
+		"sakura_park/bg/park_far_clean.png", "sakura_park/bg/trees_mid.png"],
 	"broken_memory": ["broken_memory/bg/sky.png", "broken_memory/bg/city.png", "broken_memory/bg/bridge.png"],
 	"music_festival": ["music_festival/bg/sky.png", "music_festival/bg/city_far.png", "music_festival/bg/festival_mid.png"],
 	"calm_city": ["heartbeat_city/bg/sky.png", "heartbeat_city/bg/city_far.png", "heartbeat_city/bg/city_near.png"],
@@ -68,12 +70,12 @@ func _tex(path: String) -> Texture2D:
 
 
 ## 圖放大到蓋滿 rect，底邊對齊
-func _cover(path: String, rect: Rect2, centered: bool = false) -> void:
+func _cover(path: String, rect: Rect2, centered: bool = false, tone := Color.WHITE) -> void:
 	var tex := _tex(path)
 	var k := maxf(rect.size.x / tex.get_width(), rect.size.y / tex.get_height())
 	var src := rect.size / k
 	var at := Vector2((tex.get_width() - src.x) * 0.5, (tex.get_height() - src.y) * (0.5 if centered else 1.0))
-	draw_texture_rect_region(tex, rect, Rect2(at, src))
+	draw_texture_rect_region(tex, rect, Rect2(at, src), tone)
 
 
 static func _grade_color(mark: String) -> Color:
@@ -86,8 +88,9 @@ func _draw_level() -> void:
 	var level := int(data["level"])
 	var mark := String(data["mark"])
 	var tint := UiKit.CYAN if LevelData.is_b_side(level) else UiKit.PINK
-	for p: String in SCENES.get(String(LevelData.level_info(level).get("background_profile", "")), SCENES["calm_city"]):
-		_cover(THEMES + p, Rect2(0, -150, SIDE, SIDE))
+	var theme := String(LevelData.level_info(level).get("background_profile", ""))
+	for p: String in SCENES.get(theme, SCENES["calm_city"]):
+		_cover(THEMES + p, Rect2(0, -150, SIDE, SIDE), false, Background.art_tint(theme, p))
 	draw_rect(Rect2(0, 0, SIDE, SIDE), Color(UiKit.NIGHT, 0.18))
 	_draw_record(data["hits"], tint, _grade_color(mark))
 	var ms := 210 if mark.length() < 2 else 170

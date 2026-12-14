@@ -6,7 +6,7 @@ extends CanvasLayer
 ## 用法：SceneWipe.to_level(self, 第幾關, 換場景的動作)、SceneWipe.to_menu(self, 動作)。動作在畫面完全蓋住時才執行。
 ## 掛在 root 底下（換場景不會被一起刪掉），暫停時也照跑。圖形都用 1920×1080 的座標畫，再放大到蓋滿畫面。
 
-const KIND := {"sakura_park": "petal", "music_festival": "curtain", "broken_memory": "stone", "calm_city": "moon"}
+const KIND := {"sakura_park": "petal", "sakura_night": "petal", "music_festival": "curtain", "broken_memory": "stone", "calm_city": "moon"}
 const TINT := {"petal": Color("FF6FAE"), "curtain": Color("6F8BFF"), "stone": Color("C58BD6"), "moon": Color("FFD45C"), "record": Color("FF6FAE")}
 const WINE := Color("591238")
 const RAIL := Color("3CC4EC")
