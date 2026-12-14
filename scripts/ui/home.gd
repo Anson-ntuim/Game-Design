@@ -47,6 +47,7 @@ var _credits: Credits
 var _calibrator: LatencyCalibrator
 var _settings: PauseMenu
 var _quality_picker: QualityPicker
+var _feedback: FeedbackPanel
 ## 換角色的動畫：走了幾秒、往哪邊換、換掉的是誰
 const SWAP_SEC := 0.62
 const SWAP_LAND := 0.58
@@ -164,7 +165,7 @@ func _process(delta: float) -> void:
 
 func _overlay_open() -> bool:
 	return is_instance_valid(_guide) or is_instance_valid(_credits) or is_instance_valid(_calibrator) \
-		or is_instance_valid(_settings) or is_instance_valid(_quality_picker)
+		or is_instance_valid(_settings) or is_instance_valid(_quality_picker) or is_instance_valid(_feedback)
 
 
 ## 「開始遊戲」接續的關卡：主線還沒通關的第一關，全破就是上次玩的那關
@@ -334,6 +335,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if _starting or SceneWipe.busy() or _overlay_open() or key == null or not key.pressed or key.echo:
 		return
+	if _screen == Screen.MAIN and key.physical_keycode == KEY_F and FeedbackPanel.available():
+		get_viewport().set_input_as_handled()
+		_open_feedback()
+		return
 	var digit := key.physical_keycode - KEY_1
 	## 數字鍵直接進主線第幾關（B side 要先在地圖上叫出來）
 	var mains := _mains()
@@ -375,6 +380,13 @@ func _open_credits() -> void:
 		_credits = Credits.new()
 		_credits.closed.connect(func() -> void: _input_lock = 0.2)
 		add_child(_credits), true)
+
+
+func _open_feedback() -> void:
+	_feedback = FeedbackPanel.new()
+	_feedback.closed.connect(func() -> void: _input_lock = 0.25)
+	add_child(_feedback)
+	GameState.play_sfx("pluck", 7.0, -6.0)
 
 
 func _open_calibrator() -> void:
@@ -460,6 +472,9 @@ func _on_gui_input(event: InputEvent) -> void:
 		if _lang_rect().has_point(mb.position):
 			_toggle_language()
 			return
+		if FeedbackPanel.available() and _feedback_rect().has_point(mb.position):
+			_open_feedback()
+			return
 		for dir: int in [-1, 1]:
 			if _skin_arrow_rect(dir).has_point(mb.position):
 				_change_skin(dir)
@@ -533,6 +548,21 @@ func _lang_rect() -> Rect2:
 	var sr := _settings_rect()
 	var w2 := 170.0 if _big() else 112.0
 	return Rect2(sr.position.x - w2 - 14.0, sr.position.y, w2, sr.size.y)
+
+
+## 主選單右上、語言左邊的「意見回饋」
+func _feedback_rect() -> Rect2:
+	var lr := _lang_rect()
+	var w := UiKit.width_of("意見回饋", 28 if _big() else 16, UiKit.font(0.45)) + (48.0 if _big() else 32.0)
+	return Rect2(lr.position.x - w - 14.0, lr.position.y, w, lr.size.y)
+
+
+func _draw_feedback() -> void:
+	var r := _feedback_rect()
+	var hot := r.has_point(_view.get_local_mouse_position())
+	_round(r, Color(UiKit.NIGHT, 0.82), 20, UiKit.PINK if hot else UiKit.LINE, 2)
+	var fs := 28 if _big() else 16
+	UiKit.text(_view, Vector2(r.position.x, r.get_center().y + fs * 0.36), r.size.x, "意見回饋", fs, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.45))
 
 
 func _toggle_language() -> void:
@@ -627,10 +657,15 @@ func _draw_main(size: Vector2) -> void:
 	_view.draw_set_transform(Vector2.ZERO)
 
 	_draw_language()
+	if FeedbackPanel.available():
+		_draw_feedback()
 
 	## 左下操作說明（手機用點的，不用寫按鍵）
 	if not TouchControls.wanted():
-		UiKit.key_hints(_view, 88.0, size.y - 58, [[["↑", "↓"], "選擇"], [["←", "→"], "換角色"], [["Enter"], "確定"]],
+		var hints := [[["↑", "↓"], "選擇"], [["←", "→"], "換角色"], [["Enter"], "確定"]]
+		if FeedbackPanel.available():
+			hints.append([["F"], "意見回饋"])
+		UiKit.key_hints(_view, 88.0, size.y - 58, hints,
 			UiKit.LINE, 1.0, HORIZONTAL_ALIGNMENT_LEFT)
 
 
