@@ -145,7 +145,7 @@ func draw(v: Control) -> void:
 			_c._draw_drum(_pad, 1.0, 0.0, _r * 1.06)
 			_rings(v)
 			_title(v, 130, "聽到「咚」，就點一下", 54)
-			_text(v, 196, "像打拍子一樣，跟鼓聲同時點", 32, UiKit.TEXT)
+			_text(v, 196, "跟著音樂的鼓聲點，就像在玩關卡", 32, UiKit.TEXT)
 			_text(v, 244, "點畫面哪裡都可以", 32, UiKit.TEXT)
 			_text(v, 330, "戴耳機或用喇叭，就用等一下要玩的那個", 26, UiKit.MUTED)
 			_button(v, _main_rect(), "開始", UiKit.PINK, UiKit.PINK_DARK, 42)

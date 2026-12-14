@@ -76,7 +76,9 @@ func offset_tip_active() -> bool:
 func apply_offset_tip() -> void:
 	if not offset_tip_active():
 		return
-	GameState.set_judge_adjust_ms(GameState.judge_adjust_ms + _offset_change)
+	## 關卡裡量到的早晚直接改進「聲音延遲」：畫面（音符的圈、長條）和判定一起挪，不會只有判定準、動畫還是慢
+	GameState.set_audio_offset_ms(GameState.audio_offset_ms + GameState.judge_adjust_ms + _offset_change)
+	GameState.set_judge_adjust_ms(0.0)
 	GameState.timing_log.clear()
 	_offset_applied = true
 	GameState.play_sfx("pluck", 12.0, -6.0)

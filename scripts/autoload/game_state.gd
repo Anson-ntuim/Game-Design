@@ -679,10 +679,15 @@ func in_window(dt: float) -> bool:
 	return dt >= -judge_early() and dt <= judge_late()
 
 
-## 打中之後的評價：離正拍 0.05 秒內（或判定窗一半內，取小的）是 perfect，其餘 good
+## PERFECT 的範圍（秒）。早的那一側比較寬：按下後要再過約 50 ms 才聽到打中的聲音，跟著音樂玩的人自然會提早按；
+## 校正量到的是「跟著鼓聲按」，邊玩邊按通常又更早一點，前後都只給 50 ms 時按在拍子上的人一直拿 GOOD
+const PERFECT_EARLY := 0.08
+const PERFECT_LATE := 0.05
+
+
+## 打中之後的評價：落在 PERFECT 範圍內是 perfect，其餘 good
 func judge(dt: float) -> String:
-	var limit := minf(0.05, 0.5 * minf(judge_early(), judge_late()))
-	return "perfect" if absf(dt) <= limit else "good"
+	return "perfect" if dt >= -PERFECT_EARLY and dt <= PERFECT_LATE else "good"
 
 
 ## 目前造型的靜態圖

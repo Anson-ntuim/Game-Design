@@ -33,6 +33,9 @@ var _background: Background
 ## 地面的高度、平常畫面的下緣
 const FLOOR_Y := 640.0
 const VIEW_BOTTOM := 720.0
+## 手機橫拿時最扁算到這個比例（844×390）。瀏覽器有網址列時畫面更扁，再照寬度拉近，上下就看不到要往下掉的地方；
+## 比這還扁就改照高度算，鏡頭拉遠一點
+const PHONE_ASPECT := 2.164
 ## 手機鏡頭：往前看多遠的路線，路線上、下各留多少
 const PATH_AHEAD := 620.0
 const PATH_ABOVE := 105.0
@@ -177,7 +180,10 @@ func _camera_zoom() -> float:
 	if not TouchControls.wanted():
 		return 1.0
 	var s := get_viewport_rect().size
-	return clampf(s.x / (float(LevelData.level_info(GameState.level_index).get("phone_view", 1120.0)) if s.x > s.y else 760.0), 1.0, 1.7)
+	if s.x <= s.y:
+		return clampf(s.x / 760.0, 1.0, 1.7)
+	var wide := float(LevelData.level_info(GameState.level_index).get("phone_view", 1120.0))
+	return clampf(minf(s.x / wide, s.y * PHONE_ASPECT / wide), 1.0, 1.7)
 
 
 ## 鏡頭中心的高度。

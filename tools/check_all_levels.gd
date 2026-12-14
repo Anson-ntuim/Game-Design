@@ -40,6 +40,14 @@ func _arg_float(name: String) -> float:
 	return 0.0
 
 
+## 這一下要早／晚幾秒（--shift、--jitter）；長音放開和落地標記不動
+func _press_off(act: String) -> float:
+	if act in ["-", "U"]:
+		return 0.0
+	var jit := _arg_float("--jitter") / 1000.0
+	return _arg_float("--shift") / 1000.0 + (randf_range(-jit, jit) if jit > 0.0 else 0.0)
+
+
 func _run() -> void:
 	await process_frame
 	root.size = Vector2i(1280, 720)
@@ -184,12 +192,7 @@ func _play_level(index: int, cheat := false, skip_one := false) -> void:
 					## --shift MS：每一下都早／晚 MS 毫秒（負的是早）；--jitter MS：每一下隨機早晚 ±MS（長音放開、落地標記不動）
 					var spb: float = conductor.sec_per_beat
 					for step: Array in plan:
-						var off := _arg_float("--shift") / 1000.0
-						var jit := _arg_float("--jitter") / 1000.0
-						if jit > 0.0:
-							off += randf_range(-jit, jit)
-						if String(step[1]) in ["-", "U"]:
-							off = 0.0
+						var off := _press_off(String(step[1]))
 						presses.append({"beat": base + float(step[0]) + off / spb, "act": String(step[1]), "done": false})
 			var jump := false
 			var dash := false
@@ -290,7 +293,8 @@ func _flow_level(index: int) -> void:
 				check(false, "Level %02d「%s」starts on a bar (beat %.2f)" % [index + 1, String(chunks[i]["hint"]).split("\n")[0], tb])
 			presses = presses.filter(func(pr: Dictionary) -> bool: return pr.get("sec", -1) != i)
 			for step: Array in chunks[i].get("plan", []):
-				presses.append({"beat": tb + float(step[0]), "act": String(step[1]), "done": false, "sec": i})
+				var off: float = _press_off(String(step[1])) / conductor.sec_per_beat
+				presses.append({"beat": tb + float(step[0]) + off, "act": String(step[1]), "done": false, "sec": i})
 			## 段落對拍是先鎖定、再等（開場、重生），等的時間屬於上一次鎖定的那段
 			if not waits.is_empty() and wait_frames > 0:
 				var parts := String(waits[-1]).split(" ")

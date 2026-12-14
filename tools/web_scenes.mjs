@@ -94,7 +94,11 @@ export async function judge({ key, sleep, shot, ev, med }) {
 	await key("Escape"); await sleep(800); await key("Escape"); await sleep(800); await key("Escape"); await sleep(1000);
 	
 	await ev(`(()=>{const cv=document.getElementById('canvas');window.__p=[];let last=null;window.__iv=setInterval(()=>{const h=HeartAudio.heard()-(${late})/1000;if(h<0){last=null;return}const b=Math.floor(h*2);if(last!==null&&b>last){window.__p.push([performance.now(),b,(h*2-b)*500]);for(const t of ['keydown','keyup'])cv.dispatchEvent(new KeyboardEvent(t,{code:'Space',key:' ',bubbles:true,cancelable:true}))}last=b},1)})()`);
-	await pick(key, sleep, level); await key("Enter"); await sleep(5000); await key("Space"); await sleep(25000); await shot("judge_" + level); await ev("clearInterval(window.__iv)");
+	await pick(key, sleep, level); await key("Enter"); await sleep(4000);
+	// 第一次玩會先教跳，再跳出新動作示範：按空白鍵過去
+	for (let k = 0; k < 5; k++) { await key("Space"); await sleep(1700); }
+	await ev("window.__judge=[];window.__p=[];window.__probe=[]"); await sleep(18000); await shot("judge_" + level); await ev("clearInterval(window.__iv)");
+	const err = JSON.parse(await ev("JSON.stringify((window.__probe||[]).map((x)=>x[5]).filter((x)=>x!==null))")); console.log(`遊戲時鐘和播放位置差 ${err.length ? med(err).toFixed(1) : "?"} ms`);
 	const j = JSON.parse(await ev("JSON.stringify(window.__judge||[])"));
 	const d = j.map((b) => (b - Math.round(b)) * 500); console.log(`遊戲收到 ${j.length} 下；記成晚 ${d.length ? med(d).toFixed(1) : "?"} ms（${Math.min(...d).toFixed(1)}～${Math.max(...d).toFixed(1)}），實際晚 ${late} ms`);
 }
@@ -223,4 +227,23 @@ export async function ending({ key, sleep, shot, ev, fps }) {
 	}
 	await key("Digit0"); await sleep(2500); await ev("window.__frames=[]"); await sleep(3500); await key("Space"); await sleep(120); await shot("e_title"); await fps("結尾");
 	await sleep(8000); await shot("e_staff"); await key("Enter"); await sleep(9000); await shot("e_score"); await key("Enter"); await sleep(3500); await shot("e_map");
+}
+// 校正和關卡對不對得起來：用同一個時機（--late 毫秒）先做校正、按完成，再進 --level 那關照樣按；關卡裡記到的早晚應該接近 0
+export async function same(t) {
+	const { key, sleep, shot, ev, med } = t, i = process.argv.indexOf("--level"), level = i > 0 ? process.argv[i + 1] : 4;
+	const l = process.argv.indexOf("--late"), late = l > 0 ? Number(process.argv[l + 1]) : 120;
+	await tap(t); await key("Enter"); await sleep(1500); await shot("same_menu");
+	await pick(key, sleep, level); await key("Enter"); await sleep(4000);
+	for (let k = 0; k < 5; k++) { await key("Space"); await sleep(1700); }   // 關掉教學視窗
+	await ev(`window.__judge=[];window.__auto(${late})`); await sleep(15000); await shot("same_level"); await ev("clearInterval(window.__iv)");
+	const d = JSON.parse(await ev("JSON.stringify(window.__judge||[])")).map((b) => (b - Math.round(b)) * 500);
+	console.log(`校正後進關卡，用同樣的時機按：遊戲記成 ${d.length ? med(d).toFixed(1) : "?"} ms（${d.length} 下）`);
+}
+// 手機鏡頭：進 --level 那關，邊跳邊連拍（加 --mobile --dpr 2 --size 844,335，網址加 #all）
+export async function phonecam({ key, sleep, shot }) {
+	const i = process.argv.indexOf("--level"), level = i > 0 ? process.argv[i + 1] : 3;
+	for (let k = 0; k < 4; k++) { await key("Escape"); await sleep(1000); }
+	await pick(key, sleep, level); await key("Enter"); await sleep(4000);
+	for (let k = 0; k < 4; k++) { await key("Space"); await sleep(1700); }
+	for (let k = 0; k < 4; k++) { await shot("phone_" + k); await sleep(900); }
 }
