@@ -72,7 +72,7 @@ const LEVELS: Array[Dictionary] = [
 		"background_profile": "sakura_park"},
 	## 第五關 B side：照曲子本身寫的超級難版本
 	{"desc": "對，就是開頭那座公園 B side", "b_side_of": "5",
-		"code": "5B", "ring_align": true,
+		"code": "5B",
 		"music": "res://assets/music/story/level12_finale.wav",
 		"patterns": Campaign18Data.PATTERNS, "chunks": Campaign18Data.CHUNKS,
 		"background_profile": "sakura_park"},

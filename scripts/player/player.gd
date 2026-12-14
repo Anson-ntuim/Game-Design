@@ -47,10 +47,13 @@ var count_in: bool = false
 var watch_x: float = 0.0
 ## 自動跑的速度倍率（由 SectionSync 微調，讓角色剛好在整拍抵達下一段）
 var auto_speed_scale: float = 1.0
-## 超長空中連段的關卡（5B）：穿過衝刺環時順勢滑到環的高度，前面音符按早按晚累積的高低差在這裡歸零。
-## 音符跳本身不校正（試過，手感很怪）
-var ring_align: bool = false
-const RING_ALIGN_TIME := 0.03
+## 穿過衝刺環之後的軌跡是固定的：不管按的時候偏前偏後、偏高偏低，都從同一個位置（環的右邊、和環同高）衝出去，
+## 前面累積的誤差在這裡歸零，接下來的音符才不會越偏越多。音符跳本身不校正（試過，手感很怪）。
+## 只修位置、不修時間：連時間一起拉回整拍，習慣每一下都早一點或晚一點的人反而接不到下一顆（實測過）
+const RING_EXIT := 172.0
+## 高低差在這段時間內補完
+const RING_ALIGN_TIME := 0.05
+var _ring_exit := Vector2.ZERO
 ## 衝刺環在角色前後這個範圍內才算「旁邊」（環擺在按下衝刺那一刻角色位置往前 14 px）
 const RING_NEAR_BEHIND := 40.0
 const RING_NEAR_AHEAD := 110.0
@@ -183,8 +186,11 @@ func _physics_process(delta: float) -> void:
 
 	if dash_left > 0.0:
 		velocity = Vector2(_dash_dir * dash_speed, 0.0)
-		if ring_align and is_instance_valid(_ring_hit):
-			velocity.y = clampf((_ring_hit.global_position.y - global_position.y) / RING_ALIGN_TIME, -600.0, 600.0)
+		if _ring_hit != null:
+			## 這一格走完剛好剩整數格，最後一格正好停在出口
+			var steps := maxf(1.0, ceilf(dash_left / delta - 0.001))
+			velocity.x = (_ring_exit.x - global_position.x) / (steps * delta)
+			velocity.y = (_ring_exit.y - global_position.y) / (minf(steps, maxf(1.0, RING_ALIGN_TIME / delta)) * delta)
 		_look.add_trail()
 		_check_rings()
 		move_and_slide()
@@ -382,6 +388,10 @@ func _check_rings() -> void:
 			_hit_feedback(ring.global_position, verdict, Vector2(_dash_dir, 0), Color(0.45, 0.9, 1.0))
 			GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
 			_ring_hit = ring
+			_ring_exit = ring.global_position + Vector2(RING_EXIT * _dash_dir, 0.0)
+			if ring.guide:
+				## 提示環只標拍子，衝完是一般的落下：高度不動
+				_ring_exit.y = global_position.y
 			_look.accent(PlayerLook.DashAccent.RING)
 			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 			if ring.guide:

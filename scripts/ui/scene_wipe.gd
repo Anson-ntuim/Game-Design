@@ -1,7 +1,8 @@
 class_name SceneWipe
 extends CanvasLayer
 ## 換畫面的轉場：先蓋滿畫面 → 在蓋住的時候換場景 → 再打開。和宣傳片用同一套樣子：
-##   petal 櫻花花雲、curtain 音樂祭布幕、stone 廢墟石柱、moon 夜晚月亮，中間是那一關的唱片；record 是選單用的彩色軌道。
+##   petal 櫻花花雲、curtain 音樂祭布幕、stone 廢墟石柱、moon 夜晚月亮，中間是那一關的唱片；record 是選單用的彩色軌道；
+##   hop 是輔助模式跳段用的：唱片沿著一排段落跳一格，跳過往右、回前一段往左。
 ## 用法：SceneWipe.to_level(self, 第幾關, 換場景的動作)、SceneWipe.to_menu(self, 動作)。動作在畫面完全蓋住時才執行。
 ## 掛在 root 底下（換場景不會被一起刪掉），暫停時也照跑。圖形都用 1920×1080 的座標畫，再放大到蓋滿畫面。
 
@@ -28,6 +29,14 @@ var _phase := Phase.COVER
 var _u: float = 0.0
 var _turn: float = 0.0
 var _settle: int = 0
+## 跳段：從第幾段、到第幾段、共幾段；往右是 1、往左是 -1；跳到哪裡（0～1）
+var _hop := Vector3i.ZERO
+var _dir: float = 1.0
+var _hop_u: float = 0.0
+const HOP_SEC := 0.44
+const BEAD_GAP := 390.0
+## 跳到這裡就落地，剩下的時間讓光圈散開
+const HOP_LAND := 0.62
 var _view: Control
 var _badge: RecordBadge
 
@@ -50,6 +59,16 @@ static func to_ending(from: Node, action: Callable) -> void:
 
 static func to_menu(from: Node, action: Callable, quick: bool = false) -> void:
 	_begin(from, "record", "", TINT["record"], action, 1.4 if quick else 1.0)
+
+
+## 輔助模式：從第 a 段跳到第 b 段（從 0 起算，共 total 段；b == total 是終點）
+static func to_section(from: Node, level: int, a: int, b: int, total: int, dir: int, action: Callable) -> void:
+	if busy():
+		return
+	_begin(from, "hop", LevelData.level_code(level), UiKit.CYAN if dir > 0 else UiKit.YELLOW, action, 1.35)
+	_active._hop = Vector3i(a, b, total)
+	_active._dir = float(dir)
+	_active._badge.set_progress(mini(a, total), total)
 
 
 static func _begin(from: Node, kind: String, label: String, tint: Color, action: Callable, speed: float) -> void:
@@ -101,7 +120,12 @@ func _process(delta: float) -> void:
 			if _settle == 1:
 				_action.call()
 			_settle += 1
-			if _settle > SETTLE_FRAMES:
+			if _kind == "hop":
+				var was := _hop_u
+				_hop_u = minf(1.0, _hop_u + d / HOP_SEC)
+				if was < HOP_LAND and _hop_u >= HOP_LAND:
+					_badge.set_progress(mini(_hop.y, _hop.z), _hop.z)
+			if _settle > SETTLE_FRAMES and (_kind != "hop" or _hop_u >= 1.0):
 				_phase = Phase.OPEN
 				_u = 0.0
 		Phase.OPEN:
@@ -145,8 +169,17 @@ func _slide() -> float:
 func _update_badge() -> void:
 	var k := 1.0
 	var x := 0.0
+	var y := 0.0
 	if _kind == "record":
 		x = _slide() * 0.8
+	elif _kind == "hop":
+		x = _slide() * _dir * 0.8
+		k = 0.62
+		if _hop_u < HOP_LAND:
+			y = -230.0 * sin(PI * _hop_u / HOP_LAND)
+		else:
+			## 落地輕輕彈一下
+			k += 0.07 * sin(PI * (_hop_u - HOP_LAND) / (1.0 - HOP_LAND))
 	elif _phase == Phase.COVER:
 		var t := clampf((_u - 0.28) / 0.66, 0.0, 1.0)
 		k = 1.0 + 2.70158 * pow(t - 1.0, 3.0) + 1.70158 * pow(t - 1.0, 2.0)
@@ -154,9 +187,9 @@ func _update_badge() -> void:
 		k = 1.0 - pow(clampf(_u / 0.65, 0.0, 1.0), 2.0)
 	var s := minf(_view.size.x / 1920.0, _view.size.y / 1080.0) if _view.size.x >= _view.size.y else _view.size.x / 1300.0
 	_badge.visible = k > 0.02
-	_badge.position = _view.size * 0.5 + Vector2(x * _scale(), 0.0)
+	_badge.position = _view.size * 0.5 + Vector2(x, y) * _scale()
 	_badge.scale = Vector2.ONE * maxf(0.02, k) * s
-	_badge.turn(_turn * 5.0 + x / 320.0)
+	_badge.turn(_turn * 5.0 * _dir + x / 320.0)
 
 
 func _draw_note(ci: Control) -> void:
@@ -185,6 +218,8 @@ func _on_draw() -> void:
 			_draw_moon(base, k)
 		"petal":
 			_draw_petal(base, k)
+		"hop":
+			_draw_hop(base, k)
 		_:
 			_draw_track(base, k)
 	## 唱片底下墊一圈不透明的深色，外圈的進度在粉紅花雲上才看得清楚
@@ -318,4 +353,41 @@ func _draw_track(base: Vector2, k: float) -> void:
 			Vector2(2920.0 - d, 1100), Vector2(-1180.0 + d, 1100), Vector2(-960.0 + d, 540)]), b[0])
 	for y: float in [300.0, 420.0, 540.0, 660.0, 780.0]:
 		_view.draw_rect(Rect2(-790, y - 2.5, 3730, 5), UiKit.LINE)
+	_view.draw_set_transform(Vector2.ZERO)
+
+
+## 跳段：軌道照方向掃過來，中間一排珠子是每一段；唱片在原地跳，珠子往後退一格
+func _draw_hop(base: Vector2, k: float) -> void:
+	var slide := _slide()
+	## 圖形本來是往右的；回前一段就整個左右翻過來
+	_view.draw_set_transform(base + Vector2(960.0 + (slide - 960.0) * _dir, 0.0) * k, 0.0, Vector2(_dir * k, k))
+	for b: Array in [[WINE, -40.0], [UiKit.PINK, 0.0], [UiKit.YELLOW, 60.0], [RAIL, 120.0], [UiKit.NIGHT, 180.0]]:
+		var d: float = b[1]
+		_view.draw_colored_polygon(PackedVector2Array([Vector2(-1180.0 + d, -20), Vector2(2920.0 - d, -20), Vector2(3140.0 - d, 540),
+			Vector2(2920.0 - d, 1100), Vector2(-1180.0 + d, 1100), Vector2(-960.0 + d, 540)]), b[0])
+	_view.draw_set_transform(base + Vector2(960.0 + slide * _dir * 0.8, 540.0) * k, 0.0, Vector2(k, k))
+	var t := clampf(_hop_u / HOP_LAND, 0.0, 1.0)
+	var at := lerpf(float(_hop.x), float(_hop.y), t * t * (3.0 - 2.0 * t))
+	var left := maxf(-1100.0, -at * BEAD_GAP)
+	var right := minf(1100.0, (_hop.z - at) * BEAD_GAP)
+	_view.draw_rect(Rect2(left, -15, right - left, 30), WINE)
+	_view.draw_rect(Rect2(left, -7, right - left, 14), UiKit.LINE)
+	_view.draw_rect(Rect2(left, -7, -left, 14), UiKit.PINK)
+	for i in _hop.z + 1:
+		var x := (i - at) * BEAD_GAP
+		if absf(x) > 1150.0:
+			continue
+		## 最後一顆是終點
+		var goal := i == _hop.z
+		_view.draw_circle(Vector2(x, 0), 46.0 if goal else 36.0, WINE, true, -1.0, true)
+		_view.draw_circle(Vector2(x, 0), 36.0 if goal else 26.0, UiKit.YELLOW if goal else (UiKit.PINK if i <= at + 0.01 else UiKit.CARD), true, -1.0, true)
+	if _hop_u >= HOP_LAND:
+		## 落地：一圈光加八道短線
+		var u := (_hop_u - HOP_LAND) / (1.0 - HOP_LAND)
+		var col := UiKit.CYAN if _dir > 0.0 else UiKit.YELLOW
+		var r := 175.0 + 120.0 * (1.0 - pow(1.0 - u, 2.0))
+		_view.draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(col, 1.0 - u), 12.0 * (1.0 - u) + 2.0, true)
+		for i in 8:
+			var dir := Vector2.from_angle(TAU * (i + 0.5) / 8.0)
+			_view.draw_line(dir * (r + 22.0), dir * (r + 22.0 + 52.0 * (1.0 - u)), Color(col, 1.0 - u), 9.0, true)
 	_view.draw_set_transform(Vector2.ZERO)

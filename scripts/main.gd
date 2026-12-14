@@ -58,7 +58,6 @@ func _ready() -> void:
 	player = Player.new()
 	player.position = spawn_point
 	player.kill_y = level_size.y + 120.0
-	player.ring_align = bool(info.get("ring_align", false))
 	add_child(player)
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
@@ -267,7 +266,11 @@ func _notification(what: int) -> void:
 			and what != NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		return
 	if is_inside_tree() and player and not _completed and not get_tree().paused and not SceneWipe.busy():
-		_open_pause()
+		## 關卡還在建的時候不能馬上掛選單（掛不上去，遊戲會卡在暫停）：等建完
+		if is_node_ready():
+			_open_pause()
+		else:
+			_open_pause.call_deferred()
 
 
 var _countdown: ResumeCountdown = null
@@ -428,7 +431,7 @@ func _update_assist() -> void:
 		return
 	_assist_hint.set_mode(AssistHint.Mode.ON if GameState.assist else
 		(AssistHint.Mode.OFFER if _offer_section >= 0 else AssistHint.Mode.OFF))
-	if _assist_hint.mode == AssistHint.Mode.OFF or get_tree().paused:
+	if _assist_hint.mode == AssistHint.Mode.OFF or get_tree().paused or SceneWipe.busy():
 		return
 	var skip := Input.is_action_just_pressed("assist_skip")
 	if not skip and not Input.is_action_just_pressed("assist_back"):
@@ -443,8 +446,8 @@ func _update_assist() -> void:
 	if skip:
 		_skip_section()
 	else:
-		GameState.break_combo()
-		_respawn_at_section(maxi(_current_section() - 1, 0))
+		var j := _current_section()
+		_hop_to(j, maxi(j - 1, 0), -1)
 
 
 ## 跳過現在這一段：站到下一段的起點；已經是最後一段就站到終點前面
@@ -453,15 +456,31 @@ func _skip_section() -> void:
 	if j < 0 or j >= _sync.sections.size():
 		return
 	_skipped[j] = true
+	_hop_to(j, j + 1, 1)
+
+
+## 轉場打開之後才開始倒數：多等這麼多拍
+const HOP_WAIT := 2.0
+
+
+## 跳段轉場：蓋住畫面時才把角色放過去；這段時間角色停在原地，不會掉下去
+func _hop_to(from: int, to: int, dir: int) -> void:
 	GameState.break_combo()
-	if j + 1 < _sync.sections.size():
-		_respawn_at_section(j + 1)
+	player.control_locked = true
+	SceneWipe.to_section(self, GameState.level_index, maxi(from, 0), to, _sync.sections.size(), dir, func() -> void:
+		if is_inside_tree() and not _completed:
+			_place_at(to))
+
+
+func _place_at(j: int) -> void:
+	if j < _sync.sections.size():
+		_respawn_at_section(j, HOP_WAIT)
 		return
 	var goal := get_tree().get_first_node_in_group("goal") as Node2D
 	_do_respawn(LevelBuilder._stand_at(goal.position - Vector2(GOAL_RUN_UP, 0)))
-	_stand_section = j + 1
+	_stand_section = j
 	_stand_x = player.global_position.x
-	_sync.restart()
+	_sync.restart(HOP_WAIT)
 
 
 const GOAL_RUN_UP := 180.0
@@ -496,14 +515,14 @@ func _respawn_in_section(at_x: float) -> void:
 	_respawn_at_section(j)
 
 
-func _respawn_at_section(j: int) -> void:
+func _respawn_at_section(j: int, extra_beats: float = 0.0) -> void:
 	var sec: Dictionary = _sync.sections[j]
 	var hi := int(sec["hint"])
 	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
 	_do_respawn(Vector2(float(sec["x_target"]) - SectionSync.RUN_PX_PER_BEAT, stand.y))
 	_stand_section = j
 	_stand_x = player.global_position.x
-	_sync.restart()
+	_sync.restart(extra_beats)
 
 
 func _on_checkpoint_activated(cp: Checkpoint) -> void:

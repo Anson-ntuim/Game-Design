@@ -26,6 +26,7 @@ var sections: Array[Dictionary] = []
 var _locked: int = -1
 var _locked_t: float = INF
 var _start_at: float = -INF
+var _extra_wait: float = 0.0
 ## 一幀內移動超過這麼多 px 就當成瞬移（衝刺一幀約 7 px）
 const TELEPORT_PX := 80.0
 var _last_px: float = INF
@@ -85,7 +86,9 @@ func count_left() -> float:
 
 
 ## 角色被放到別的地方了（重生）：下一個物理步重新對拍、倒數
-func restart() -> void:
+## extra：多等幾拍再出發（跳段轉場蓋住畫面的時間，倒數才不會被蓋掉）
+func restart(extra: float = 0.0) -> void:
+	_extra_wait = extra
 	_last_px = INF
 	_locked = -1
 	_start_at = -INF
@@ -133,7 +136,7 @@ func _physics_process(_delta: float) -> void:
 	## 等到起跑的那一拍
 	if _start_at != -INF:
 		## 歌曲時鐘往回跳過（音樂重新開始）：那一拍太遠，重新算
-		if _start_at - b > BAR * 2.0 + MIN_WAIT:
+		if _start_at - b > BAR * 2.0 + MIN_WAIT + _extra_wait:
 			_lock(j, b, x_target - px)
 		_set_holding(b < _start_at)
 		if b >= _start_at:
@@ -196,7 +199,7 @@ func _lock(j: int, b: float, dist: float) -> void:
 	var t: float
 	if not player.auto_running:
 		## 停著：取下一個來得及的小節頭，等到那時再起跑
-		t = ceilf((b + beats + MIN_WAIT) / BAR) * BAR
+		t = ceilf((b + beats + MIN_WAIT + _extra_wait) / BAR) * BAR
 		_start_at = t - beats
 	else:
 		## 跑著：取最近的整拍，用跑速補差距；兩個鄰近整拍都超出調速範圍就取比較近 1 倍速的那個
