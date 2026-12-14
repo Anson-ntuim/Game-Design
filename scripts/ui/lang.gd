@@ -122,7 +122,7 @@ const EN := {
 	"建議使用有線耳機或外放，獲得最佳體驗": "For the best experience, use wired headphones or speakers", "點一下繼續": "Click to continue", "點一下返回": "Tap to go back",
 	"總監與主開發": "Director & lead developer", "美術": "Art", "音樂": "Music", "優化": "Optimization", "測試": "Testing",
 	# 聲音校正（電腦）
-	"像打拍子一樣，跟鼓聲同時按空白鍵": "Press 空白鍵 together with the drum, like clapping along",
+	"跟著音樂的鼓聲按空白鍵，就像在玩關卡": "Press 空白鍵 with the drum in the music, like playing a level",
 	"不是聽到才按，是一起按。也可以點畫面": "Press with the drum, not after it. Clicking works too",
 	"先校正一次，節奏會比較準。之後隨時可以在「設定」的「聲音延遲」再調整": "Syncing once makes your timing more accurate. You can change it later in Settings",
 	"Esc 跳過": "Esc  Skip", "先聽，還不要按": "Just listen, don't press yet", "跟鼓聲同時按": "Press together with the drum",
@@ -136,9 +136,9 @@ const EN := {
 	"剛剛按得有點不穩，建議按 R 再測一次": "Your presses were a bit uneven. Press R to test again",
 	"你的聲音幾乎沒有延遲": "Your sound has almost no delay",
 	"你的聲音大約慢了 %d 毫秒，已經幫你對齊": "Your sound is about %d ms late. It is lined up now",
-	"你的聲音大約快了 %d 毫秒，已經幫你對齊": "Your sound is about %d ms early. It is lined up now",
+	"你習慣早按大約 %d 毫秒，已經幫你對齊": "You tend to press about %d ms early. It is lined up now",
 	# 聲音校正（手機）
-	"聽到「咚」，就點一下": "Tap with every drum", "像打拍子一樣，跟鼓聲同時點": "Tap together with the drum, like clapping along",
+	"聽到「咚」，就點一下": "Tap with every drum", "跟著音樂的鼓聲點，就像在玩關卡": "Tap with the drum in the music, like playing a level",
 	"點畫面哪裡都可以": "You can tap anywhere", "戴耳機或用喇叭，就用等一下要玩的那個": "Use the headphones or speaker you will play with",
 	"跳過": "Skip", "先聽，還不要點": "Just listen, don't tap yet", "數完 4 下就跟著一起點": "Join in after 4 drum hits",
 	"跟「咚」一起點": "Tap with the drum", "閉上眼睛會更準": "Closing your eyes helps", "快好了，繼續點": "Almost done, keep tapping",
@@ -149,7 +149,7 @@ const EN := {
 	"你點得剛剛好": "Your taps are right on the beat", "你點得偏晚 %d 毫秒": "Your taps are %d ms late", "你點得偏早 %d 毫秒": "Your taps are %d ms early",
 	"照我點的調": "Use my taps", "再測一次": "Test again", "取消": "Cancel",
 	"剛剛點得有點不穩，建議再測一次": "Your taps were a bit uneven. Try testing again",
-	"你的聲音有點%s，已經幫你對齊": "Your sound is a bit %s. It is lined up now", "慢": "late", "快": "early",
+	"你的聲音有點慢，已經幫你對齊": "Your sound is a bit late. It is lined up now", "你習慣早一點按，已經幫你對齊": "You tend to press a bit early. It is lined up now",
 	# 結算
 	"調好了，下一關會更準": "Done. The next level will feel more accurate", "你這關整體按得偏%s %d 毫秒": "You pressed %s by %d ms in this level",
 	"點這裡幫你對準": "Tap here to fix it", "按 ↑ 幫你對準（常常是耳機或喇叭的延遲）": "Press ↑ to fix it (often caused by headphone delay)",

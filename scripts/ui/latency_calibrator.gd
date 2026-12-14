@@ -62,7 +62,7 @@ func _ready() -> void:
 	add_child(_view)
 	_view.draw.connect(_on_view_draw)
 	_view.gui_input.connect(_on_gui_input)
-	## 整首換成節拍器：鼓聲和遊戲音樂走同一條播放路徑、用同一個時鐘，量到的就是遊戲裡真正的延遲
+	## 換成校正用的歌（第 1 關的配樂＋每拍一聲鼓）：和遊戲音樂走同一條播放路徑、用同一個時鐘，量到的就是遊戲裡真正的延遲
 	Conductor.play_calibration(true)
 
 
@@ -144,7 +144,9 @@ func _tap(raw: float) -> void:
 			var err := (beat - roundf(beat)) * Conductor.sec_per_beat
 			_hit = 1.0
 			_hit_err = err - Conductor.user_offset
-			## 按下去不出聲：自己的按鍵聲會干擾對鼓聲的判斷
+			## 按下去要有打中的聲音，和關卡裡一樣：這個聲音按下後約 50 ms 才聽到，聽著它玩的人會按得早一點。
+			## 以前校正時不出聲，量出來比關卡裡實際按的時機晚，畫面、長條、判定就全部跟著偏晚
+			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 			if absf(err) <= MAX_ERR_SEC:
 				_errors.append(err)
 		Phase.RESULT:
@@ -156,6 +158,7 @@ func _tap(raw: float) -> void:
 
 ## 確認頁的試按：用目前的設定（song_beat，已扣延遲）量早晚，只顯示不改設定
 func _test_tap(raw: float) -> void:
+	GameState.play_sfx("pluck", GameState.next_note() + 12.0)
 	var b := raw - Conductor.user_offset / Conductor.sec_per_beat
 	var err := (b - roundf(b)) * Conductor.sec_per_beat
 	_hit = 1.0
@@ -338,7 +341,7 @@ func _on_view_draw() -> void:
 	match _phase:
 		Phase.INTRO:
 			_draw_drum(drum, 1.0, 0.0)
-			_line(c.y + 110, "像打拍子一樣，跟鼓聲同時按空白鍵", 30, UiKit.TEXT)
+			_line(c.y + 110, "跟著音樂的鼓聲按空白鍵，就像在玩關卡", 30, UiKit.TEXT)
 			_draw_speaker(Vector2(c.x + 150, drum.y - 40))
 			_line(c.y + 150, "不是聽到才按，是一起按。也可以點畫面", 18, UiKit.MUTED)
 			_draw_key_prompt(c.y + 210, "空白鍵", "開始")
@@ -421,7 +424,7 @@ func _verdict_touch() -> String:
 		return "剛剛點得有點不穩，建議再測一次"
 	if absf(_result_ms) < 15.0:
 		return "你的聲音幾乎沒有延遲"
-	return Lang.t("你的聲音有點%s，已經幫你對齊") % Lang.t("慢" if _result_ms > 0.0 else "快")
+	return "你的聲音有點慢，已經幫你對齊" if _result_ms > 0.0 else "你習慣早一點按，已經幫你對齊"
 
 
 ## 結果一句話：不講毫秒，講「快／慢」
@@ -433,7 +436,7 @@ func _verdict() -> String:
 		return "你的聲音幾乎沒有延遲"
 	if ms > 0.0:
 		return Lang.t("你的聲音大約慢了 %d 毫秒，已經幫你對齊") % roundi(ms)
-	return Lang.t("你的聲音大約快了 %d 毫秒，已經幫你對齊") % roundi(-ms)
+	return Lang.t("你習慣早按大約 %d 毫秒，已經幫你對齊") % roundi(-ms)
 
 
 func _line(y: float, s: String, size: int, col: Color) -> void:
