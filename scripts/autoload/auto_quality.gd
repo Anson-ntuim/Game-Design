@@ -80,7 +80,7 @@ func _step_down(fps: float) -> String:
 		_trial = {"kind": "quality", "from": GameState.quality, "fps": fps, "n": 0, "sum": 0.0}
 		GameState.set_quality(GameState.quality - 1, false)
 		_grace = SETTLE_SEC
-		return "畫面有點卡，自動把特效調成「%s」" % String(GameState.QUALITIES[GameState.quality]["name"])
+		return Lang.t("畫面有點卡，自動把特效調成「%s」") % Lang.t(String(GameState.QUALITIES[GameState.quality]["name"]))
 	return ""
 
 

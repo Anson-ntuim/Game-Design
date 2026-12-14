@@ -6,7 +6,7 @@ extends SceneTree
 ##   --flow           從頭一口氣跑到終點，段落之間不能多停；加 --respawn 中途倒下一次
 ##   --shift MS       每一下都早／晚 MS 毫秒（負的是早）；--jitter MS 每一下隨機早晚 ±MS
 ##   --die-hits A,B   配 --flow：打中第 A、B 下時倒下（負的＝按「重跑這一段」），最後印出計分；次數要和沒倒下時一樣
-##   --skip-one       漏一個就要倒：每一顆音符、每個環、每條長音輪流漏掉（其他照按），都不能過關（很久，配 --level 用）
+##   --skip-one       漏一個就要倒：每一顆音符、每個環、每條長音輪流漏掉（其他照按），都不能過關，而且要在這一段的開頭復活（很久，配 --level 用）
 ##   --trace          印出每一下按鍵時角色的位置
 
 
@@ -163,6 +163,7 @@ func _play_level(index: int, cheat := false, skip_one := false) -> void:
 		player.checkpoint_position = start
 		## 和遊戲裡倒下重生一樣：重新對拍、站著倒數（離上一段終點很近時，移動距離不會被當成瞬移）
 		level._sync.restart()
+		level._reached = level._sync.section_for_death(start.x)
 		player.kill_y = float(hint["kill_y"])
 		level.camera.position = start
 		var target_x := float(hint["to"]) + 2.0 * 40.0
@@ -229,6 +230,10 @@ func _play_level(index: int, cheat := false, skip_one := false) -> void:
 		if died and not skip_one:
 			print("    died at %s beat %.2f (plan base %.2f) source %s" % [player.death_pos, player.death_beat, base, player.death_source])
 		if skip_one:
+			## 倒下後要從這一段的開頭重來，不能跑到對岸的下一段
+			if died:
+				var back: Dictionary = level._sync.sections[level._current_section()]
+				check(is_equal_approx(float(back["from"]), float(hint["from"])), "Level %02d「%s」respawns in the wrong section (from %d, died %s)" % [index + 1, title, back["from"], player.death_pos])
 			check(not reached, "Level %02d「%s」can be missed and still passed" % [index + 1, title])
 		elif cheat:
 			check(not reached, "Level %02d「%s」cannot be skipped with one jump + dash (pos %s)" % [index + 1, title, player.global_position])

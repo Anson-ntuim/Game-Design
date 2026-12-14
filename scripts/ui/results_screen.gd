@@ -90,7 +90,7 @@ func _draw_offset_tip(k: float) -> void:
 	if _offset_applied:
 		UiKit.text(self, r.position + Vector2(20, 54), -1, "調好了，下一關會更準", 20, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.7))
 		return
-	UiKit.text(self, r.position + Vector2(20, 34), -1, "你這關整體按得偏%s %d 毫秒" % ["晚" if _offset_change > 0.0 else "早", roundi(absf(_offset_change))],
+	UiKit.text(self, r.position + Vector2(20, 34), -1, Lang.t("你這關整體按得偏%s %d 毫秒") % [Lang.t("晚" if _offset_change > 0.0 else "早"), roundi(absf(_offset_change))],
 		18, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.7))
 	UiKit.text(self, r.position + Vector2(20, 66), -1, "點這裡幫你對準" if TouchControls.wanted() else "按 ↑ 幫你對準（常常是耳機或喇叭的延遲）",
 		15, Color(UiKit.CYAN, k))
@@ -117,6 +117,26 @@ func button_at(pos: Vector2) -> int:
 		if r.grow(8.0).has_point(pos):
 			return i
 	return -1
+
+
+## 成績卡右上角的「存成績圖」
+func _share_rect(box: Rect2) -> Rect2:
+	if TouchControls.wanted():
+		return Rect2(box.end.x - 20.0 - 172.0, box.position.y + 28.0, 172.0, 88.0)
+	return Rect2(box.end.x - 32.0 - 168.0, box.position.y + 32.0, 168.0, 50.0)
+
+
+func share_at(pos: Vector2) -> bool:
+	return not _results.is_empty() and not animating() and _share_rect(_card_rect()).grow(8.0).has_point(pos)
+
+
+func share() -> void:
+	if _results.is_empty() or animating():
+		skip_animation()
+		return
+	ShareSheet.open(self, {"level": GameState.level_index, "score": float(_results["score"]),
+		"mark": "✓" if int(_results.get("skipped", 0)) > 0 else GameState.rank_of(float(_results["score"])),
+		"hits": _results["hits"], "combo": int(_results["max_combo"]), "deaths": int(_results["deaths"]), "time": float(_results["time"])})
 
 
 func animating() -> bool:
@@ -201,7 +221,7 @@ func _draw_results(edge: Color) -> void:
 	var lk := _res_phase(RES_RECORD, 0.4)
 	if lk > 0.0:
 		var place := int(_results.get("place", -1))
-		UiKit.text(self, Vector2(100, 426), 480, "本機排行" if int(_results.get("skipped", 0)) > 0 else "本機排行　這次第 %d 名" % (place + 1) if place >= 0 else "本機排行　這次沒進前 %d 名" % GameState.BOARD_SIZE,
+		UiKit.text(self, Vector2(100, 426), 480, "本機排行" if int(_results.get("skipped", 0)) > 0 else Lang.t("本機排行　這次第 %d 名") % (place + 1) if place >= 0 else Lang.t("本機排行　這次沒進前 %d 名") % GameState.BOARD_SIZE,
 			18, Color(UiKit.TEXT, lk), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 		ScoreBoard.draw_rows(self, Rect2(100, 438, 500, 0), GameState.level_index, place, lk, 35.0)
 
@@ -224,7 +244,7 @@ func _draw_results(edge: Color) -> void:
 
 	## 分數跟著四格一起往上數，蓋章時數完
 	var sk := _gauge_fill()
-	UiKit.text(self, p + Vector2(180, 107), -1, "過關" if int(_results.get("skipped", 0)) > 0 else "%d 分" % roundi(score * sk), 42, Color(UiKit.TEXT, ck), HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
+	UiKit.text(self, p + Vector2(180, 107), -1, "過關" if int(_results.get("skipped", 0)) > 0 else Lang.t("%d 分") % roundi(score * sk), 42, Color(UiKit.TEXT, ck), HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
 
 	## 評等：先是空的虛框，時間到像蓋章一樣從大縮小砸下來，砸下後外圈擴散一圈
 	var g := Rect2(p + Vector2(32, 32), Vector2(120, 120))
@@ -283,7 +303,7 @@ func _draw_results(edge: Color) -> void:
 		var nk := ease(_res_phase(t0, RES_COUNT), -1.6)
 		var label: String = ["PERFECT", "GOOD", "倒下次數", "通關時間"][i]
 		var col: Color = [UiKit.YELLOW, UiKit.CYAN, UiKit.PINK, UiKit.TEXT][i]
-		var value: String = [str(roundi(perfects * nk)), str(roundi(goods * nk)), str(roundi(deaths * nk)), "%.1f 秒" % (time * nk)][i]
+		var value: String = [str(roundi(perfects * nk)), str(roundi(goods * nk)), str(roundi(deaths * nk)), Lang.t("%.1f 秒") % (time * nk)][i]
 		var r := Rect2(p.x + 32.0 + i * (tw + 10.0), p.y + 184, tw, 96)
 		var ts := lerpf(0.6, 1.0, _back_out(pk))
 		draw_set_transform(r.get_center(), 0.0, Vector2(ts, ts))
@@ -300,12 +320,12 @@ func _draw_results(edge: Color) -> void:
 	if mk > 0.0:
 		var combo := int(_results.get("max_combo", 0))
 		var shown := roundi(combo * ease(mk, -1.6))
-		UiKit.text(self, p + Vector2(32, 316 + (1.0 - mk) * 12.0), box.size.x - 64, "最大連擊　%d　（最佳 %d）" % [
+		UiKit.text(self, p + Vector2(32, 316 + (1.0 - mk) * 12.0), box.size.x - 64, Lang.t("最大連擊　%d　（最佳 %d）") % [
 			shown, maxi(int(_results.get("best_combo", 0)), combo)],
 			19, Color(UiKit.YELLOW, mk), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 		## 只有跳過段落的過關就沒有最佳成績可寫
 		if int(_results.get("skipped", 0)) == 0:
-			UiKit.text(self, p + Vector2(32, 346 + (1.0 - mk) * 12.0), box.size.x - 64, "最佳評等　%s（%d 分）　最佳時間　%.1f 秒　最少倒下　%d 次" % [
+			UiKit.text(self, p + Vector2(32, 346 + (1.0 - mk) * 12.0), box.size.x - 64, Lang.t("最佳評等　%s（%d 分）　最佳時間　%.1f 秒　最少倒下　%d 次") % [
 				GameState.rank_of(float(_results.get("best_score", score))), roundi(float(_results.get("best_score", score))),
 				float(_results["best_time"]), int(_results["best_deaths"])], 15, Color(UiKit.MUTED, mk))
 
@@ -316,6 +336,11 @@ func _draw_results(edge: Color) -> void:
 	var bk := _res_phase(RES_BUTTONS, 0.3)
 	if bk <= 0.0:
 		return
+	var sr := _share_rect(box)
+	sr.position.y -= (1.0 - ease(bk, 0.4)) * 20.0
+	var touch := TouchControls.wanted()
+	UiKit.panel(self, sr, UiKit.CYAN, 1.0 if not touch and sr.has_point(get_local_mouse_position()) else 0.0, bk, 10.0, Color(UiKit.NIGHT, 0.9 * bk))
+	UiKit.text(self, Vector2(sr.position.x, sr.get_center().y + 7), sr.size.x, "存成績圖" if touch else "P　存成績圖", 24 if touch else 16, Color(UiKit.CYAN, bk), HORIZONTAL_ALIGNMENT_CENTER)
 	var labels := ["Esc　選關", "R　再玩一次", ("Enter　下一關" if _results["has_next"] else "Enter　看結尾")]
 	if TouchControls.wanted():
 		labels = ["選關", "再玩一次", "下一關" if _results["has_next"] else "看結尾"]
@@ -334,23 +359,27 @@ func _draw_results(edge: Color) -> void:
 func _next_rank_text() -> String:
 	var skipped := int(_results.get("skipped", 0))
 	if skipped > 0:
-		return "跳過了 %d 段，成績不列入排行" % skipped
+		return Lang.t("跳過了 %d 段，成績不列入排行") % skipped
 	var score := float(_results.get("score", 0.0))
 	for m in GAUGE_MARKS:
 		if score < float(m[0]) - 0.001:
 			var why := "少倒下幾次" if int(_results["deaths"]) > 0 else "把 GOOD 按成 PERFECT"
-			return "再 %d 分就是 %s，試著%s" % [ceili(float(m[0]) - score), String(m[1]), why]
+			return Lang.t("再 %d 分就是 %s，試著%s") % [ceili(float(m[0]) - score), String(m[1]), Lang.t(why)]
 	return "滿分！這關已經沒有更高的評等了"
 
 
 ## 滑鼠點結算畫面的按鈕＝按對應的鍵（觸控由 TouchControls 處理）
 func _input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
-	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT or _results.is_empty() or TouchControls.wanted():
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT or _results.is_empty() or TouchControls.wanted() or ShareSheet.blocking():
 		return
 	if mb.pressed:
 		if offset_tip_active() and offset_tip_rect().has_point(mb.position):
 			apply_offset_tip()
+			return
+		if share_at(mb.position):
+			share()
+			get_viewport().set_input_as_handled()
 			return
 		var i := button_at(mb.position)
 		_held_action = ["back", "restart", "confirm"][i] if i >= 0 and not animating() else ""

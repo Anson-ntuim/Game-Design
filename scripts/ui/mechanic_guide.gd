@@ -272,5 +272,5 @@ func _draw_card(rect: Rect2, info: Dictionary, edge: Color) -> void:
 	if not keys.is_empty():
 		var kw := UiKit.width_of(keys, 13) + 14.0
 		UiKit.keycap(_bg, Vector2(rect.end.x - 18.0 - kw, y + 13), keys, edge)
-	_bg.draw_multiline_string(_font, Vector2(x, y + 60), String(info["desc"]), HORIZONTAL_ALIGNMENT_LEFT,
+	_bg.draw_multiline_string(_font, Vector2(x, y + 60), Lang.t(String(info["desc"])), HORIZONTAL_ALIGNMENT_LEFT,
 		w, 15, 3, Color(1, 1, 1, 0.8))

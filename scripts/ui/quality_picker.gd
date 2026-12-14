@@ -108,9 +108,9 @@ func _on_draw() -> void:
 		for d in 3:
 			var p := Vector2(r.get_center().x + (d - 1) * 34.0, r.position.y + 70.0)
 			_view.draw_circle(p, 12.0, Color(UiKit.YELLOW if d < n else UiKit.LINE, k))
-		_view.draw_string(UiKit.title_font(), Vector2(r.position.x, r.position.y + 160.0), String(c["name"]),
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 64, Color(UiKit.TEXT, k))
+		_view.draw_string(UiKit.title_font(), Vector2(r.position.x, r.position.y + 160.0), Lang.t(String(c["name"])),
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 52 if Lang.en() else 64, Color(UiKit.TEXT, k))
 		UiKit.text(_view, Vector2(r.position.x + 16.0, r.position.y + 215.0), r.size.x - 32.0, String(c["desc"]), 16,
 			Color(UiKit.MUTED if not on else UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.solid_button(_view, _ok_rect(), "空白鍵　就用這個", UiKit.PINK, UiKit.PINK_DARK, 20, k)
+	UiKit.solid_button(_view, _ok_rect(), "就用這個" if TouchControls.wanted() else "空白鍵　就用這個", UiKit.PINK, UiKit.PINK_DARK, 20, k)
 	UiKit.text(_view, Vector2(0, size.y - 30.0), size.x, "之後可以在「設定」裡改", 14, Color(UiKit.MUTED, k), HORIZONTAL_ALIGNMENT_CENTER)

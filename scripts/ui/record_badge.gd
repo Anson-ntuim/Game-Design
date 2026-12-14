@@ -111,5 +111,6 @@ func _draw_disc() -> void:
 
 func _draw_label() -> void:
 	var f := UiKit.title_font()
-	var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size).x
-	_top.draw_string(f, Vector2(-w * 0.5, label_size * 0.355), label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, UiKit.INK)
+	var shown := Lang.t(label)
+	var w := f.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size).x
+	_top.draw_string(f, Vector2(-w * 0.5, label_size * 0.355), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, UiKit.INK)

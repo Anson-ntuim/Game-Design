@@ -11,6 +11,10 @@ const SAKURA_ROSE := Color("e6a0b7")
 const FESTIVAL_PINK := Color("ff61d5")
 ## 左上角唱片的半徑；連擊顯示的門檻（下面的小條是離下一個門檻還有多遠）
 const BADGE_R := 62.0
+## 手機：畫面小，唱片縮小、字放大到看得清楚，連擊移到唱片右邊；第幾關唱片上就有，不另外寫
+const TOUCH_BADGE_R := 54.0
+## 右上角暫停鈕加倒下次數的寬度（輔助模式的按鈕排在它左邊）
+const TOUCH_STATS_W := 214.0
 
 var player: Player
 var results: ResultsScreen
@@ -58,7 +62,7 @@ func _ready() -> void:
 	add_child(_live)
 	_live.draw.connect(_on_live_draw)
 	var b_side := LevelData.is_b_side(GameState.level_index)
-	_badge = RecordBadge.new(BADGE_R, UiKit.CYAN if b_side else UiKit.PINK, 26)
+	_badge = RecordBadge.new(_badge_r(), UiKit.CYAN if b_side else UiKit.PINK, 26)
 	_badge.label = LevelData.level_code(GameState.level_index)
 	add_child(_badge)
 	_count_badge = RecordBadge.new(98.0, _badge.tint, 78)
@@ -124,6 +128,10 @@ func _process(delta: float) -> void:
 static func touch_text(text: String) -> String:
 	if not TouchControls.wanted():
 		return UiKit.key_text(text)
+	text = Lang.t(text)
+	if Lang.en():
+		return text.replace("Press 空白鍵", "Tap the right side").replace("press 空白鍵", "tap the right side") \
+			.replace("press Shift", "tap the left side").replace("Hold Shift", "Hold the left side")
 	return text.replace("空白鍵", "畫面右邊").replace("C／Shift", "畫面左邊").replace("Shift", "畫面左邊")
 
 
@@ -164,12 +172,14 @@ func _warm_up_text() -> void:
 	_text_warm = true
 	var bold := UiKit.font(0.5)
 	var none := Color(1, 1, 1, 0)
-	_ink_text(Vector2.ZERO, "重生點已更新", 17, none, bold)
-	_ink_text(Vector2.ZERO, "連擊中斷　0123456789", 20, none, bold)
-	UiKit.text(_view, Vector2.ZERO, -1, COMBO_HINT, 18, none, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.3))
-	_ink_text(Vector2.ZERO, "連擊", 17, none, UiKit.font(0.4))
+	var touch := TouchControls.wanted()
+	var small := 24 if touch else 17
+	_ink_text(Vector2.ZERO, "重生點已更新", small, none, bold)
+	_ink_text(Vector2.ZERO, "連擊中斷　0123456789", 26 if touch else 20, none, bold)
+	UiKit.text(_view, Vector2.ZERO, -1, COMBO_HINT, 24 if touch else 18, none, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.3))
+	_ink_text(Vector2.ZERO, "連擊", small, none, UiKit.font(0.4))
 	_ink_text(Vector2.ZERO, "0123456789", 78, none, UiKit.display_font(700))
-	_ink_text(Vector2.ZERO, "0123456789", 30, none, UiKit.display_font(600))
+	_ink_text(Vector2.ZERO, "0123456789", 36 if touch else 30, none, UiKit.display_font(600))
 	_ink_text(Vector2.ZERO, "0123456789 /", 18, none, UiKit.display_font(500))
 
 
@@ -210,6 +220,10 @@ func _music_festival_style() -> bool:
 
 ## 每幀只動節點（轉、換位置），不重畫
 func _update_badges() -> void:
+	var k := UiKit.fit_phone(_view)
+	UiKit.fit_phone(_live)
+	_badge.scale = Vector2(k, k)
+	_count_badge.scale = Vector2(k, k)
 	_cover.visible = _fade > 0.0
 	_cover.color = Color(0, 0, 0, _fade)
 	var shown := not results.showing()
@@ -217,12 +231,12 @@ func _update_badges() -> void:
 	_count_badge.visible = shown and start_count > 0.0 and _fade <= 0.5
 	if not shown:
 		return
-	_badge.position = UiKit.safe_rect(_view.size).position + Vector2(BADGE_R, BADGE_R - 4.0)
+	_badge.position = (UiKit.safe_rect(_view.size).position + Vector2(_badge_r(), _badge_r() - 4.0)) * k
 	_badge.turn(Conductor.song_beat)
 	if _count_badge.visible:
 		var n := ceili(start_count)
 		var f := fposmod(start_count, 1.0)
-		_count_badge.position = _view.size * Vector2(0.5, 0.36)
+		_count_badge.position = _view.size * Vector2(0.5, 0.36) * k
 		_count_badge.turn(Conductor.song_beat)
 		_count_badge.label_size = 30 if n > 3 else 78
 		_count_badge.label = "準備" if n > 3 else str(maxi(n, 1))
@@ -232,6 +246,7 @@ func _update_badges() -> void:
 
 ## 直接寫在畫面上的字：深色外框加一點陰影，亮的背景也看得清楚
 func _ink_text(pos: Vector2, s: String, size: int, col: Color, f: Font) -> void:
+	s = Lang.t(s)
 	var o := maxi(4, size / 9)
 	_view.draw_string_outline(f, pos + Vector2(0, 2), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, o + 3, Color(UiKit.NIGHT, 0.3 * col.a))
 	_view.draw_string_outline(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, o, Color(UiKit.NIGHT, 0.75 * col.a))
@@ -247,6 +262,9 @@ func _draw_progress(safe: Rect2) -> void:
 	_badge.set_progress(cur, total)
 	var p := safe.position + Vector2(BADGE_R * 2.0 + 16.0, 52.0)
 	var bold := UiKit.font(0.5)
+	if TouchControls.wanted():
+		_draw_tick(safe.position + Vector2(6, TOUCH_BADGE_R * 2.0 + 20.0), smoothstep(0.0, 0.28, _checkpoint_timer), 24, 1.5)
+		return
 	var title := LevelData.level_title(GameState.level_index).trim_suffix(" B side")
 	_ink_text(p, title, 22, UiKit.TEXT, bold)
 	if LevelData.is_b_side(GameState.level_index):
@@ -257,21 +275,39 @@ func _draw_progress(safe: Rect2) -> void:
 	if alpha < 1.0:
 		_ink_text(p + Vector2(0, 28), "%d / %d" % [cur + 1, total], 18, Color(UiKit.TEXT, 1.0 - alpha), UiKit.display_font(500))
 	if alpha > 0.0:
-		var tick := p + Vector2(2, 21)
-		var pts := PackedVector2Array([tick, tick + Vector2(5, 5), tick + Vector2(14, -5)])
-		_view.draw_polyline(pts, Color(UiKit.NIGHT, 0.75 * alpha), 7.0, true)
-		_view.draw_polyline(pts, Color(UiKit.YELLOW, alpha), 3.0, true)
-		_ink_text(p + Vector2(24, 28), "重生點已更新", 17, Color(UiKit.YELLOW, alpha), bold)
+		_draw_tick(p + Vector2(2, 21), alpha, 17, 1.0)
 
 
-## 右上：倒下次數（裂開的心）
+## 打勾加「重生點已更新」
+func _draw_tick(tick: Vector2, alpha: float, text_size: int, s: float) -> void:
+	if alpha <= 0.0:
+		return
+	var pts := PackedVector2Array([tick, tick + Vector2(5, 5) * s, tick + Vector2(14, -5) * s])
+	_view.draw_polyline(pts, Color(UiKit.NIGHT, 0.75 * alpha), 7.0 * s, true)
+	_view.draw_polyline(pts, Color(UiKit.YELLOW, alpha), 3.0 * s, true)
+	_ink_text(tick + Vector2(22.0 * s, text_size * 0.4), "重生點已更新", text_size, Color(UiKit.YELLOW, alpha), UiKit.font(0.5))
+
+
+func _badge_r() -> float:
+	return TOUCH_BADGE_R if TouchControls.wanted() else BADGE_R
+
+
+## 右上：倒下次數（裂開的心）；手機的在暫停鈕左邊
 func _draw_stats(safe: Rect2) -> void:
 	var font := UiKit.display_font(600)
 	var deaths := str(GameState.deaths)
-	var w := font.get_string_size(deaths, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-	_ink_text(Vector2(safe.end.x - 8.0 - w, safe.position.y + 30.0), deaths, 30, UiKit.TEXT, font)
-	var s := 1.0 + 0.35 * _death_bump
-	_view.draw_set_transform(Vector2(safe.end.x - 8.0 - w - 27.0, safe.position.y + 19.0), 0.0, Vector2(s, s))
+	var touch := TouchControls.wanted()
+	var px := 36 if touch else 30
+	var right := safe.end.x - 8.0
+	var mid := safe.position.y + 19.0
+	if touch:
+		var pause := TouchControls.pause_center(_view.size)
+		right = pause.x - TouchControls.PAUSE_R - 20.0
+		mid = pause.y
+	var w := font.get_string_size(deaths, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	_ink_text(Vector2(right - w, mid + px * 0.36), deaths, px, UiKit.TEXT, font)
+	var s := (1.0 + 0.35 * _death_bump) * px / 30.0
+	_view.draw_set_transform(Vector2(right - w - px * 0.9, mid), 0.0, Vector2(s, s))
 	_draw_heart(Vector2.ZERO, 16.5, UiKit.NIGHT)
 	_draw_heart(Vector2.ZERO, 13.5, UiKit.PINK.lerp(Color.WHITE, _death_bump * 0.5))
 	_view.draw_polyline(PackedVector2Array([Vector2(0, -8), Vector2(3.5, -3), Vector2(-2.5, 1), Vector2(1, 7)]), UiKit.NIGHT, 2.2, true)
@@ -281,8 +317,10 @@ func _draw_stats(safe: Rect2) -> void:
 ## 唱片下面：連擊數（2 連擊以上才出現）。每升一級換一個顏色（黃、粉、藍，GameState.COMBO_STEPS）；放左邊才不會蓋到右邊飛過來的音符
 func _draw_combo(safe: Rect2) -> void:
 	var c := GameState.combo
-	var x := safe.position.x + 10.0
-	var y := safe.position.y + 202.0
+	var touch := TouchControls.wanted()
+	var x := safe.position.x + (TOUCH_BADGE_R * 2.0 + 18.0 if touch else 10.0)
+	var y := safe.position.y + (60.0 if touch else 202.0)
+	var small := 24 if touch else 17
 	if c >= 2:
 		var col: Color = [UiKit.TEXT, UiKit.YELLOW, UiKit.PINK, UiKit.CYAN][GameState.combo_tier()]
 		var s := 1.0 + 0.25 * ease(_combo_pop, 0.5)
@@ -293,7 +331,7 @@ func _draw_combo(safe: Rect2) -> void:
 		_view.draw_set_transform(Vector2(x + w * 0.5 * (1.0 - s), y + 28.0 * (s - 1.0)), 0.0, Vector2(s, s))
 		_ink_text(Vector2.ZERO, num, 78, col, font)
 		_view.draw_set_transform(Vector2.ZERO)
-		_ink_text(Vector2(x, y + 27), "連擊", 17, UiKit.TEXT, UiKit.font(0.4))
+		_ink_text(Vector2(x, y + (34.0 if touch else 27.0)), "連擊", small, UiKit.TEXT, UiKit.font(0.4))
 		var done := 1.0
 		var from := 0
 		for step in GameState.COMBO_STEPS:
@@ -301,19 +339,22 @@ func _draw_combo(safe: Rect2) -> void:
 				done = inverse_lerp(float(from), float(step), float(c))
 				break
 			from = step
-		var bar := Rect2(x + 44.0, y + 17.0, 84.0, 7.0)
+		var bar := Rect2(x + UiKit.width_of("連擊", small, UiKit.font(0.4)) + 10.0, y + (21.0 if touch else 17.0), 96.0 if touch else 84.0, 9.0 if touch else 7.0)
 		_capsule(bar, Color(UiKit.NIGHT, 0.65))
 		if done > 0.0:
-			_capsule(Rect2(bar.position, Vector2(maxf(7.0, bar.size.x * done), 7.0)), col)
+			_capsule(Rect2(bar.position, Vector2(maxf(bar.size.y, bar.size.x * done), bar.size.y)), col)
 	elif _break_t > 0.0:
 		var a := clampf(_break_t / 0.4, 0.0, 1.0)
-		_ink_text(Vector2(x, y - 20.0 + (0.9 - _break_t) * 20.0), "連擊中斷　%d" % _break_n, 20, Color(UiKit.PINK, a), UiKit.font(0.5))
+		_ink_text(Vector2(x, y - 20.0 + (0.9 - _break_t) * 20.0), Lang.t("連擊中斷　%d") % _break_n, 26 if touch else 20, Color(UiKit.PINK, a), UiKit.font(0.5))
 	if _combo_hint > 0.0:
 		var on := clampf(minf(_combo_hint, COMBO_HINT_SEC - _combo_hint) / 0.35, 0.0, 1.0)
 		var hf := UiKit.font(0.3)
-		var r := Rect2(x - 4.0, y + 40.0, UiKit.width_of(COMBO_HINT, 18, hf) + 28.0, 38.0)
+		var hs := 24 if touch else 18
+		## 手機放在唱片下面，讓開「重生點已更新」
+		var at := safe.position + Vector2(0, 190.0 if _view.size.y > _view.size.x else 162.0) if touch else Vector2(x - 4.0, y + 40.0)
+		var r := Rect2(at, Vector2(UiKit.width_of(COMBO_HINT, hs, hf) + 28.0, hs + 20.0))
 		_round_rect(r, Color(UiKit.NIGHT, 0.72 * on), 12)
-		UiKit.text(_view, Vector2(r.position.x + 14.0, r.get_center().y + 6.5), -1, COMBO_HINT, 18, Color(UiKit.TEXT, on), HORIZONTAL_ALIGNMENT_LEFT, hf)
+		UiKit.text(_view, Vector2(r.position.x + 14.0, r.get_center().y + hs * 0.36), -1, COMBO_HINT, hs, Color(UiKit.TEXT, on), HORIZONTAL_ALIGNMENT_LEFT, hf)
 
 
 ## 膠囊外框每幀畫好幾次：共用一個 StyleBoxFlat（draw_style_box 當下就把形狀畫進去，改參數不影響畫過的），不要每次 new
@@ -379,11 +420,12 @@ func _draw_beat_bar(safe: Rect2) -> void:
 	var b := Conductor.song_beat
 	var p := Conductor.pulse(8.0)
 	var bar := posmod(floori(b), 4)
+	var k := 1.35 if TouchControls.wanted() else 1.0
 	for i in 4:
-		var x := c.x + (i - 1.5) * 26.0
+		var x := c.x + (i - 1.5) * 26.0 * k
 		var on := i == bar
 		var col: Color = [UiKit.PINK, UiKit.CYAN, UiKit.YELLOW, UiKit.TEXT][i]
 		if on:
 			## 當拍的點外面擴一圈
-			_live.draw_arc(Vector2(x, c.y), 8.0 + 14.0 * (1.0 - p), 0.0, TAU, 24, Color(col, 0.7 * p), 2.5, true)
-		Shapes.dot(_live, Vector2(x, c.y), (7.0 + 4.0 * p) if on else 4.5, Color(col, 0.95 if on else 0.3))
+			_live.draw_arc(Vector2(x, c.y), (8.0 + 14.0 * (1.0 - p)) * k, 0.0, TAU, 24, Color(col, 0.7 * p), 2.5, true)
+		Shapes.dot(_live, Vector2(x, c.y), ((7.0 + 4.0 * p) if on else 4.5) * k, Color(col, 0.95 if on else 0.3))

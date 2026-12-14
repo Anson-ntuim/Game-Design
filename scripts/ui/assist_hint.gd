@@ -7,7 +7,7 @@ extends CanvasLayer
 
 enum Mode { OFF, OFFER, ON }
 
-const TOUCH_H := 66.0
+const TOUCH_H := 64.0
 
 var mode: Mode = Mode.OFF
 var _view: Control
@@ -23,6 +23,7 @@ func _ready() -> void:
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_view)
 	_view.draw.connect(_on_draw)
+	UiKit.fit_phone(_view)
 
 
 func set_mode(m: Mode) -> void:
@@ -41,6 +42,7 @@ func _process(delta: float) -> void:
 	visible = mode != Mode.OFF
 	if not visible:
 		return
+	UiKit.fit_phone(_view)
 	var now := [mode, _view.size, GameState.using_pad, GameState.game_keys.hash(), TouchControls.wanted()]
 	if _glow > 0.0 or now != _last:
 		_last = now
@@ -56,21 +58,23 @@ func _items() -> Array:
 	return [["assist_back", GameState.assist_key("assist_back"), "回前一段"], ["assist_skip", skip, "跳過這一段"]]
 
 
-## 手機的按鈕：倒下次數的左邊，由右往左排（最右邊是跳過）
+## 手機的按鈕：由右往左排（最右邊是跳過）。橫拿放在倒下次數的左邊，直拿放不下就移到下一排
 func _touch_rects() -> Array[Rect2]:
 	var safe := UiKit.safe_rect(_view.size)
 	var items := _items()
 	var out: Array[Rect2] = []
-	var x := safe.end.x - 112.0
+	var tall := _view.size.y > _view.size.x
+	var x := safe.end.x - (0.0 if tall else Hud.TOUCH_STATS_W)
+	var y := TouchControls.pause_center(_view.size).y + (74.0 if tall else -TOUCH_H * 0.5)
 	for i in range(items.size() - 1, -1, -1):
-		var w := UiKit.width_of(String(items[i][2]), 24, UiKit.font(0.25)) + 36.0
+		var w := UiKit.width_of(String(items[i][2]), 26, UiKit.font(0.25)) + 82.0
 		x -= w
-		out.push_front(Rect2(x, safe.position.y - 10.0, w, TOUCH_H))
+		out.push_front(Rect2(x, y, w, TOUCH_H))
 		x -= 14.0
 	return out
 
 
-## 手指點到哪個動作（沒點到回傳空字串）
+## 手指點到哪個動作（沒點到回傳空字串）。pos 是 _view 裡的位置
 func action_at(pos: Vector2) -> String:
 	if mode == Mode.OFF:
 		return ""
@@ -87,14 +91,15 @@ func _on_draw() -> void:
 	st.anti_aliasing = true
 	if TouchControls.wanted():
 		var rects := _touch_rects()
-		st.set_corner_radius_all(18)
-		st.set_border_width_all(2)
+		st.set_corner_radius_all(int(TOUCH_H * 0.5))
+		st.set_border_width_all(3)
 		for i in rects.size():
 			st.bg_color = Color(UiKit.NIGHT.lerp(UiKit.CYAN, 0.35 * _glow), 0.62)
 			st.border_color = Color(UiKit.TEXT, 0.45 + 0.5 * _glow)
 			_view.draw_style_box(st, rects[i])
-			UiKit.text(_view, Vector2(rects[i].position.x, rects[i].get_center().y + 9.0), rects[i].size.x, String(items[i][2]), 24,
-				UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.25))
+			var c := Vector2(rects[i].position.x + 34.0, rects[i].get_center().y)
+			_step_icon(c, -1.0 if String(items[i][0]) == "assist_back" else 1.0)
+			UiKit.text(_view, Vector2(c.x + 23.0, c.y + 9.5), -1, String(items[i][2]), 26, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.25))
 		return
 	var safe := UiKit.safe_rect(_view.size)
 	var hints: Array = items.map(func(it: Array) -> Array: return [[it[1]], it[2]])
@@ -104,3 +109,9 @@ func _on_draw() -> void:
 	st.bg_color = Color(UiKit.NIGHT.lerp(UiKit.CYAN, 0.35 * _glow), 0.62)
 	_view.draw_style_box(st, r)
 	UiKit.key_hints(_view, r.position.x + 14.0, r.get_center().y - UiKit.KEY_H * 0.5, hints, UiKit.LINE, 1.2, HORIZONTAL_ALIGNMENT_LEFT, 15)
+
+
+## 播放器的上一首／下一首圖案
+func _step_icon(c: Vector2, dir: float) -> void:
+	_view.draw_colored_polygon(PackedVector2Array([c + Vector2(-11.0 * dir, -14.0), c + Vector2(5.0 * dir, 0), c + Vector2(-11.0 * dir, 14.0)]), UiKit.TEXT)
+	_view.draw_line(c + Vector2(9.0 * dir, -13.0), c + Vector2(9.0 * dir, 13.0), UiKit.TEXT, 5.0, true)

@@ -2,7 +2,8 @@ extends Node2D
 ## 主選單與選關（照設計稿「Heart Beat UI 改版提案」的主選單、選擇關卡兩個畫面）。
 ##   主選單：大標題、角色、四個按鈕（開始遊戲＝接續上次的關、選擇關卡、怎麼玩、設定）。
 ##   選擇關卡：地圖（level_map.gd），角色沿著路走到選中的關卡；下面是那一關的成績和開始按鈕。
-##   B side 平常不出現，選到有 B side 的關卡再按 B side 鍵（B）才從地圖上長出來。
+##   B side 平常不出現，按 B side 鍵（B）才從地圖上長出來。
+##   全部關卡都走得過去看；還沒打開的有鎖，按開始只會搖一下鎖。在地圖上打對秘技（CODE）全部打開。
 ##   設定：用暫停選單同一個面板（PauseMenu），左邊換成返回、延遲校正、機關說明。
 ## 從遊戲裡「回選關」會直接進到選擇關卡（GameState 的 meta "home_screen"）。
 
@@ -29,8 +30,8 @@ var _screen: Screen = Screen.MAIN
 var _menu_row: int = 0
 ## 選關畫面選的是第幾關（_levels 裡的位置，不是關卡編號）
 var _selected: int = 0
-## 選單上列出的關卡編號
-var _levels: Array[int] = LevelData.menu_levels()
+## 地圖上的全部關卡編號（有沒有打開看 LevelData.is_unlocked）
+var _levels: Array[int] = _all_levels()
 var _map := LevelMap.new(_mains(), LevelData.main_line().size())
 const MENU: Array[String] = ["開始遊戲", "選擇關卡", "怎麼玩", "設定", "工作人員"]
 var _view: Control
@@ -110,15 +111,16 @@ var _preloaded_for: int = -1
 
 func _preload_levels(delta: float) -> void:
 	var cur := _levels[_selected] if _selected < _levels.size() else -1
-	if cur >= 0 and cur != _preloaded_for:
+	## 鎖住的還不能玩，先不讀
+	if cur >= 0 and cur != _preloaded_for and LevelData.is_unlocked(cur):
 		_preloaded_for = cur
 		GameState.preloader.request(cur)
 		if OS.has_feature("web"):
 			var next := LevelData.next_level(cur)
-			if next >= 0:
+			if next >= 0 and LevelData.is_unlocked(next):
 				GameState.preloader.request(next, false)
 		else:
-			for i in _levels:
+			for i in LevelData.menu_levels():
 				GameState.preloader.request(i, false)
 	GameState.preloader.tick(delta)
 
@@ -129,6 +131,9 @@ func _process(delta: float) -> void:
 	_input_lock = maxf(0.0, _input_lock - delta)
 	_bump = move_toward(_bump, 0.0, delta * 4.0)
 	_map.update(_levels[_selected], delta, _view.size)
+	for i in _map.popped:
+		GameState.play_sfx("pluck", 12.0 + [0, 4, 7, 12, 16][posmod(LevelData.main_line().find(i), 5)], -5.0)
+	_notice_t = maxf(0.0, _notice_t - delta)
 	_follow_music()
 	_skin_bump = move_toward(_skin_bump, 0.0, delta * 4.0)
 	_view.queue_redraw()
@@ -156,6 +161,58 @@ func _continue_level() -> int:
 		if not GameState.records.has(i) and not LevelData.is_b_side(i):
 			return i
 	return GameState.level_index
+
+
+static func _all_levels() -> Array[int]:
+	var out: Array[int] = []
+	out.assign(range(LevelData.LEVELS.size()))
+	return out
+
+
+# ---------------------------------------------------------------- 鎖和秘技
+
+## 上上下下左右左右，剛好八拍。鍵盤、手把按方向鍵，手機在地圖上朝同樣的方向滑
+const CODE := "UUDDLRLR"
+const SWIPE_PX := 60.0
+var _code: String = ""
+var _press_at: Vector2 = Vector2.INF
+var _notice: String = ""
+var _notice_t: float = 0.0
+
+
+func _feed_code(dir: String) -> void:
+	_code = (_code + dir).right(CODE.length())
+	if _code == CODE:
+		_code = ""
+		_toggle_all_open()
+		return
+	## 打對三下之後開始有越來越高的琴聲，知道自己走在對的路上
+	for n in range(_code.length(), 2, -1):
+		if CODE.begins_with(_code.right(n)):
+			GameState.play_sfx("pluck", [0, 2, 4, 5, 7, 9, 11][n - 1] + 5.0, -6.0)
+			return
+
+
+func _toggle_all_open() -> void:
+	GameState.set_all_open(not GameState.all_open)
+	_map.refresh_locks()
+	_notice = "秘技成功！全部關卡都打開了" if GameState.all_open else "關卡鎖回去了"
+	_notice_t = 2.6
+	GameState.play_sfx("combo3" if GameState.all_open else "pluck", 0.0, -5.0)
+
+
+## 鎖住的關卡按開始：搖一下鎖、不進去
+func _deny() -> void:
+	_map.shake = 1.0
+	GameState.play_sfx("block", 0.0, -6.0)
+
+
+## 鎖住的關卡要怎麼打開
+func _unlock_hint(level: int) -> String:
+	if LevelData.is_b_side(level):
+		return Lang.t("通關第 %s 關就會打開") % LevelData.level_code(LevelData.a_side_index(level))
+	var line := LevelData.main_line()
+	return Lang.t("通關第 %s 關就會打開") % LevelData.level_code(line[maxi(0, line.find(level) - 1)])
 
 
 func _open_quality_picker() -> void:
@@ -219,6 +276,9 @@ func _handle_levels() -> void:
 		_show_screen(Screen.MAIN)
 		GameState.play_sfx("pluck", 2.0, -8.0)
 		return
+	for d: Array in [["up", "U"], ["down", "D"], ["move_left", "L"], ["move_right", "R"]]:
+		if Input.is_action_just_pressed(d[0]):
+			_feed_code(d[1])
 	## 左右沿著地圖的路走；在 B side 上按就走到隔壁的主線關卡
 	var step := int(Input.is_action_just_pressed("move_right")) - int(Input.is_action_just_pressed("move_left"))
 	if step != 0:
@@ -240,9 +300,9 @@ func _select_level(level: int) -> void:
 	GameState.play_sfx("pluck", GameState.next_note(), -6.0)
 
 
-## 這一關（或它的本關）的 B side 出現了沒：要先通關本關
-func _b_side_open(level: int) -> bool:
-	return _levels.has(LevelData.b_side_index(LevelData.a_side_index(level)))
+## 這一關（或它的本關）有沒有 B side（沒打開也走得過去看）
+func _has_b_side(level: int) -> bool:
+	return LevelData.b_side_index(LevelData.a_side_index(level)) >= 0
 
 
 ## B side 鍵：叫出這一關的 B side；已經在 B side 上就收起來、回到本關
@@ -263,12 +323,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	## 數字鍵直接進主線第幾關（B side 要先在地圖上叫出來）
 	var mains := _mains()
 	if _screen == Screen.LEVELS and digit >= 0 and digit < mains.size():
-		_selected = _levels.find(mains[digit])
+		_select_level(mains[digit])
 		_start_level(mains[digit])
 
 
 func _start_level(idx: int) -> void:
 	if _starting or LevelData.LEVELS.is_empty():
+		return
+	if not LevelData.is_unlocked(idx):
+		_deny()
 		return
 	_starting = true
 	GameState.level_index = idx
@@ -314,6 +377,9 @@ func _open_settings() -> void:
 		acts.append("離開遊戲")
 	_settings.actions = acts
 	_settings.settings = ["music", "sfx", "latency", "jump", "dash", "assist", "quality", "combo_fx", "shake"]
+	## 手機的兩個畫面右上角都有切換鈕，設定裡就不再放一列
+	if not _big():
+		_settings.settings.append("language")
 	add_child(_settings)
 	_settings.chosen.connect(_on_settings_chosen)
 	GameState.play_sfx("pluck", 7.0, -6.0)
@@ -355,11 +421,29 @@ func _on_gui_input(event: InputEvent) -> void:
 				_menu_row = i
 		return
 	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or _overlay_open() or _starting or SceneWipe.busy():
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT or _overlay_open() or _starting or SceneWipe.busy():
+		return
+	## 地圖：放開才算點到，按住滑一段是秘技的方向
+	if _screen == Screen.LEVELS:
+		if mb.pressed:
+			_press_at = mb.position
+			return
+		var from := _press_at
+		_press_at = Vector2.INF
+		if from == Vector2.INF:
+			return
+		var move := mb.position - from
+		if move.length() > SWIPE_PX:
+			_feed_code(("R" if move.x > 0.0 else "L") if absf(move.x) > absf(move.y) else ("D" if move.y > 0.0 else "U"))
+			return
+	elif not mb.pressed:
 		return
 	if _screen == Screen.MAIN:
 		if _latency_rect().has_point(mb.position):
 			_open_calibrator()
+			return
+		if _lang_rect().has_point(mb.position):
+			_toggle_language()
 			return
 		for dir: int in [-1, 1]:
 			if _skin_arrow_rect(dir).has_point(mb.position):
@@ -378,6 +462,9 @@ func _on_gui_input(event: InputEvent) -> void:
 	if _back_rect().grow(12.0 if _big() else 0.0).has_point(mb.position):
 		_show_screen(Screen.MAIN)
 		return
+	if _lang_rect().has_point(mb.position):
+		_toggle_language()
+		return
 	if _settings_rect().has_point(mb.position):
 		_open_settings()
 		return
@@ -388,7 +475,7 @@ func _on_gui_input(event: InputEvent) -> void:
 		else:
 			_select_level(hit)
 		return
-	if _b_side_open(_levels[_selected]) and _b_side_rect(_detail_rect()).has_point(mb.position):
+	if _has_b_side(_levels[_selected]) and _b_side_rect(_detail_rect()).has_point(mb.position):
 		_toggle_b_side()
 		return
 	var panel := _detail_rect()
@@ -420,6 +507,32 @@ func _round(r: Rect2, fill: Color, radius: float, border: Color = Color(0, 0, 0,
 		st.set_border_width_all(bw)
 		st.border_color = border
 	_view.draw_style_box(st, r)
+
+
+## 切換語言的按鈕（主畫面和地圖的右上角），上面寫的是按了會變成的語言
+func _lang_rect() -> Rect2:
+	if _screen == Screen.MAIN:
+		var lr := _latency_rect()
+		var w := 150.0 if _big() else 92.0
+		return Rect2(lr.position.x - w - 14.0, lr.position.y, w, lr.size.y)
+	var sr := _settings_rect()
+	var w2 := 170.0 if _big() else 112.0
+	return Rect2(sr.position.x - w2 - 14.0, sr.position.y, w2, sr.size.y)
+
+
+func _toggle_language() -> void:
+	GameState.set_language("zh" if Lang.en() else "en")
+	GameState.play_sfx("pluck", 9.0, -6.0)
+
+
+func _draw_language() -> void:
+	var r := _lang_rect()
+	var hot := r.has_point(_view.get_local_mouse_position())
+	_round(r, Color(UiKit.NIGHT, 0.82), 18 if _screen == Screen.LEVELS else 20, UiKit.PINK if hot else UiKit.LINE, 2)
+	var fs := (30 if _screen == Screen.LEVELS else 28) if _big() else (20 if _screen == Screen.LEVELS else 16)
+	var f := UiKit.font(0.45)
+	## 直接畫：這兩個字不管現在是哪種語言都不翻
+	_view.draw_string(f, Vector2(r.position.x, r.get_center().y + fs * 0.36), "中文" if Lang.en() else "English", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UiKit.TEXT)
 
 
 ## 主畫面右上的「校正延遲」按鈕位置
@@ -493,6 +606,8 @@ func _draw_main(size: Vector2) -> void:
 	UiKit.text(_view, Vector2(lr.position.x + 42 + UiKit.width_of("校正延遲", 16) + 10, lr.position.y + 27), -1, off, 14, Color(UiKit.INK, 0.7))
 	_view.draw_set_transform(Vector2.ZERO)
 
+	_draw_language()
+
 	## 左下操作說明（手機用點的，不用寫按鍵）
 	if not TouchControls.wanted():
 		UiKit.key_hints(_view, 88.0, size.y - 58, [[["↑", "↓"], "選擇"], [["←", "→"], "換角色"], [["Enter"], "確定"]],
@@ -554,29 +669,43 @@ func _draw_levels(size: Vector2) -> void:
 	_round(sr, Color(UiKit.NIGHT, 0.82), 18, UiKit.PINK if sr.has_point(_view.get_local_mouse_position()) else UiKit.LINE, 2)
 	UiKit.text(_view, Vector2(sr.position.x, sr.get_center().y + (12 if _big() else 8)), sr.size.x, "設定", 32 if _big() else 20, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.45))
 
+	_draw_language()
 	_draw_detail(_detail_rect())
+	if _notice_t > 0.0:
+		var a := clampf(minf(_notice_t, 2.6 - _notice_t) / 0.25, 0.0, 1.0)
+		var f := UiKit.font(0.8)
+		var w := UiKit.width_of(_notice, 30, f) + 72.0
+		var r := Rect2((size.x - w) * 0.5, 140.0 - 16.0 * (1.0 - a), w, 64.0)
+		_round(r, Color(UiKit.YELLOW, a), 32, Color(UiKit.INK, a), 4)
+		UiKit.text(_view, Vector2(r.position.x, r.position.y + 43), w, _notice, 30, Color(UiKit.INK, a), HORIZONTAL_ALIGNMENT_CENTER, f)
 
 
 ## 三欄：左邊關名和按鍵，中間本機排行，右邊 B side 和開始
 func _draw_detail(panel: Rect2) -> void:
 	var i := _levels[_selected]
 	var on_b := LevelData.is_b_side(i)
+	var locked := not LevelData.is_unlocked(i)
 	_round(panel, Color(Color("3A1640") if on_b else UiKit.CARD, 0.96), 24, UiKit.PINK if on_b else UiKit.LINE, 3)
 	var p := panel.position
 	var title := LevelData.level_title(i)
 	UiKit.text(_view, p + Vector2(28, 54), -1, title, 28, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.45))
 	if not TouchControls.wanted():
-		var hints := [[["←", "→"], "選關"], [["Enter"], "開始"]]
-		if _b_side_open(i):
+		var hints := [[["←", "→"], "選關"]]
+		if not locked:
+			hints.append([["Enter"], "開始"])
+		if _has_b_side(i):
 			hints.append([["B"], "本關" if on_b else "B side"])
 		UiKit.key_hints(_view, p.x + 28, panel.end.y - 38, hints, UiKit.LINE, 1.0, HORIZONTAL_ALIGNMENT_LEFT)
 	## 本機排行：不用按鍵，選到哪一關就列哪一關
-	ScoreBoard.draw_rows(_view, Rect2(p.x + (262 if _big() else 352), p.y + 13, 434, 0), i, -1, 1.0, 28.6)
+	var mid := Rect2(p.x + (262 if _big() else 352), p.y + 13, 434, 0)
+	if locked:
+		UiKit.text(_view, Vector2(mid.position.x, panel.get_center().y + 9), mid.size.x, _unlock_hint(i), 28 if _big() else 24, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.45))
+	else:
+		ScoreBoard.draw_rows(_view, mid, i, -1, 1.0, 28.6)
 	var b := _b_side_rect(panel)
-	if _b_side_open(i):
+	if _has_b_side(i):
 		UiKit.solid_button(_view, b, "回本關" if on_b else "B side", UiKit.CYAN, Color("2A8E9C"), 30 if _big() else 22)
-	elif LevelData.b_side_index(i) >= 0:
-		## 有 B side 但還沒通關本關：先說怎麼拿到
-		UiKit.text(_view, Vector2(b.position.x, b.position.y + 32), b.size.x, "通關這一關", 15, UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		UiKit.text(_view, Vector2(b.position.x, b.position.y + 54), b.size.x, "會出現 B side", 15, UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.solid_button(_view, _start_rect(panel), "開始", UiKit.PINK, UiKit.PINK_DARK, 38 if _big() else 26)
+	if locked:
+		UiKit.solid_button(_view, _start_rect(panel), "還鎖著", UiKit.MUTED, UiKit.LINE, 32 if _big() else 22)
+	else:
+		UiKit.solid_button(_view, _start_rect(panel), "開始", UiKit.PINK, UiKit.PINK_DARK, 38 if _big() else 26)

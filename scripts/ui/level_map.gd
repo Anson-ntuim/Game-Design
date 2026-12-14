@@ -2,8 +2,8 @@ class_name LevelMap
 extends RefCounted
 ## 選關地圖：一條彎彎的路把主線關卡串起來，角色站在選中的那一關，換關時沿著路走過去。
 ## 關卡牌子裡畫那一關的場景。背景有 MAP_ART 就用它，沒有就用櫻花公園。
-## 還沒解鎖的關卡不畫；剛解鎖的關卡，路會從前一關長過去。
-## B side 平常不畫出來；選到有 B side 的關卡再按 B side 鍵，才從那一關長出一條支線，角色走過去。
+## 全部關卡一開始就在路上，角色都走得過去；還沒打開的變暗、掛一個鎖，路也是暗的。剛打開時鎖彈開、路亮過去。
+## B side 平常不畫出來；按 B side 鍵才從那一關長出一條支線，角色走過去（沒打開一樣有鎖）。
 
 const NODE_R := 46.0
 const BRANCH_R := 38.0
@@ -22,13 +22,16 @@ const ROAD_EDGE := Color("5A2A55")
 
 static var _tex_cache: Dictionary = {}
 
-## 上次看到地圖時有幾關（關卡變多時播「路長出來」）
-static var _seen: int = -1
+## 上次看到地圖時哪些關卡是打開的（多出來的播「鎖彈開」）；null = 這次開遊戲還沒看過
+static var _seen: Variant = null
+const LOCK_SEC := 0.55
+## 一次打開好幾關時，一個接一個（半拍）
+const LOCK_STAGGER := 0.25
 
 var mains: Array[int] = []
 ## 全部主線有幾關（含還沒出現的）：位置照全部算，關卡出現時其他關不會移動
 var slots: int = 1
-## 路畫到第幾關（剛解鎖時慢慢長到最後一關）
+## 亮的路到第幾關（剛打開時慢慢亮過去），後面是暗的
 var reveal: float = 0.0
 ## 角色現在在路上哪裡（0 = 第一關，1 = 第二關…，中間是小數）和支線上走了多少
 var walk: float = 0.0
@@ -43,10 +46,52 @@ var _moving: bool = false
 func _init(main_levels: Array[int], slot_count: int) -> void:
 	mains = main_levels
 	slots = maxi(slot_count, mains.size())
-	reveal = float(mains.size() - 1)
-	if _seen > 0 and _seen < mains.size():
-		reveal = float(_seen - 1)
-	_seen = mains.size()
+	for i in LevelData.LEVELS.size():
+		_lock[i] = LOCK_SEC if LevelData.is_unlocked(i) and (_seen == null or (_seen as Array).has(i)) else 0.0
+	reveal = _lit_end()
+	refresh_locks()
+
+
+## 每一關的鎖：0 = 鎖著，0～LOCK_SEC 正在彈開，LOCK_SEC = 沒有鎖；負的是排隊等著彈開
+var _lock: Dictionary = {}
+## 這一格有哪些鎖開始彈開（home.gd 拿來放聲音）
+var popped: Array[int] = []
+## 按了鎖住的關卡：鎖搖一下
+var shake: float = 0.0
+
+
+func is_locked(level: int) -> bool:
+	return not LevelData.is_unlocked(level)
+
+
+## 打開的關卡變多（或被鎖回去）之後叫一次
+func refresh_locks() -> void:
+	var wait := 0.0
+	var now: Array = []
+	for i in LevelData.LEVELS.size():
+		if not LevelData.is_unlocked(i):
+			_lock[i] = 0.0
+			continue
+		now.append(i)
+		if float(_lock[i]) < LOCK_SEC:
+			## B side 沒有畫在地圖上，不用排隊
+			_lock[i] = -wait - 0.3 if not LevelData.is_b_side(i) else LOCK_SEC
+			if not LevelData.is_b_side(i):
+				wait += LOCK_STAGGER
+	_seen = now
+
+
+## 鎖彈開到哪裡（0 = 鎖著，1 = 打開了）
+func _open_k(level: int) -> float:
+	return clampf(float(_lock[level]) / LOCK_SEC, 0.0, 1.0)
+
+
+## 亮的路到哪一關：從第一關開始連著打開的最後一關
+func _lit_end() -> float:
+	var end := 0
+	while end + 1 < mains.size() and LevelData.is_unlocked(mains[end + 1]) and float(_lock[mains[end + 1]]) > 0.0:
+		end += 1
+	return float(end)
 
 
 ## 直接放到定位（剛打開選關時）
@@ -63,7 +108,15 @@ func arrived() -> bool:
 
 func update(level: int, delta: float, view_size: Vector2) -> void:
 	_size = view_size
-	reveal = move_toward(reveal, mains.size() - 1.0, delta * 0.9)
+	popped.clear()
+	for i: int in _lock:
+		var was: float = _lock[i]
+		if LevelData.is_unlocked(i) and was < LOCK_SEC:
+			_lock[i] = minf(LOCK_SEC, was + delta)
+			if was <= 0.0 and float(_lock[i]) > 0.0:
+				popped.append(i)
+	shake = move_toward(shake, 0.0, delta * 3.0)
+	reveal = move_toward(reveal, _lit_end(), delta * 4.0)
 	var col := float(maxi(0, mains.find(LevelData.a_side_index(level))))
 	var on_b := LevelData.is_b_side(level)
 	var before := walk * 10.0 + branch
@@ -145,10 +198,7 @@ func draw(ci: CanvasItem, level: int, thumbs: Dictionary, bump: float) -> void:
 	if branch > 0.0 and branch_col >= 0:
 		_draw_branch(ci, level)
 	for i in mains.size():
-		## 路長到了才冒出牌子
-		var k := clampf((reveal - i + 0.15) / 0.15, 0.0, 1.0)
-		if k > 0.0:
-			_draw_node(ci, i, level, bump, k, thumbs)
+		_draw_node(ci, i, level, bump, thumbs)
 	_draw_walker(ci)
 
 
@@ -184,21 +234,18 @@ static func _texture(path: String) -> Texture2D:
 
 
 func _draw_road(ci: CanvasItem) -> void:
-	var pts := PackedVector2Array()
-	var n := floori(reveal * 16.0)
-	for k in n + 1:
-		pts.append(road_at(k / 16.0) + Vector2(0, 8))
-	if pts.size() > 1:
-		ci.draw_polyline(pts, ROAD_EDGE, 26.0, true)
-		ci.draw_polyline(pts, ROAD, 18.0, true)
-		for k in range(1, n, 2):
-			ci.draw_line(pts[k], pts[k].lerp(pts[k + 1], 0.75), Color(ROAD_EDGE, 0.35), 3.0, true)
-	## 後面還有關卡沒出現：路往前伸一小段、淡掉
-	if mains.size() < slots and reveal >= mains.size() - 1.001:
-		for k in 7:
-			var t := mains.size() - 1.0 + 0.17 + k * 0.05
-			var fade := 1.0 - k / 7.0
-			ci.draw_circle(road_at(t) + Vector2(0, 8), 7.0 * lerpf(0.5, 1.0, fade), Color(ROAD, 0.9 * fade), true, -1.0, true)
+	var all := PackedVector2Array()
+	for k in (mains.size() - 1) * 16 + 1:
+		all.append(road_at(k / 16.0) + Vector2(0, 8))
+	if all.size() > 1:
+		## 整條路先畫成暗的，打開的那一段再蓋上亮的
+		ci.draw_polyline(all, ROAD_EDGE, 26.0, true)
+		ci.draw_polyline(all, ROAD.lerp(ROAD_EDGE, 0.62), 18.0, true)
+		var pts := all.slice(0, floori(reveal * 16.0) + 1)
+		if pts.size() > 1:
+			ci.draw_polyline(pts, ROAD, 18.0, true)
+		for k in range(1, all.size() - 1, 2):
+			ci.draw_line(all[k], all[k].lerp(all[k + 1], 0.75), Color(ROAD_EDGE, 0.35), 3.0, true)
 
 
 func _draw_branch(ci: CanvasItem, level: int) -> void:
@@ -213,7 +260,10 @@ func _draw_branch(ci: CanvasItem, level: int) -> void:
 	if branch < 0.6:
 		return
 	_record(ci, full, r - 6.0, level == b_level)
+	if _open_k(b_level) < 1.0:
+		ci.draw_circle(full, r, Color(UiKit.NIGHT, 0.6 * (1.0 - _open_k(b_level))), true, -1.0, true)
 	_badge(ci, full + Vector2(r * 0.72, -r * 0.72), b_level)
+	_padlock(ci, full + Vector2(r * 0.72, -r * 0.72), b_level, level)
 	_label(ci, full + Vector2(0, r + 8), "B side", level == b_level)
 
 
@@ -237,24 +287,52 @@ func _disk(ci: CanvasItem, c: Vector2, r: float, fill: Color, ring: Color) -> vo
 	ci.draw_circle(c, r, fill, true, -1.0, true)
 
 
-func _draw_node(ci: CanvasItem, col: int, level: int, bump: float, appear: float, thumbs: Dictionary) -> void:
+func _draw_node(ci: CanvasItem, col: int, level: int, bump: float, thumbs: Dictionary) -> void:
 	var i := mains[col]
 	var c := node_pos(col)
 	var here := LevelData.a_side_index(level) == i
-	var r := NODE_R * ease(appear, 0.4)
+	var open := _open_k(i)
+	var r := NODE_R
 	if here:
 		r += 5.0 + 4.0 * bump
 		ci.draw_circle(c, r + 15.0 + 4.0 * Conductor.pulse(5.0), Color(UiKit.PINK, 0.4), true, -1.0, true)
-	_disk(ci, c, r, UiKit.CARD, UiKit.PINK if here else (UiKit.YELLOW if GameState.records.has(i) else UiKit.TEXT))
+	_disk(ci, c, r, UiKit.CARD, UiKit.PINK if here else (UiKit.YELLOW if GameState.records.has(i) else UiKit.LINE.lerp(UiKit.TEXT, open)))
 	## 牌子裡是那一關的場景，蓋一層深色讓數字清楚
 	for path: String in thumbs.get(String(LevelData.level_info(i).get("background_profile", "calm_city")), thumbs["calm_city"]):
 		_disk_art(ci, _texture(path), c, r)
-	ci.draw_circle(c, r, Color(UiKit.NIGHT, 0.38), true, -1.0, true)
-	if appear < 1.0:
-		return
-	ci.draw_string_outline(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, 10, UiKit.INK)
-	ci.draw_string(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, UiKit.TEXT)
+	ci.draw_circle(c, r, Color(UiKit.NIGHT, lerpf(0.76, 0.38, open)), true, -1.0, true)
+	var ink := lerpf(0.55, 1.0, open)
+	ci.draw_string_outline(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, 10, Color(UiKit.INK, ink))
+	ci.draw_string(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, Color(UiKit.TEXT, ink))
 	_badge(ci, c + Vector2(r * 0.74, -r * 0.74), i)
+	_padlock(ci, c + Vector2(r * 0.74, -r * 0.74), i, level)
+
+
+## 鎖（和評等放同一個位置）：打開時扣環彈起來、整個鎖往上飛走，炸一圈光
+func _padlock(ci: CanvasItem, c: Vector2, level: int, selected: int) -> void:
+	var k := _open_k(level)
+	if k >= 1.0:
+		return
+	var fade := 1.0 - clampf((k - 0.45) / 0.55, 0.0, 1.0)
+	if k > 0.0:
+		var u := 1.0 - pow(1.0 - k, 2.0)
+		ci.draw_arc(c, 20.0 + 46.0 * u, 0.0, TAU, 48, Color(UiKit.YELLOW, 1.0 - k), 6.0 * (1.0 - k) + 1.0, true)
+		for j in 8:
+			var d := Vector2.from_angle(TAU * (j + 0.5) / 8.0)
+			ci.draw_line(c + d * (30.0 + 44.0 * u), c + d * (44.0 + 48.0 * u), Color(UiKit.YELLOW, 1.0 - k), 4.0, true)
+	var tilt := sin(shake * 22.0) * 0.35 * shake if level == selected else 0.0
+	tilt += 0.5 * k
+	ci.draw_set_transform(c - Vector2(0, 34.0 * k * k), tilt, Vector2.ONE * (1.0 + 0.25 * sin(PI * minf(1.0, k * 2.0))))
+	ci.draw_circle(Vector2.ZERO, 21.0, Color(UiKit.INK, fade), true, -1.0, true)
+	ci.draw_circle(Vector2.ZERO, 19.0, Color(UiKit.TEXT, fade), true, -1.0, true)
+	var lift := -6.0 * minf(1.0, k * 4.0)
+	ci.draw_arc(Vector2(0, -3.0 + lift), 6.0, PI, TAU, 16, Color(UiKit.INK, fade), 3.5, true)
+	ci.draw_line(Vector2(-6, -3 + lift), Vector2(-6, 1), Color(UiKit.INK, fade), 3.5, true)
+	if k <= 0.0:
+		ci.draw_line(Vector2(6, -3), Vector2(6, 1), Color(UiKit.INK, fade), 3.5, true)
+	ci.draw_rect(Rect2(-9, -1, 18, 12), Color(UiKit.INK, fade))
+	ci.draw_circle(Vector2(0, 5), 2.4, Color(UiKit.TEXT, fade), true, -1.0, true)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 ## 把場景圖裁成圓形（取圖中央偏下的正方形）
