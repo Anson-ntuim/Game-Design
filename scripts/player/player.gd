@@ -59,14 +59,7 @@ var control_locked: bool = false
 var checkpoint_position: Vector2
 var kill_y: float = 100000.0
 
-## 倒下時給提示用（death_coach.gd 讀）
-## 最近一次起跳：beat、x、kind（ground／orb／rail）
-var last_jump: Dictionary = {}
-## 最近一次按錯拍：what（orb／ring）、beat、off（離最近的 x 拍幾拍，負的是早）
-var last_miss: Dictionary = {}
-## 最近幾次按下衝刺的拍子、在空中按跳卻沒碰著亮起音符的拍子
-var recent_dashes: Array[float] = []
-var recent_air_presses: Array[float] = []
+## 倒下時的紀錄（重生、測試用）
 ## 碰到的機關（掉坑是 null）
 var death_source: Node = null
 var death_beat: float = 0.0
@@ -219,9 +212,6 @@ func _physics_process(delta: float) -> void:
 				_orb_jump(orb)
 			elif Input.is_action_just_pressed("jump"):
 				_orb_miss_feedback()
-				recent_air_presses.append(_press_beat)
-				if recent_air_presses.size() > 8:
-					recent_air_presses.pop_front()
 	_tick_miss_pending()
 	# 垂直：跳躍是固定拋物線（放開跳鍵不會切短）
 	velocity.y = minf(velocity.y + eff_gravity() * orb_float * delta, max_fall_speed())
@@ -279,7 +269,7 @@ func _ground_jump() -> void:
 	_miss_pending = {}
 	var note := GameState.next_note()
 	GameState.play_sfx("pluck", note)
-	_begin_jump("ground")
+	_begin_jump()
 
 
 ## 機關能不能接手角色（剛被拋出去的短時間內不會又被同一個機關抓回去）
@@ -345,7 +335,7 @@ func _orb_jump(orb: Node) -> void:
 	var note := GameState.next_note() + 12.0
 	GameState.play_sfx("pluck", note)
 	_air_dash = true
-	_begin_jump("orb")
+	_begin_jump()
 	## 高音符：一樣的起跳速度、重力減半 → 高兩倍、兩拍才落回原高度；低音符：速度減半 → 很矮、半拍就落回來
 	_look.orb_hit(String(orb.get("jump_kind")) == "high")
 	match String(orb.get("jump_kind")):
@@ -372,7 +362,6 @@ func _tick_miss_pending() -> void:
 	GameState.break_combo()
 	GameState.play_sfx("miss", 0.0, -6.0)
 	_look.failed()
-	last_miss = {"what": "orb", "beat": _miss_pending["beat"], "off": _miss_pending["off"]}
 	var off_ms: float = float(_miss_pending["off"]) * Conductor.sec_per_beat * 1000.0
 	GameState.log_timing(off_ms, off_ms, "miss")
 	_miss_pending = {}
@@ -407,17 +396,15 @@ func _check_rings() -> void:
 			GameState.break_combo()
 			GameState.play_sfx("miss", 0.0, -6.0)
 			_look.failed()
-			last_miss = {"what": "ring", "beat": _dash_beat, "off": BeatPattern.offset(ring.notes, _dash_beat)}
-			var ring_off_ms: float = float(last_miss["off"]) * Conductor.sec_per_beat * 1000.0
+			var ring_off_ms: float = BeatPattern.offset(ring.notes, _dash_beat) * Conductor.sec_per_beat * 1000.0
 			GameState.log_timing(ring_off_ms, ring_off_ms, "miss")
 
 
-## 地面、音符、放開長音都是同一條固定拋物線。kind：ground／orb／rail
-func _begin_jump(kind: String) -> void:
+## 地面、音符、放開長音都是同一條固定拋物線
+func _begin_jump() -> void:
 	_bumped = false
 	_launch_active = false
 	orb_float = 1.0
-	last_jump = {"beat": Conductor.song_beat, "x": global_position.x, "kind": kind}
 	velocity.y = -fixed_jump_speed()
 	_jump_buffer = 0.0
 	_coyote = 0.0
@@ -467,9 +454,6 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 	orb_float = 1.0
 	_dash_cooldown_timer = dash_cooldown
 	_dash_beat = press
-	recent_dashes.append(_dash_beat)
-	if recent_dashes.size() > 8:
-		recent_dashes.pop_front()
 	_ring_hit = null
 	_ring_missed = false
 	_launch_active = false
@@ -555,7 +539,7 @@ func _release_rail(dt: float, ok: bool) -> void:
 		r.released(true)
 		_air_dash = true
 		_dash_cooldown_timer = 0.0
-		_begin_jump("rail")
+		_begin_jump()
 		_look.accent(PlayerLook.DashAccent.RELEASE)
 	else:
 		_look.accent(PlayerLook.DashAccent.DROP)
@@ -563,7 +547,6 @@ func _release_rail(dt: float, ok: bool) -> void:
 		GameState.break_combo()
 		GameState.play_sfx("miss", 0.0, -6.0)
 		_look.failed()
-		last_miss = {"what": "ring", "beat": Conductor.song_beat, "off": dt / Conductor.sec_per_beat}
 		velocity = Vector2.ZERO
 
 
@@ -577,8 +560,7 @@ func _rail_miss_check() -> void:
 		GameState.break_combo()
 		GameState.play_sfx("miss", 0.0, -6.0)
 		_look.failed()
-		last_miss = {"what": "ring", "beat": _dash_beat, "off": BeatPattern.offset(r.notes, _dash_beat)}
-		var off_ms: float = float(last_miss["off"]) * Conductor.sec_per_beat * 1000.0
+		var off_ms: float = BeatPattern.offset(r.notes, _dash_beat) * Conductor.sec_per_beat * 1000.0
 		GameState.log_timing(off_ms, off_ms, "miss")
 		return
 

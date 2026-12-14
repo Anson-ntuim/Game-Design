@@ -218,7 +218,7 @@ export async function ending({ key, sleep, shot, ev, fps }) {
 	await key("Escape"); await sleep(1500); await key("Enter"); await sleep(2600); await key("Enter"); await sleep(4000);
 	for (let i = 0; i < 3; i++) { await key("Space"); await sleep(1600); }
 	for (const n of [1, 3, 5, 7]) {
-		await key("Digit" + n); await sleep(1800); await key("Space"); await sleep(900); await ev("window.__frames=[]"); await key("Minus"); await sleep(1800);
+		await key("Digit" + n); await sleep(1800); await key("Space"); await sleep(900); await ev("window.__frames=[]"); for (let i = 0; i < 4; i++) await key("KeyK"); await sleep(1800);
 		await fps("連擊滿 " + n); await shot("e_combo" + n);
 	}
 	await key("Digit0"); await sleep(2500); await ev("window.__frames=[]"); await sleep(3500); await key("Space"); await sleep(120); await shot("e_title"); await fps("結尾");

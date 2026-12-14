@@ -1,5 +1,6 @@
 class_name RhythmOrb
 extends Area2D
+const Shapes := preload("res://scripts/fx/shapes.gd")
 ## 節奏音符：取代常駐二段跳。只在節奏型的 x 格亮起，
 ## 玩家在空中碰著亮起的音符時按跳，就能再跳一次並補回空中衝刺。
 ## 每個 x 只能用一次；外圈會在亮起前一拍往內縮，縮到音符上就是該按的時機。
@@ -131,7 +132,7 @@ func _draw() -> void:
 		var t := 1.0 - until
 		draw_arc(Vector2.ZERO, lerpf(RADIUS * 3.0, RADIUS, t) * k, 0.0, TAU, 40, Color(ring_col, 0.25 + 0.6 * t), 2.5, true)
 	if lit:
-		draw_circle(Vector2.ZERO, (RADIUS + 6.0) * k, Color(ring_col, 0.25))
+		Shapes.dot(self, Vector2.ZERO, (RADIUS + 6.0) * k, Color(ring_col, 0.25))
 	var bs := 32.0 * k
 	draw_texture_rect(BODY_TEX, Rect2(Vector2(-bs * 0.5, -bs * 0.5), Vector2(bs, bs)), false, tint)
 	var ns := 19.0 * k

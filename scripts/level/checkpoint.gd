@@ -1,5 +1,6 @@
 class_name Checkpoint
 extends Area2D
+const Shapes := preload("res://scripts/fx/shapes.gd")
 ## 重生點（畫成一張長椅）：經過就記下來，倒下後從這一段的開頭重跑。
 
 signal activated(checkpoint: Checkpoint)
@@ -45,7 +46,7 @@ func _draw() -> void:
 	var glow := GameState.color("edge")
 	if active:
 		var p := Conductor.pulse(5.0)
-		draw_circle(Vector2(0, -24), 34.0 + p * 6.0, Color(glow, 0.12 + p * 0.12))
+		Shapes.dot(self, Vector2(0, -24), 34.0 + p * 6.0, Color(glow, 0.12 + p * 0.12))
 	var w := 62.0
 	var h := w * float(BENCH_TEX.get_height()) / float(BENCH_TEX.get_width())
 	draw_texture_rect(BENCH_TEX, Rect2(-w * 0.5, -h, w, h), false)

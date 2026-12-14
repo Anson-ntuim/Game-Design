@@ -12,24 +12,41 @@ const CREDITS := 12.0
 const PER_ROLE := 4.0
 const SCORE_GAP := 6.0
 
-## 小狗的圖是一整張：用像素位移讓頭、棒子、鈸、大鼓各自動，不用拆圖。
-## hit = (大鼓, 左手, 右手, 點頭)，每個 0～1，敲下去是 1 然後彈回 0
+## 小狗拆成圖層（tools/make_drummer.py）：手、鼓棒、鈸各自繞著關節轉；座標是原圖 759×747 的像素
+const ART := Vector2(759, 747)
+const PART_DIR := "res://assets/ui/drummer/"
+const RECTS := {
+	"marks": Rect2(70, 218, 63, 40),
+	"stick_l": Rect2(93, 231, 117, 45),
+	"stick_r": Rect2(470, 95, 40, 145),
+	"paw_l": Rect2(190, 225, 63, 65),
+	"paw_r": Rect2(433, 194, 60, 63),
+	"cym_l": Rect2(8, 252, 207, 104),
+	"cym_r": Rect2(492, 126, 152, 161),
+	"cym_r2": Rect2(476, 238, 224, 91),
+	"body": Rect2(31, 15, 713, 717),
+	"rim": Rect2(24, 8, 727, 731),
+}
+## 關節：肩膀、握鼓棒的地方、鈸鎖在架子上的地方
+const PIVOT := {"paw_l": Vector2(229, 257), "stick_l": Vector2(201, 248), "paw_r": Vector2(455, 230), "stick_r": Vector2(489, 219),
+	"cym_l": Vector2(144, 284), "cym_r": Vector2(551, 197), "cym_r2": Vector2(579, 288)}
+## 後面的先畫；鼓棒跟著手走
+const ORDER := ["rim", "cym_l", "cym_r2", "cym_r", "marks", "paw_l", "paw_r", "body"]
+
+## 身體和大鼓是同一張：敲大鼓時鼓面脹一下、點頭時頭往下，用像素位移做。crop = 這張圖在原圖裡的位置（0～1）
 const PUPPET := "
 shader_type canvas_item;
-uniform vec4 hit = vec4(0.0);
-uniform vec4 glow : source_color = vec4(1.0);
+uniform float drum = 0.0;
+uniform float nod = 0.0;
+uniform vec4 glow = vec4(1.0);
+uniform vec4 crop = vec4(0.0, 0.0, 1.0, 1.0);
 float blob(vec2 p, vec2 c, vec2 r) { vec2 d = (p - c) / r; return exp(-dot(d, d)); }
 void fragment() {
-	vec2 p = UV;
-	vec2 o = vec2(0.0);
-	vec2 drum = vec2(0.53, 0.72);
-	o += (p - drum) * -0.11 * hit.x * blob(p, drum, vec2(0.26, 0.26));
-	o += vec2(0.006, 0.048) * hit.w * blob(p, vec2(0.45, 0.22), vec2(0.17, 0.15));
-	o += vec2(-0.016, 0.056) * hit.y * blob(p, vec2(0.19, 0.33), vec2(0.11, 0.07));
-	o += vec2(0.0, 0.034) * hit.y * blob(p, vec2(0.14, 0.42), vec2(0.12, 0.07));
-	o += vec2(0.042, 0.048) * hit.z * blob(p, vec2(0.65, 0.21), vec2(0.06, 0.12));
-	o += vec2(0.024, 0.032) * hit.z * blob(p, vec2(0.77, 0.27), vec2(0.12, 0.12));
-	COLOR = texture(TEXTURE, p - o) * glow;
+	vec2 p = crop.xy + UV * crop.zw;
+	vec2 c = vec2(0.53, 0.72);
+	vec2 o = (p - c) * -0.11 * drum * blob(p, c, vec2(0.26, 0.26));
+	o += vec2(0.006, 0.048) * nod * blob(p, vec2(0.45, 0.22), vec2(0.17, 0.15));
+	COLOR = texture(TEXTURE, UV - o / crop.zw) * glow;
 }
 "
 
@@ -38,13 +55,17 @@ var _sparks: Array[Dictionary] = []
 var _bg: Background
 var _fx: ComboFx
 var _view: Control
-var _dog: TextureRect
+var _dog: Node2D
+var _parts: Dictionary = {}
 var _text: Control
 ## 文字區的放大（直接畫在變形裡；縮放節點本身的話，直的螢幕上整塊會不見）
 var _base := Transform2D.IDENTITY
 var _mat: ShaderMaterial
-## 左手、右手、大鼓、點頭還剩多少
+## 剛敲下去是 1，之後退回 0：大鼓、左鈸、右鈸、點頭
 var _hit := Vector4.ZERO
+## 玩家自己敲：兩隻手馬上往下打，再慢慢回到自動的動作
+var _tap: float = 0.0
+var _clock: float = 0.0
 var _last_eighth: int = -1
 ## 玩家按 Enter 提早跳到總成績：從哪一拍算
 var _score_from: float = INF
@@ -82,15 +103,7 @@ func _ready() -> void:
 	layer.add_child(_view)
 	_view.draw.connect(_on_draw)
 	_view.gui_input.connect(_on_gui_input)
-	_dog = TextureRect.new()
-	_dog.texture = load("res://assets/ui/logo.png")
-	_dog.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_dog.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mat = ShaderMaterial.new()
-	_mat.shader = Shader.new()
-	_mat.shader.code = PUPPET
-	_dog.material = _mat
-	_view.add_child(_dog)
+	_build_dog()
 	## 字和火花畫在小狗前面
 	var front := Control.new()
 	front.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -107,6 +120,76 @@ func _ready() -> void:
 	GameState.break_combo()
 	Conductor.set_track(MUSIC)
 	Conductor.start()
+
+
+func _build_dog() -> void:
+	_mat = ShaderMaterial.new()
+	_mat.shader = Shader.new()
+	_mat.shader.code = PUPPET
+	_dog = Node2D.new()
+	_view.add_child(_dog)
+	for id: String in ORDER:
+		_dog.add_child(_part(id))
+	for side: String in ["l", "r"]:
+		var paw: Sprite2D = _parts["paw_" + side]
+		var stick := _part("stick_" + side)
+		stick.position -= paw.position
+		## 往手心塞一點，才是握著的樣子
+		stick.position += Vector2(5, 1) if side == "l" else Vector2(-5, -1)
+		paw.add_child(stick)
+
+
+func _part(id: String) -> Sprite2D:
+	var s := Sprite2D.new()
+	var rect: Rect2 = RECTS[id]
+	s.texture = load(PART_DIR + id + ".png")
+	s.centered = false
+	s.position = PIVOT.get(id, Vector2.ZERO)
+	s.offset = rect.position - s.position
+	if id in ["rim", "body"]:
+		s.material = _mat if id == "body" else _mat.duplicate()
+		(s.material as ShaderMaterial).set_shader_parameter("crop", Vector4(rect.position.x / ART.x, rect.position.y / ART.y, rect.size.x / ART.x, rect.size.y / ART.y))
+	_parts[id] = s
+	return s
+
+
+## 一次揮棒：phase 0 是剛敲到、1 是下一次敲到。敲完彈起來、停在上面、最後一小段快速打下去。回傳舉多高（0～1）
+static func _swing(phase: float, rise: float, drop: float) -> float:
+	if phase < rise:
+		return 1.0 - pow(1.0 - phase / rise, 2.5)
+	if phase > 1.0 - drop:
+		var k := (phase - 1.0 + drop) / drop
+		return 1.0 - k * k
+	return 1.0
+
+
+func _pose_dog(b: float) -> void:
+	## 左手每半拍敲一下左邊的鈸，右手在 2、4 拍敲右上的鈸；還沒亮燈時兩手舉著等
+	var left := 1.0
+	var right := 1.0
+	if b > LIGHTS - 0.5:
+		left = _swing(fposmod(b * 2.0, 1.0), 0.45, 0.4) * (1.0 if posmod(floori(b * 2.0), 2) == 1 else 0.75)
+	if b > LIGHTS:
+		right = _swing(fposmod(b - 1.0, 2.0) * 0.5, 0.2, 0.14)
+	var down := smoothstep(0.0, 0.6, _tap)
+	left = minf(left, 1.0 - down)
+	right = minf(right, 1.0 - down)
+	## 手臂動一點、手腕動比較多
+	_parts["paw_l"].rotation = 0.34 * left
+	_parts["stick_l"].rotation = 0.36 * left
+	_parts["paw_r"].rotation = lerpf(0.20, -0.16, right)
+	_parts["stick_r"].rotation = lerpf(0.64, -0.10, right)
+	## 鈸鎖在架子上，被敲到才晃，慢慢停
+	_parts["cym_l"].rotation = -0.13 * _hit.y * cos(_clock * 26.0)
+	_parts["cym_r"].rotation = 0.17 * _hit.z * cos(_clock * 21.0)
+	_parts["cym_r2"].rotation = 0.04 * _hit.z * sin(_clock * 18.0)
+	_parts["marks"].modulate.a = clampf(_hit.y * 2.2 - 1.0, 0.0, 1.0)
+	for id: String in ["rim", "body"]:
+		var m: ShaderMaterial = _parts[id].material
+		m.set_shader_parameter("drum", _hit.x)
+		m.set_shader_parameter("nod", _hit.w)
+		## 自己算顏色的 shader 吃不到外層的 modulate，另外傳
+		m.set_shader_parameter("glow", _dog.modulate)
 
 
 ## 每一關的成績；平均只算真的打完、有分數的關卡
@@ -152,26 +235,27 @@ func _process(delta: float) -> void:
 	_bg.modulate = Color(0.2, 0.17, 0.34).lerp(Color(0.42, 0.34, 0.58), _light).lerp(Color(0.62, 0.5, 0.74), _full)
 
 	## 自己打：每半拍左手打鈸，大鼓在 1、3 拍，右手在 2、4 拍；點頭跟著每一拍
+	_clock += delta
+	_tap = move_toward(_tap, 0.0, delta * 5.0)
 	var e := floori(b * 2.0)
 	if lit and e != _last_eighth:
 		_last_eighth = e
-		_hit.y = 0.75
+		_hit.y = 1.0
 		if e % 2 == 0:
 			_hit.w = 1.0
 			if posmod(e / 2, 2) == 0:
 				_hit.x = 1.0
 			else:
 				_hit.z = 1.0
-	var fall := exp(-9.0 * delta)
-	_hit = Vector4(_hit.x * fall, _hit.y * exp(-12.0 * delta), _hit.z * fall, _hit.w * exp(-6.0 * delta))
-	_mat.set_shader_parameter("hit", _hit)
-	_mat.set_shader_parameter("glow", Color(0.16, 0.13, 0.28).lerp(Color.WHITE, _light))
+				_clock = 0.0
+	_hit = Vector4(_hit.x * exp(-9.0 * delta), _hit.y * exp(-7.0 * delta), _hit.z * exp(-3.2 * delta), _hit.w * exp(-6.0 * delta))
+	_dog.modulate = Color(0.16, 0.13, 0.28).lerp(Color.WHITE, _light)
+	_pose_dog(b)
 	var r := _dog_rect()
-	_dog.position = r.position
-	_dog.size = r.size
 	## 整隻跟著大鼓輕輕壓一下（腳底不動）
-	_dog.pivot_offset = Vector2(r.size.x * 0.5, r.size.y * 0.96)
-	_dog.scale = Vector2(1.0 + 0.014 * _hit.x, 1.0 - 0.022 * _hit.x)
+	var squash := Vector2(1.0 + 0.014 * _hit.x, 1.0 - 0.022 * _hit.x)
+	_dog.scale = r.size / ART * squash
+	_dog.position = r.position + r.size * Vector2(0.5, 0.96) * (Vector2.ONE - squash)
 	## 直的螢幕比較寬鬆，文字區放大
 	var zoom := 1.65 if _tall() else 1.0
 	_base = Transform2D(0.0, Vector2(zoom, zoom), 0.0, _column().get_center() * (1.0 - zoom))
@@ -214,6 +298,8 @@ func _drum() -> void:
 	if _light <= 0.0:
 		return
 	_hit = Vector4(1.0, 1.0, 1.0, _hit.w)
+	_tap = 1.0
+	_clock = 0.0
 	GameState.play_sfx("clap", 0.0, -9.0)
 	_burst(7)
 

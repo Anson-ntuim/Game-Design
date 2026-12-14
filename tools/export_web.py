@@ -48,6 +48,14 @@ def check_pck(pck):
         assert flac.encode() in pck, f"{flac} 沒有包進去（看 export_presets.cfg 的 exclude_filter）"
 
 
+def faster_present(js):
+    """引擎每格把畫面送上螢幕前會用 getParameter 問一次狀態，瀏覽器要停下來等顯示卡回答；改問 isEnabled，答案一樣但不用等"""
+    text = js.read_text(encoding="utf-8")
+    slow = "var prevScissorTest=gl.getParameter(3089)"
+    assert text.count(slow) == 1, "index.js 的寫法變了（換了 Godot 版本？），確認後再改這裡"
+    js.write_text(text.replace(slow, "var prevScissorTest=gl.isEnabled(3089)"), encoding="utf-8")
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     out = Path(args[0]).resolve() if args else ROOT / "build/web"
@@ -61,6 +69,7 @@ def main():
         run(GODOT, "--headless", "--path", project, "--export-debug" if "--debug" in sys.argv else "--export-release", "Web", out / "index.html")
     html = (out / "index.html").read_text(encoding="utf-8")
     assert "__heartCtx" in html, "index.html 少了 head 片段（export_presets.cfg 的 html/head_include）"
+    faster_present(out / "index.js")
     check_pck((out / "index.pck").read_bytes())
     target = (ROOT / "build/heart_beat_web_latest.zip") if not args else out.with_suffix(".zip")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:

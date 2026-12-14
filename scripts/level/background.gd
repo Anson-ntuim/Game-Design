@@ -1,6 +1,8 @@
 class_name Background
 extends Node2D
 const BrokenRing := preload("res://scripts/level/memory_ring.gd")
+const Shapes := preload("res://scripts/fx/shapes.gd")
+const Crop := preload("res://scripts/level/bg_crop.gd")
 ## 多層視差背景：每個場景（profile）由幾層圖疊起來，遠的動得慢、近的動得快，再加一點跟著拍子亮的光點。
 ## 沒有指定場景時畫預設的城市（首頁用）。顏色取自色盤，每個音樂段落換一組。
 
@@ -66,7 +68,7 @@ func _process(delta: float) -> void:
 
 
 func _hash(i: int) -> float:
-	return fposmod(sin(i * 127.1 + 311.7) * 43758.5453, 1.0)
+	return Shapes.noise(i)
 
 
 func _draw() -> void:
@@ -90,9 +92,11 @@ func _draw() -> void:
 	if quiet:
 		top = top.darkened(0.45).lerp(Color(0.02, 0.02, 0.04), 0.55)
 		bottom = bottom.darkened(0.35).lerp(Color(0.04, 0.05, 0.08), 0.4)
-	draw_polygon(
-		PackedVector2Array([tl, tl + Vector2(size.x, 0), tl + size, tl + Vector2(0, size.y)]),
-		PackedColorArray([top, top, bottom, bottom]))
+	## 關卡的天空是不透明的整張圖，會把這層漸層完全蓋掉，就不用畫了
+	if quiet or profile == "":
+		draw_primitive(
+			PackedVector2Array([tl, tl + Vector2(size.x, 0), tl + size, tl + Vector2(0, size.y)]),
+			PackedColorArray([top, top, bottom, bottom]), PackedVector2Array())
 
 	_draw_art_layers(tl, size, center, quiet)
 	## 雨夜本身已有前後景雨絲與漣漪，通用圓形光點會使畫面過於雜亂。
@@ -104,8 +108,8 @@ func _draw() -> void:
 	## 只有上緣往下淡出（讓上方的字好讀）；不能用整條同色的長方形，邊界會變成一條看得見的陰影
 	var top_h := Vector2(0, size.y * 0.2)
 	var dark := Color(0, 0, 0, vig)
-	draw_polygon(PackedVector2Array([tl, tl + Vector2(size.x, 0), tl + Vector2(size.x, 0) + top_h, tl + top_h]),
-		PackedColorArray([dark, dark, Color(0, 0, 0, 0), Color(0, 0, 0, 0)]))
+	draw_primitive(PackedVector2Array([tl, tl + Vector2(size.x, 0), tl + Vector2(size.x, 0) + top_h, tl + top_h]),
+		PackedColorArray([dark, dark, Color(0, 0, 0, 0), Color(0, 0, 0, 0)]), PackedVector2Array())
 
 
 func _draw_art_layers(tl: Vector2, size: Vector2, center: Vector2, dim: bool) -> void:
@@ -385,10 +389,11 @@ func _draw_festival_spotlights(tl: Vector2, size: Vector2, pulse: float) -> void
 		var spread := 0.075
 		var color := Color("55dfff") if i % 2 == 0 else Color("ff5fd7")
 		var alpha := (0.018 + pulse * 0.016) if outer else (0.025 + pulse * 0.025)
-		draw_colored_polygon(PackedVector2Array([
+		var beam := Color(color, alpha)
+		draw_primitive(PackedVector2Array([
 			base,
 			base + direction.rotated(-spread) * length,
-			base + direction.rotated(spread) * length]), Color(color, alpha))
+			base + direction.rotated(spread) * length]), PackedColorArray([beam, beam, beam]), PackedVector2Array())
 
 
 func _draw_festival_notes(tl: Vector2, size: Vector2) -> void:
@@ -479,20 +484,25 @@ func _draw_rain(tl: Vector2, size: Vector2, near: bool) -> void:
 	## 風向以很慢的週期改變，雨不會像固定角度的直線貼圖。
 	var wind := 0.20 + sin(_ambient_time * 0.18) * 0.075 * motion
 	var margin := 70.0
+	## 整片雨的角度都一樣：把座標斜過來，每一滴就是一個直的長方形，引擎會併成一次畫
+	var tex := Shapes.soft_line(1.3 if near else 1.0)
+	var thick := 1.3 if near else 1.0
+	var wide := (thick + Shapes.feather(thick)) * sqrt(1.0 + wind * wind)
+	var tint := Color(0.68, 0.82, 1.0, 0.22 if near else 0.10)
+	draw_set_transform_matrix(Transform2D(Vector2(1.0, 0.0), Vector2(wind, 1.0), tl))
 	for i in count:
 		var seed := i + (1400 if near else 1200)
 		var fall_speed := (360.0 + _hash(seed + 7) * 210.0) * (1.18 if near else 0.72)
 		var drift := fall_speed * wind
 		var span_x := size.x + margin * 2.0
 		var span_y := size.y + margin * 2.0
-		var y := tl.y - margin + fposmod(_hash(seed + 17) * span_y
+		var y := -margin + fposmod(_hash(seed + 17) * span_y
 			+ _ambient_time * fall_speed * motion, span_y)
-		var x := tl.x - margin + fposmod(_hash(seed) * span_x
+		var x := -margin + fposmod(_hash(seed) * span_x
 			+ _ambient_time * drift * motion, span_x)
 		var length := (16.0 + _hash(seed + 31) * 15.0) if near else (9.0 + _hash(seed + 31) * 9.0)
-		var alpha := 0.22 if near else 0.10
-		draw_line(Vector2(x, y), Vector2(x + length * wind, y + length),
-			Color(0.68, 0.82, 1.0, alpha), 1.3 if near else 1.0, true)
+		draw_texture_rect(tex, Rect2(x - y * wind - wide * 0.5, y, wide, length), false, tint)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 func _draw_rainy_lamp_glows(tl: Vector2, size: Vector2, beat_pulse: float,
@@ -506,7 +516,7 @@ func _draw_rainy_lamp_glows(tl: Vector2, size: Vector2, beat_pulse: float,
 	for i in range(first, last):
 		var p := Vector2(i * spacing + spacing * 0.52, tl.y + size.y * 0.765)
 		for ring in 3:
-			draw_circle(p, 20.0 + ring * 14.0,
+			Shapes.dot(self, p, 20.0 + ring * 14.0,
 				Color("ffd28d", (0.040 - ring * 0.009) * breathe * dim_from_flash))
 
 
@@ -520,6 +530,9 @@ func _draw_rainy_reflections(tl: Vector2, size: Vector2, center: Vector2,
 	var first := floori((tl.x - shift) / tile_width)
 	var last := ceili((tl.x + size.x - shift) / tile_width)
 	var shimmer := _ambient_time * GameState.anim_amount()
+	var thick := maxf(1.0, scale_factor * 3.5)
+	var tex := Shapes.soft_line(thick)
+	var tall := thick + Shapes.feather(thick)
 	for tile in range(first, last):
 		for sign_x: float in [472.0, 1354.0]:
 			var offset := sign_x * scale_factor
@@ -532,9 +545,8 @@ func _draw_rainy_reflections(tl: Vector2, size: Vector2, center: Vector2,
 				var y := surface + depth * size.y * (0.010 + 0.017 * pulse)
 				var half_width := scale_factor * (17.0 - 8.0 * depth + 3.0 * sin(band * 2.4))
 				var drift := scale_factor * 4.0 * sin(band * 1.8 + shimmer)
-				draw_line(Vector2(x + drift - half_width, y), Vector2(x + drift + half_width, y),
-					Color(tint, (0.11 + 0.33 * pulse) * (1.0 - 0.65 * depth)),
-					maxf(1.0, scale_factor * 3.5), true)
+				draw_texture_rect(tex, Rect2(x + drift - half_width, y - tall * 0.5, half_width * 2.0, tall), false,
+					Color(tint, (0.11 + 0.33 * pulse) * (1.0 - 0.65 * depth)), true)
 
 
 func _draw_rainy_ripples(tl: Vector2, size: Vector2) -> void:
@@ -568,7 +580,7 @@ func _blit_cover(tex: Texture2D, tl: Vector2, size: Vector2, center: Vector2,
 	var origin := Vector2(
 		tl.x - overflow_x * 0.5 - drift,
 		tl.y - overflow_y * 0.5)
-	draw_texture_rect(tex, Rect2(origin, draw_size), false, modulate)
+	_blit(tex, origin, scale, false, tl, size, modulate)
 
 
 ## 雲層向右無限捲動；相鄰副本首尾接續，循環重置發生在畫面外。
@@ -587,12 +599,7 @@ func _blit_cover_looping(tex: Texture2D, tl: Vector2, size: Vector2,
 	var y := tl.y + (size.y - draw_size.y) * 0.5
 	var segment := 0
 	while x < tl.x + size.x:
-		if mirror and segment % 2 != 0:
-			draw_texture_rect(tex,
-				Rect2(Vector2(x, y), Vector2(-draw_size.x, draw_size.y)),
-				false, modulate)
-		else:
-			draw_texture_rect(tex, Rect2(Vector2(x, y), draw_size), false, modulate)
+		_blit(tex, Vector2(x, y), scale * scale_mult, mirror and segment % 2 != 0, tl, size, modulate)
 		x += draw_size.x
 		segment += 1
 
@@ -622,13 +629,21 @@ func _blit_parallax(tex: Texture2D, tl: Vector2, size: Vector2, center: Vector2,
 	var last := ceili((tl.x + size.x - shift) / step) + 1
 	for i in range(first, last):
 		var x := float(i) * step + shift
-		if mirror and posmod(i, 2) != 0:
-			## 奇數段水平鏡像，讓左右邊緣對上，捲動時不像被抽回
-			draw_set_transform(Vector2(x + draw_w, y), 0.0, Vector2(-1.0, 1.0))
-			draw_texture_rect(tex, Rect2(Vector2.ZERO, Vector2(draw_w, draw_h)), false, modulate)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		else:
-			draw_texture_rect(tex, Rect2(x, y, draw_w, draw_h), false, modulate)
+		## 奇數段水平鏡像，讓左右邊緣對上，捲動時不像被抽回
+		_blit(tex, Vector2(x, y), scale, mirror and posmod(i, 2) != 0, tl, size, modulate)
+
+
+## 畫一張背景圖：只畫圖上真的有東西的範圍（bg_crop.gd），整張在畫面外就跳過
+func _blit(tex: Texture2D, at: Vector2, scale: float, flip: bool, tl: Vector2, size: Vector2, modulate: Color) -> void:
+	var whole := tex.get_size()
+	var used: Rect2 = Crop.USED.get(tex.resource_path, Rect2(Vector2.ZERO, whole))
+	var left := whole.x - used.end.x if flip else used.position.x
+	var dest := Rect2(at + Vector2(left, used.position.y) * scale, used.size * scale)
+	if modulate.a <= 0.0 or not dest.intersects(Rect2(tl, size)):
+		return
+	if flip:
+		dest.size.x = -dest.size.x
+	draw_texture_rect_region(tex, dest, used, modulate, false, false)
 
 
 func _draw_motes(tl: Vector2, size: Vector2, center: Vector2, b: float, pulse: float, groove: float) -> void:
@@ -648,4 +663,4 @@ func _draw_motes(tl: Vector2, size: Vector2, center: Vector2, b: float, pulse: f
 		var y := tl.y + fposmod(_hash(i + 300) * size.y - b * (drift + _hash(i + 7) * (6.0 if quiet else 20.0)) - center.y * 0.15, size.y)
 		var r := (1.0 + _hash(i + 11) * 1.4) if quiet else (1.5 + _hash(i + 11) * 2.0 + pulse * 1.5)
 		var a := (0.12 + 0.1 * pulse) if quiet else (0.25 + 0.45 * pulse)
-		draw_circle(Vector2(x, y), r, Color(edge.lerp(Color.WHITE, 0.5), a))
+		Shapes.dot(self, Vector2(x, y), r, Color(edge.lerp(Color.WHITE, 0.5), a))

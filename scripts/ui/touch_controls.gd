@@ -1,5 +1,6 @@
 class_name TouchControls
 extends CanvasLayer
+const Shapes := preload("res://scripts/fx/shapes.gd")
 ## 手機觸控按鍵（關卡中）：一律自動前進，所以只需要兩個動作。
 ##   畫面右半邊任何地方按下＝跳（空白鍵），左半邊＝衝刺（Shift）；上方中間的圓鈕＝暫停（Esc）。
 ## 用 Input.action_press／action_release 模擬按鍵，遊戲其他地方不用改。多指同時按也可以（各指各算）。
@@ -11,6 +12,8 @@ var _view: Control
 var _held: Dictionary = {}  ## 手指編號 → 動作名稱
 var _flash: Dictionary = {"jump": 0.0, "dash": 0.0}
 var _shown: bool = false
+## 上一次畫的時候的狀態：一樣就不重畫
+var _last_sig: Array = []
 
 
 static func wanted() -> bool:
@@ -50,6 +53,11 @@ func _action_at(pos: Vector2) -> String:
 		return ["back", "restart", "confirm"][i] if i >= 0 else ""
 	if pos.distance_to(_pause_center()) <= PAUSE_R + 14.0:
 		return "back"
+	var hint: AssistHint = main.get("_assist_hint") if main else null
+	if hint:
+		var assist := hint.action_at(pos)
+		if assist != "":
+			return assist
 	return "dash" if pos.x < _view.size.x * 0.5 else "jump"
 
 
@@ -83,7 +91,11 @@ func _process(delta: float) -> void:
 		_flash[k] = maxf(0.0, float(_flash[k]) - delta * 4.0)
 	visible = _shown
 	if _shown:
-		_view.queue_redraw()
+		var main := get_tree().get_first_node_in_group("main")
+		var sig: Array = [_flash["dash"], _flash["jump"], _view.size, main != null and bool(main.get("_completed"))]
+		if sig != _last_sig:
+			_last_sig = sig
+			_view.queue_redraw()
 
 
 func _on_draw() -> void:
@@ -93,19 +105,26 @@ func _on_draw() -> void:
 	var size := _view.size
 	var r := minf(104.0, size.x * 0.11)
 	var y := size.y - r - 28.0
-	_draw_button(Vector2(r + 36.0, y), r, "衝刺", UiKit.CYAN, _flash["dash"])
-	_draw_button(Vector2(size.x - r - 36.0, y), r, "跳", UiKit.PINK, _flash["jump"])
+	var shapes := Shapes.new()
+	_add_button(shapes, Vector2(r + 36.0, y), r, UiKit.CYAN, _flash["dash"])
+	_add_button(shapes, Vector2(size.x - r - 36.0, y), r, UiKit.PINK, _flash["jump"])
 	## 暫停
 	var pc := _pause_center()
-	_view.draw_circle(pc, PAUSE_R, Color(UiKit.NIGHT, 0.55))
-	_view.draw_arc(pc, PAUSE_R, 0.0, TAU, 32, Color(UiKit.TEXT, 0.5), 2.0, true)
+	shapes.circle(pc, PAUSE_R, Color(UiKit.NIGHT, 0.55))
+	shapes.arc(pc, PAUSE_R, 0.0, TAU, 32, Color(UiKit.TEXT, 0.5), 2.0)
+	shapes.flush(_view)
 	for dx: float in [-8.0, 8.0]:
 		_view.draw_rect(Rect2(pc.x + dx - 4.0, pc.y - 14.0, 8.0, 28.0), Color(UiKit.TEXT, 0.85))
+	_label_button(Vector2(r + 36.0, y), r, "衝刺")
+	_label_button(Vector2(size.x - r - 36.0, y), r, "跳")
 
 
 ## 半透明圓鈕：平常淡淡的，按下去亮一下
-func _draw_button(c: Vector2, r: float, label: String, col: Color, flash: float) -> void:
-	_view.draw_circle(c, r, Color(col, 0.16 + 0.35 * flash))
-	_view.draw_arc(c, r, 0.0, TAU, 48, Color(col, 0.55 + 0.4 * flash), 3.0, true)
+func _add_button(shapes: Shapes, c: Vector2, r: float, col: Color, flash: float) -> void:
+	shapes.circle(c, r, Color(col, 0.16 + 0.35 * flash))
+	shapes.arc(c, r, 0.0, TAU, 48, Color(col, 0.55 + 0.4 * flash), 3.0)
+
+
+func _label_button(c: Vector2, r: float, label: String) -> void:
 	## 字放在圈的下半部（地面的高度），不會蓋到站在起點的角色
 	UiKit.text(_view, Vector2(c.x - r, c.y + r * 0.72), r * 2.0, label, 34, Color(UiKit.TEXT, 0.85), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))

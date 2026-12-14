@@ -33,6 +33,21 @@ static var _fonts: Dictionary = {}
 
 ## 回傳 UI 可用矩形（已扣掉安全邊距），單位是目前 viewport 的 UI 座標
 static func safe_rect(view_size: Vector2) -> Rect2:
+	## 每幀問好幾次系統的瀏海位置很花時間：同樣大小就用剛才的答案，半秒更新一次
+	var now := Time.get_ticks_msec()
+	if view_size != _safe_for or now - _safe_at > 500:
+		_safe_for = view_size
+		_safe_at = now
+		_safe = _measure_safe_rect(view_size)
+	return _safe
+
+
+static var _safe := Rect2()
+static var _safe_for := Vector2(-1, -1)
+static var _safe_at := 0
+
+
+static func _measure_safe_rect(view_size: Vector2) -> Rect2:
 	var pad_l := SAFE_PAD
 	var pad_t := SAFE_PAD
 	var pad_r := SAFE_PAD
