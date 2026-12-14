@@ -1,6 +1,7 @@
 class_name ComboFx
 extends Node2D
-## 連擊越高，畫面越熱鬧。三級門檻在 GameState.combo_steps（跟著這一關有幾下調整，最多 10／25／50）：
+const Shapes := preload("res://scripts/fx/shapes.gd")
+## 連擊越高，畫面越熱鬧。三級門檻在 GameState.COMBO_STEPS（20／50／100）：
 ##   每升一級，背景更亮、飄的東西更多（櫻花花瓣、音樂祭彩紙、廢墟光點、夜晚星星），小狗身後的拖尾多一條；
 ##   連擊斷掉後慢慢退回原樣。全部畫在音符和地形後面，只是畫面，不影響判定。
 ## main.gd 建立，每幀把角色的畫面位置（插值後）放進 runner。
@@ -28,6 +29,11 @@ var _tier: int = 0
 var _t: float = 0.0
 var _wave: float = 99.0
 var _trail: Trail
+## 疊亮的材質全部共用一份、一直留著：每次進關卡重新做的話，著色器也會重新編譯，
+## 剛好卡在連到 20 下、光圈放出來的那一格
+static var _add: CanvasItemMaterial
+## 進場的頭幾格先用看不見的顏色畫一次光束、光圈，讓著色器在過場時就編譯好
+var _warm: int = 3
 
 
 ## 拖尾另外一個節點：要畫在地形前面、角色後面
@@ -90,9 +96,10 @@ func _init() -> void:
 	## 在背景（-100）前面、所有關卡物件後面
 	z_index = -90
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	material = add
+	if _add == null:
+		_add = CanvasItemMaterial.new()
+		_add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = _add
 	_trail = Trail.new()
 	_trail.z_as_relative = false
 	_trail.z_index = 4
@@ -118,16 +125,22 @@ func _process(delta: float) -> void:
 	if forced_tier < 0:
 		_trail.push(runner, delta)
 	if background:
-		var lift := heat * ((0.015 if profile == "sakura_park" else 0.05) + 0.02 * Conductor.pulse(5.0) * GameState.anim_amount())
+		var lift := heat * ((0.015 if profile == "sakura_park" else 0.03) + 0.006 * Conductor.pulse(5.0) * GameState.anim_amount())
 		background.modulate = Color(1.0 + lift, 1.0 + lift, 1.0 + lift)
 	## 沒有連擊時什麼都不畫
-	visible = heat > 0.001 or _wave < WAVE_SEC
+	visible = heat > 0.001 or _wave < WAVE_SEC or _warm > 0
 	if visible:
 		queue_redraw()
 
 
 func _draw() -> void:
 	var cam := get_viewport().get_camera_2d()
+	if _warm > 0 and cam != null:
+		_warm -= 1
+		var none := Color(1, 1, 1, 0.002)
+		var at := cam.get_screen_center_position()
+		draw_primitive(PackedVector2Array([at, at + Vector2(9, 0), at + Vector2(9, 9), at + Vector2(0, 9)]), PackedColorArray([none, none, none, none]), PackedVector2Array())
+		draw_arc(at, 30.0, 0.0, TAU, 72, none, 4.0, true)
 	if cam == null or heat <= 0.001:
 		return
 	var size := get_viewport_rect().size + Vector2(80, 80)
@@ -138,7 +151,7 @@ func _draw() -> void:
 	## 地平線往上的光
 	var glow: Color = look["glow"]
 	## 白天的場景本來就亮，光少加一點才不會洗白
-	var low := Color(glow, k * (0.30 + 0.14 * pulse) * (0.45 if profile == "sakura_park" else 1.0))
+	var low := Color(glow, k * (0.22 + 0.04 * pulse) * (0.45 if profile == "sakura_park" else 1.0))
 	var h := size.y * (0.45 + 0.2 * k)
 	var bl := tl + Vector2(0, size.y)
 	draw_primitive(PackedVector2Array([bl - Vector2(0, h), bl + Vector2(size.x, -h), bl + Vector2(size.x, 0), bl]),
@@ -162,7 +175,7 @@ func _draw_beams(tl: Vector2, size: Vector2, k: float, pulse: float, look: Dicti
 		var slot: int = [2, 0, 3, 1, 5, 4][i]
 		var x := size.x * (slot + 0.5) / n
 		var col: Color = look["bits"][i % 3] if stage else look["beam"]
-		var a := on * k * ((0.34 + 0.22 * pulse) if stage else (0.22 + 0.08 * pulse)) * (0.6 if profile == "sakura_park" else 1.0)
+		var a := on * k * ((0.20 + 0.05 * pulse) if stage else (0.13 + 0.02 * pulse)) * (0.6 if profile == "sakura_park" else 1.0)
 		var from := tl + (Vector2(x, size.y) if stage else Vector2(x + size.x * 0.12, -20.0))
 		var sway := sin(_t * (0.7 if stage else 0.16) + i * 1.9) * (0.34 if stage else 0.08)
 		var dir := Vector2(sway, -1.0).normalized() if stage else Vector2(-0.42 + sway, 1.0).normalized()
@@ -176,13 +189,9 @@ func _draw_beams(tl: Vector2, size: Vector2, k: float, pulse: float, look: Dicti
 				PackedColorArray([Color(col, a), Color(col, 0.0), Color(col, 0.0), Color(col, 0.0)]), PackedVector2Array())
 
 
-static func _hash(i: int) -> float:
-	return fposmod(sin(i * 127.1 + 311.7) * 43758.5453, 1.0)
-
-
 ## 飄的東西：一個一個淡入，級數越高越多
 func _draw_bits(tl: Vector2, size: Vector2, look: Dictionary) -> void:
-	var top: int = [14, 34, 60][clampi(GameState.quality_int("detail", 2), 0, 2)]
+	var top: int = [8, 16, 26][clampi(GameState.quality_int("detail", 2), 0, 2)]
 	var motion := maxf(0.25, GameState.anim_amount())
 	var cols: Array = look["bits"]
 	var span := size + Vector2(80, 80)
@@ -190,9 +199,9 @@ func _draw_bits(tl: Vector2, size: Vector2, look: Dictionary) -> void:
 		var on := clampf(heat / 3.0 * top - i, 0.0, 1.0)
 		if on <= 0.0:
 			return
-		var a := _hash(i + 2000)
-		var b := _hash(i + 2100)
-		var c := _hash(i + 2200)
+		var a := Shapes.noise(i + 2000)
+		var b := Shapes.noise(i + 2100)
+		var c := Shapes.noise(i + 2200)
 		var col: Color = cols[i % cols.size()]
 		var vel := Vector2(-70.0 - 90.0 * c, 46.0 + 50.0 * b)
 		match profile:
@@ -214,12 +223,12 @@ func _draw_bits(tl: Vector2, size: Vector2, look: Dictionary) -> void:
 			"broken_memory", "calm_city":
 				## 一閃一閃的四角星
 				var r := (7.0 + 10.0 * c) * (0.75 + 0.25 * sin(_t * 3.0 + i * 1.7))
-				_sparkle(at, r, Color(col, on * 0.8))
+				_sparkle(at, r, Color(col, on * 0.6))
 				continue
 			_:
 				ax *= 9.0 + 8.0 * c
 				ay *= (9.0 + 8.0 * c) * 0.5
-		var cc := Color(col, on * 0.75)
+		var cc := Color(col, on * 0.55)
 		draw_primitive(PackedVector2Array([at + ax, at + ay, at - ax, at - ay]), PackedColorArray([cc, cc, cc, cc]), PackedVector2Array())
 
 

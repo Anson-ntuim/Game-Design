@@ -85,19 +85,14 @@ var goods: int = 0
 var show_fps: bool = false
 var combo: int = 0
 var max_combo: int = 0
-## 連擊三級的門檻（畫面熱鬧程度、數字顏色）：一般是 10／25／50，
-## 短的關卡打不到那麼多下，就照這一關總共幾下按比例降低（main.gd 蓋好關卡時設定）
-var combo_steps: Array[int] = [10, 25, 50]
-
-
-func set_combo_total(total: int) -> void:
-	combo_steps = [clampi(roundi(total * 0.25), 3, 10), clampi(roundi(total * 0.5), 6, 25), clampi(roundi(total * 0.8), 9, 50)]
+## 連擊三級的門檻（畫面熱鬧程度、數字顏色）：每一關都一樣
+const COMBO_STEPS: Array[int] = [20, 50, 100]
 
 
 ## 目前連擊到第幾級（0～3）
 func combo_tier() -> int:
 	var t := 0
-	for s in combo_steps:
+	for s in COMBO_STEPS:
 		if combo >= s:
 			t += 1
 	return t
@@ -121,12 +116,22 @@ var jump_taught: bool = false
 var combo_fx: bool = true
 
 
-func set_combo_fx(on: bool) -> void:
-	combo_fx = on
+## 說過「連擊特效可以關」了沒（自己去設定切過也算知道）
+var combo_hint_seen: bool = false
+
+
+func mark_combo_hint_seen() -> void:
+	combo_hint_seen = true
 	_save()
 
 
-## 輔助模式：同一段一直倒下時可以選擇跳過（main.gd、SkipPrompt）
+func set_combo_fx(on: bool) -> void:
+	combo_fx = on
+	combo_hint_seen = true
+	_save()
+
+
+## 輔助模式：隨時可以跳過這一段或回前一段（main.gd、AssistHint）
 var assist: bool = false
 
 
@@ -286,7 +291,7 @@ func _apply_audio_offset() -> void:
 
 ## 音效一開始就全部讀好，第一次響的時候不用讀檔
 func _preload_sfx() -> void:
-	for id: String in ["block", "clap", "cue", "hold", "miss", "pluck"]:
+	for id: String in ["block", "clap", "cue", "hold", "miss", "pluck", "combo1", "combo2", "combo3"]:
 		var path := SFX_DIR + id + ".wav"
 		if ResourceLoader.exists(path):
 			_sfx_cache[id] = load(path)
@@ -424,6 +429,16 @@ func reset_stats() -> void:
 func add_combo() -> void:
 	combo += 1
 	max_combo = maxi(max_combo, combo)
+
+
+## 剛好連到 20／50／100 的那一下：跟著當下旋律音往上的一串鈴聲，一級比一級長。
+## 和畫面特效同一個開關。有播就回傳 true
+func play_combo_sfx() -> bool:
+	var k := COMBO_STEPS.find(combo)
+	if k < 0 or not combo_fx:
+		return false
+	play_sfx("combo%d" % (k + 1), fposmod(next_note(), 12.0), -5.0)
+	return true
 
 
 func break_combo() -> void:
@@ -644,6 +659,7 @@ func _save() -> void:
 	cfg.set_value("settings", _quality_key(), quality)
 	cfg.set_value("settings", "resolution_cap", auto_quality.cap_index)
 	cfg.set_value("settings", "quality_locked", auto_quality.locked)
+	cfg.set_value("settings", "faster_drawing", true)
 	cfg.set_value("settings", _offset_key(), audio_offset_ms)
 	cfg.set_value("settings", _judge_key(), judge_adjust_ms)
 	cfg.set_value("settings", _offset_key() + "_done", calibration_done)
@@ -651,6 +667,7 @@ func _save() -> void:
 	cfg.set_value("settings", "jump_taught", jump_taught)
 	cfg.set_value("settings", "assist", assist)
 	cfg.set_value("settings", "combo_fx", combo_fx)
+	cfg.set_value("settings", "combo_hint_seen", combo_hint_seen)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "screen_shake", screen_shake)
@@ -691,10 +708,15 @@ func _load_records() -> void:
 	quality = clampi(int(cfg.get_value("settings", _quality_key(), default_quality)), 0, QUALITIES.size() - 1)
 	auto_quality.cap_index = clampi(int(cfg.get_value("settings", "resolution_cap", auto_quality.cap_index)), 0, AutoQuality.CAPS.size() - 1)
 	auto_quality.locked = bool(cfg.get_value("settings", "quality_locked", false))
+	## 這一版畫面省了一半的力氣：以前被自動調低的人，重新從最好的畫面開始一次（自己選過畫質的不動）
+	if not auto_quality.locked and not cfg.has_section_key("settings", "faster_drawing"):
+		quality = default_quality
+		auto_quality.cap_index = 1 if OS.has_feature("web_android") or OS.has_feature("web_ios") else 0
 	audio_offset_ms = clampf(float(cfg.get_value("settings", _offset_key(), 0.0)), AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX)
 	judge_adjust_ms = clampf(float(cfg.get_value("settings", _judge_key(), 0.0)), -ADAPT_LIMIT_MS, ADAPT_LIMIT_MS)
 	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
 	combo_fx = bool(cfg.get_value("settings", "combo_fx", true))
+	combo_hint_seen = bool(cfg.get_value("settings", "combo_hint_seen", false))
 	assist = bool(cfg.get_value("settings", "assist", false))
 	jump_taught = bool(cfg.get_value("settings", "jump_taught", false))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
@@ -763,6 +785,8 @@ func _setup_input() -> void:
 	## PS5 手把：× 跳、R2 衝刺（長音＝按住 R2，到尾端放開）
 	_add_action("jump", [], [JOY_BUTTON_A])
 	_add_action("dash", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_add_action("assist_back", [], [JOY_BUTTON_LEFT_SHOULDER])
+	_add_action("assist_skip", [], [JOY_BUTTON_RIGHT_SHOULDER])
 	_apply_keys()
 	## 選單的確定鍵固定是空白鍵和 Enter：跳改成方向鍵之類的也不會一移動就選下去
 	_add_action("ok", [KEY_SPACE], [JOY_BUTTON_A])
@@ -851,7 +875,28 @@ func key_name(action: String) -> String:
 	return String(KEYS[key][0])
 
 
+## 輔助模式的兩個鍵：Q 回前一段、E 跳過；被玩家拿去當跳或衝刺的話換下一個
+const ASSIST_KEYS := {"assist_back": [KEY_Q, KEY_Z, KEY_N], "assist_skip": [KEY_E, KEY_X, KEY_M]}
+
+
+func _assist_keycode(action: String) -> int:
+	for k: int in ASSIST_KEYS[action]:
+		if not k in game_keys.values():
+			return k
+	return ASSIST_KEYS[action][0]
+
+
+## 畫面上的鍵名；手把固定是 L1、R1（UiKit.PAD_CAPS 會把 Q、E 換掉）
+func assist_key(action: String) -> String:
+	return String(KEYS[ASSIST_KEYS[action][0] if using_pad else _assist_keycode(action)][0])
+
+
 func _apply_keys() -> void:
+	for action: String in ASSIST_KEYS:
+		for e in InputMap.action_get_events(action):
+			if e is InputEventKey:
+				InputMap.action_erase_event(action, e)
+		_add_action(action, [_assist_keycode(action)], [])
 	for action: String in game_keys:
 		for e in InputMap.action_get_events(action):
 			if e is InputEventKey:

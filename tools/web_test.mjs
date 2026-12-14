@@ -27,7 +27,7 @@ async function connect() {
 }
 const cdp = (method, params = {}) => new Promise((r) => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (e) => (await cdp("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true })).result?.value;
-const CODES = { KeyJ: [74, "j"], KeyF: [70, "f"], KeyM: [77, "m"], KeyB: [66, "b"], Space: [32, " "], Enter: [13, "Enter"], Escape: [27, "Escape"], ArrowUp: [38, "ArrowUp"], ArrowDown: [40, "ArrowDown"], ArrowLeft: [37, "ArrowLeft"], ArrowRight: [39, "ArrowRight"], KeyR: [82, "r"], KeyO: [79, "o"], F3: [114, "F3"], ShiftLeft: [16, "Shift"], Digit1: [49, "1"], Digit2: [50, "2"], Digit3: [51, "3"], Digit4: [52, "4"], Digit5: [53, "5"], Digit6: [54, "6"], Digit7: [55, "7"], Digit8: [56, "8"], Digit0: [48, "0"], Minus: [189, "-"] };
+const CODES = { KeyJ: [74, "j"], KeyF: [70, "f"], KeyM: [77, "m"], KeyB: [66, "b"], Space: [32, " "], Enter: [13, "Enter"], Escape: [27, "Escape"], ArrowUp: [38, "ArrowUp"], ArrowDown: [40, "ArrowDown"], ArrowLeft: [37, "ArrowLeft"], ArrowRight: [39, "ArrowRight"], KeyR: [82, "r"], KeyO: [79, "o"], F3: [114, "F3"], ShiftLeft: [16, "Shift"], Digit1: [49, "1"], Digit2: [50, "2"], Digit3: [51, "3"], Digit4: [52, "4"], Digit5: [53, "5"], Digit6: [54, "6"], Digit7: [55, "7"], Digit8: [56, "8"], Digit0: [48, "0"], KeyK: [75, "k"] };
 async function key(code, hold = 60) {
 	const [vk, k] = CODES[code], p = { code, key: k, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
 	await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...p }); await sleep(hold); await cdp("Input.dispatchKeyEvent", { type: "keyUp", ...p }); await sleep(120);

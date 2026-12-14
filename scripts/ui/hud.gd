@@ -1,12 +1,12 @@
 class_name Hud
 extends CanvasLayer
+const Shapes := preload("res://scripts/fx/shapes.gd")
 ## 關卡中的介面：左上是一張會轉的唱片（進度、關卡名）和連擊，右上是倒下次數，下方是節拍點，
-## 另外還有出發倒數、訊息和提示卡、轉場淡出。文字直接寫在畫面上，用深色外框和背景分開。
+## 另外還有出發倒數、訊息、轉場淡出。文字直接寫在畫面上，用深色外框和背景分開。
 ## 過關後的結算畫面在 results_screen.gd。
 
 const CONTROLS := [[["空白鍵"], "跳"], [["Shift"], "衝刺"], [["Esc"], "暫停"]]
 const PAD_CONTROLS := [[["×"], "跳"], [["R2"], "衝刺"], [["Options"], "暫停"]]
-const TIP_TIME := 3.0
 const SAKURA_ROSE := Color("e6a0b7")
 const FESTIVAL_PINK := Color("ff61d5")
 ## 左上角唱片的半徑；連擊顯示的門檻（下面的小條是離下一個門檻還有多遠）
@@ -38,11 +38,6 @@ var _fps_text: String = ""
 var _combo_pop: float = 0.0
 var _break_t: float = 0.0
 var _break_n: int = 0
-## 倒下後的提示卡：一句指令（太短、太長、太早、太晚才有）
-var _tip: String = ""
-var _tip_timer: float = 0.0
-## 提示出現後已經開始倒數了：一出發就要收掉，不能留到跑的時候擋畫面
-var _tip_counted: bool = false
 
 
 func _ready() -> void:
@@ -58,6 +53,8 @@ func _ready() -> void:
 	_live = Control.new()
 	_live.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_live.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	## 節拍點是縮得很小的圓點貼圖
+	_live.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_live)
 	_live.draw.connect(_on_live_draw)
 	var b_side := LevelData.is_b_side(GameState.level_index)
@@ -83,13 +80,6 @@ func _process(delta: float) -> void:
 	if _checkpoint_timer > 0.0:
 		_checkpoint_timer = maxf(0.0, _checkpoint_timer - delta)
 		_view.queue_redraw()
-	_tip_timer = maxf(0.0, _tip_timer - delta)
-	if _tip_timer > 0.0:
-		if start_count >= 0.0:
-			_tip_counted = true
-		elif _tip_counted:
-			_tip_timer = 0.0
-			_view.queue_redraw()
 	if GameState.deaths != _deaths_shown:
 		_deaths_shown = GameState.deaths
 		_death_bump = 1.0
@@ -116,10 +106,12 @@ func _process(delta: float) -> void:
 			_fps_time = 0.0
 			_fps_worst = 0.0
 	_break_t = maxf(0.0, _break_t - delta)
+	var hint_was := _combo_hint
+	_combo_hint = maxf(0.0, _combo_hint - delta)
 	_live.queue_redraw()
 	_update_badges()
-	var animating := _message_timer > 0.0 or _tip_timer > 0.0 \
-		or _death_bump > 0.0 or _combo_pop > 0.0 or _break_t > 0.0
+	var animating := _message_timer > 0.0 \
+		or _death_bump > 0.0 or _combo_pop > 0.0 or _break_t > 0.0 or hint_was > 0.0
 	var main := get_tree().get_first_node_in_group("main")
 	var info: Variant = main.call("hud_section_info") if main else null
 	var sig: Array = [GameState.deaths, GameState.combo, info, _fps_text, _view.size, GameState.using_pad, GameState.game_keys.hash(), results.showing()]
@@ -141,10 +133,14 @@ func show_message(text: String, duration: float = 2.0) -> void:
 	_message_duration = duration
 
 
-func show_tip(text: String) -> void:
-	_tip = text
-	_tip_timer = TIP_TIME
-	_tip_counted = false
+## 連擊數下面的小字：特效可以關（只說一次，main 決定什麼時候）
+const COMBO_HINT := "連擊特效太花的話，暫停後在設定裡可以關掉"
+const COMBO_HINT_SEC := 6.0
+var _combo_hint: float = 0.0
+
+
+func show_combo_hint() -> void:
+	_combo_hint = COMBO_HINT_SEC
 
 
 func show_checkpoint_notice() -> void:
@@ -170,12 +166,11 @@ func _warm_up_text() -> void:
 	var none := Color(1, 1, 1, 0)
 	_ink_text(Vector2.ZERO, "重生點已更新", 17, none, bold)
 	_ink_text(Vector2.ZERO, "連擊中斷　0123456789", 20, none, bold)
+	UiKit.text(_view, Vector2.ZERO, -1, COMBO_HINT, 18, none, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.3))
 	_ink_text(Vector2.ZERO, "連擊", 17, none, UiKit.font(0.4))
 	_ink_text(Vector2.ZERO, "0123456789", 78, none, UiKit.display_font(700))
 	_ink_text(Vector2.ZERO, "0123456789", 30, none, UiKit.display_font(600))
 	_ink_text(Vector2.ZERO, "0123456789 /", 18, none, UiKit.display_font(500))
-	UiKit.bold_text(_view, Vector2.ZERO, -1, "太早晚了", 42, none, none)
-	UiKit.text(_view, Vector2.ZERO, -1, "音符衝刺環起跳早晚一點按", 19, none, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.25))
 
 
 func _on_view_draw() -> void:
@@ -197,8 +192,6 @@ func _on_view_draw() -> void:
 			UiKit.key_hints(_view, safe.position.x, safe.end.y - 28, PAD_CONTROLS if GameState.using_pad else CONTROLS, UiKit.LINE, 0.9, HORIZONTAL_ALIGNMENT_LEFT, 13)
 		if _message_timer > 0.0:
 			_draw_message(size, edge)
-		if _tip_timer > 0.0:
-			_draw_tip(safe)
 
 	if GameState.show_fps and _fps_text != "":
 		var fw := UiKit.width_of(_fps_text, 14) + 24.0
@@ -285,7 +278,7 @@ func _draw_stats(safe: Rect2) -> void:
 	_view.draw_set_transform(Vector2.ZERO)
 
 
-## 唱片下面：連擊數（2 連擊以上才出現）。每升一級換一個顏色（黃、粉、藍，GameState.combo_steps）；放左邊才不會蓋到右邊飛過來的音符
+## 唱片下面：連擊數（2 連擊以上才出現）。每升一級換一個顏色（黃、粉、藍，GameState.COMBO_STEPS）；放左邊才不會蓋到右邊飛過來的音符
 func _draw_combo(safe: Rect2) -> void:
 	var c := GameState.combo
 	var x := safe.position.x + 10.0
@@ -303,7 +296,7 @@ func _draw_combo(safe: Rect2) -> void:
 		_ink_text(Vector2(x, y + 27), "連擊", 17, UiKit.TEXT, UiKit.font(0.4))
 		var done := 1.0
 		var from := 0
-		for step in GameState.combo_steps:
+		for step in GameState.COMBO_STEPS:
 			if c < step:
 				done = inverse_lerp(float(from), float(step), float(c))
 				break
@@ -315,6 +308,12 @@ func _draw_combo(safe: Rect2) -> void:
 	elif _break_t > 0.0:
 		var a := clampf(_break_t / 0.4, 0.0, 1.0)
 		_ink_text(Vector2(x, y - 20.0 + (0.9 - _break_t) * 20.0), "連擊中斷　%d" % _break_n, 20, Color(UiKit.PINK, a), UiKit.font(0.5))
+	if _combo_hint > 0.0:
+		var on := clampf(minf(_combo_hint, COMBO_HINT_SEC - _combo_hint) / 0.35, 0.0, 1.0)
+		var hf := UiKit.font(0.3)
+		var r := Rect2(x - 4.0, y + 40.0, UiKit.width_of(COMBO_HINT, 18, hf) + 28.0, 38.0)
+		_round_rect(r, Color(UiKit.NIGHT, 0.72 * on), 12)
+		UiKit.text(_view, Vector2(r.position.x + 14.0, r.get_center().y + 6.5), -1, COMBO_HINT, 18, Color(UiKit.TEXT, on), HORIZONTAL_ALIGNMENT_LEFT, hf)
 
 
 ## 膠囊外框每幀畫好幾次：共用一個 StyleBoxFlat（draw_style_box 當下就把形狀畫進去，改參數不影響畫過的），不要每次 new
@@ -363,23 +362,6 @@ func _draw_message(size: Vector2, edge: Color) -> void:
 		_view.draw_circle(Vector2(x0 + side * (120.0 * spread + 8.0), c.y), 4.0, Color(edge, a))
 
 
-## 倒下後的提示：半透明深色小卡，在節拍點上方；倒數最後一拍淡出，出發時已經不見
-func _draw_tip(safe: Rect2) -> void:
-	var t := TIP_TIME - _tip_timer
-	var a := minf(1.0, _tip_timer * 2.0) * minf(1.0, t * 4.0)
-	if start_count >= 0.0:
-		a *= clampf(start_count - 0.1, 0.0, 1.0)
-	var rise := 16.0 * (1.0 - ease(minf(1.0, t * 4.0), -2.0))
-	var bold := UiKit.font(0.25)
-	var w := 56.0 + UiKit.width_of(_tip, 19, bold) + 24.0
-	var box := Rect2(safe.get_center().x - w * 0.5, safe.end.y - 112.0 + rise, w, 52.0)
-	_round_rect(box, Color(UiKit.NIGHT, 0.62 * a), 12)
-	var c := box.position + Vector2(31, 26)
-	_view.draw_arc(c, 10.5, 0.0, TAU, 32, Color(UiKit.MUTED, a), 2.5, true)
-	_view.draw_polyline(PackedVector2Array([c + Vector2(0, -6), c, c + Vector2(4.5, 3)]), Color(UiKit.MUTED, a), 2.5, true)
-	UiKit.text(_view, Vector2(box.position.x + 56.0, box.position.y + 33.0), -1, _tip, 19, Color(UiKit.TEXT, 0.9 * a), HORIZONTAL_ALIGNMENT_LEFT, bold)
-
-
 ## 重生、開場時站著倒數：還有幾拍出發（-1 = 沒有在數）
 var start_count: float = -1.0
 
@@ -404,4 +386,4 @@ func _draw_beat_bar(safe: Rect2) -> void:
 		if on:
 			## 當拍的點外面擴一圈
 			_live.draw_arc(Vector2(x, c.y), 8.0 + 14.0 * (1.0 - p), 0.0, TAU, 24, Color(col, 0.7 * p), 2.5, true)
-		_live.draw_circle(Vector2(x, c.y), (7.0 + 4.0 * p) if on else 4.5, Color(col, 0.95 if on else 0.3))
+		Shapes.dot(_live, Vector2(x, c.y), (7.0 + 4.0 * p) if on else 4.5, Color(col, 0.95 if on else 0.3))

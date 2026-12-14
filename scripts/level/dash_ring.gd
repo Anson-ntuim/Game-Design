@@ -1,5 +1,6 @@
 class_name DashRing
 extends Area2D
+const Shapes := preload("res://scripts/fx/shapes.gd")
 ## 衝刺環：只在節奏型的 x 拍亮起。在亮起的那一拍按衝刺、並在這次衝刺中穿過它，
 ## 衝刺冷卻會立刻清零、空中衝刺補回，衝刺結束時還會往上輕彈維持高度。
 ## 關卡上有兩種寫法，不要鎖死成「穿環後一定再衝」：
@@ -113,7 +114,7 @@ func _draw() -> void:
 		var t := 1.0 - until
 		draw_arc(Vector2.ZERO, lerpf(RADIUS * 3.0, RADIUS, t * t), 0.0, TAU, 48, Color(COLOR, 0.25 + 0.6 * t), 2.5, true)
 	if lit:
-		draw_circle(Vector2.ZERO, RADIUS + 8.0, Color(COLOR, 0.2))
+		Shapes.dot(self, Vector2.ZERO, RADIUS + 8.0, Color(COLOR, 0.2))
 	## 亮著原色、沒亮變暗、用過變灰半透明
 	var tint := Color(1, 1, 1, 1) if lit else Color(0.5, 0.55, 0.65, 0.7)
 	if used:

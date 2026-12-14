@@ -58,7 +58,6 @@ func _ready() -> void:
 	player = Player.new()
 	player.position = spawn_point
 	player.kill_y = level_size.y + 120.0
-	player.ring_align = bool(info.get("ring_align", false))
 	add_child(player)
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
@@ -83,11 +82,6 @@ func _ready() -> void:
 	camera.make_current()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 
-	## 連擊特效：先數這一關總共有幾下（長音按下和放開各算一下）
-	var total := 0
-	for c in get_children():
-		total += 2 if c is DashRail else int(c is RhythmOrb or c is DashRing or c is SwingRope)
-	GameState.set_combo_total(total)
 	_combo_fx = ComboFx.new()
 	_combo_fx.profile = bg.profile
 	_combo_fx.background = bg
@@ -97,6 +91,8 @@ func _ready() -> void:
 	hud.player = player
 	add_child(hud)
 	add_child(TouchControls.new())
+	_assist_hint = AssistHint.new()
+	add_child(_assist_hint)
 
 	GameState.reset_stats()
 	Conductor.set_track(String(info["music"]))
@@ -161,6 +157,7 @@ func _process(delta: float) -> void:
 	## 轉場中不收按鍵
 	if SceneWipe.busy():
 		return
+	_update_assist()
 
 	var quality_step := 0
 	if Input.is_action_just_pressed("quality_down"):
@@ -226,12 +223,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	## 數字鍵換關是開發用的，正式版玩家誤按會直接離開這一關
 	if not OS.is_debug_build():
 		return
-	## 測試用：0 直接看結尾，- 把連擊加滿
+	## 測試用：0 直接看結尾，K 把連擊加到下一個門檻前一下（再按對一下就會升級），最後直接到 100
 	if key.physical_keycode == KEY_0:
 		get_tree().change_scene_to_file(ENDING_SCENE)
 		return
-	if key.physical_keycode == KEY_MINUS:
-		GameState.combo = 99
+	if key.physical_keycode == KEY_K:
+		for n: int in [19, 49, 99, 100]:
+			if GameState.combo < n:
+				GameState.combo = n
+				break
 		return
 	var idx := key.physical_keycode - KEY_1
 	if idx >= 0 and idx < LevelData.menu_levels().size():
@@ -266,7 +266,11 @@ func _notification(what: int) -> void:
 			and what != NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		return
 	if is_inside_tree() and player and not _completed and not get_tree().paused and not SceneWipe.busy():
-		_open_pause()
+		## 關卡還在建的時候不能馬上掛選單（掛不上去，遊戲會卡在暫停）：等建完
+		if is_node_ready():
+			_open_pause()
+		else:
+			_open_pause.call_deferred()
 
 
 var _countdown: ResumeCountdown = null
@@ -312,7 +316,7 @@ func _on_pause_chosen(action: String) -> void:
 		return
 	_close_pause()
 	if action == "跳過這一段" and not player.control_locked:
-		_skip_section(player.global_position.x)
+		_skip_section()
 	if action == "重跑這一段":
 		if not player.control_locked:
 			## 連擊也重新算，不然反覆重跑同一段連擊會一直加上去
@@ -351,10 +355,12 @@ func _drop_hits_after(x: float) -> void:
 func hit_feedback(at: Vector2, grade: String, dir: Vector2, tint: Color = Color(1.0, 0.78, 0.35)) -> void:
 	HitFx.spawn(self, at, "burst", grade, tint)
 	GameState.add_combo()
+	var milestone := GameState.play_combo_sfx()
 	_hits.append({"x": at.x, "perfect": grade == "perfect"})
 	if grade == "perfect":
 		GameState.perfects += 1
-		GameState.play_sfx("pluck", GameState.next_note() + 24.0, -12.0)
+		if not milestone:
+			GameState.play_sfx("pluck", GameState.next_note() + 24.0, -12.0)
 		player.flash(0.12)
 	else:
 		GameState.goods += 1
@@ -374,81 +380,107 @@ func _on_player_died() -> void:
 	GameState.break_combo()
 	GameState.deaths += 1
 	hud.fade(0.9)
-	var section := 0
-	for i in _hints.size():
-		if player.death_pos.x >= float(_hints[i]["from"]):
-			section = i
-	var tip := {}
-	## 太早、太晚只在第 1～4 關的本關說明；B side 和第 5 關不說
-	var coach := LevelData.level_code(GameState.level_index) in ["1", "2", "3", "4"]
-	if coach:
-		tip = DeathCoach.advise(player, _plans[section] if section < _plans.size() else [])
-	if not tip.is_empty():
-		hud.show_message(String(tip["title"]), 1.4)
-		hud.show_tip(String(tip["detail"]))
+	_count_section_death()
 	GameState.save_adapt()
 	var tw := create_tween()
 	tw.tween_interval(0.4)
 	tw.tween_callback(func() -> void:
 		## 已經被別的地方放回去（例如按了重跑這一段）就不要再拉回倒下的地方
-		if player.control_locked and not _ask_skip():
+		if player.control_locked:
 			_respawn_in_section(player.death_pos.x))
 
 
 # ---------------------------------------------------------------- 輔助模式
-## 同一段倒下幾次會問：開著輔助模式是 ASK_AT 次（之後每多 ASK_AGAIN 次再問）；
-## 沒開的話 OFFER_AT 次時問一次要不要開，這一關就不再問
-const ASK_AT := 3
-const ASK_AGAIN := 2
+## 開著輔助模式：角落一直有提示，隨時按鍵跳過這一段或回前一段（AssistHint）。
+## 沒開的話，同一段倒下 OFFER_AT 次時在同一個角落問要不要開，離開那一段就收掉，這一關不再問
 const OFFER_AT := 6
+var _assist_hint: AssistHint
 var _section_deaths: Dictionary = {}
+var _offer_section: int = -1
 var _offered: bool = false
-## 這一趟跳過了幾段
-var _skipped: int = 0
+## 這一趟跳過了哪幾段
+var _skipped: Dictionary = {}
+## 上一次被放到第幾段的起點、站在哪裡：起點在這一段的範圍外面一點，只看位置會算成前一段
+var _stand_section: int = -1
+var _stand_x: float = 0.0
 
 
-func _ask_skip() -> bool:
-	var j := _sync.section_for_death(player.death_pos.x)
-	if j < 0 or not GameState.demo_popups:
-		return false
-	var n := int(_section_deaths.get(j, 0)) + 1
-	_section_deaths[j] = n
-	if GameState.assist:
-		if n < ASK_AT or (n - ASK_AT) % ASK_AGAIN != 0:
-			return false
-	elif _offered or n < OFFER_AT:
-		return false
-	var ask := SkipPrompt.new()
-	ask.deaths = n
-	ask.offer = not GameState.assist
-	_offered = true
-	add_child(ask)
-	get_tree().paused = true
-	Conductor.set_paused(true)
-	ask.answered.connect(func(skip: bool) -> void:
-		ask.queue_free()
-		get_tree().paused = false
-		Conductor.set_paused(false)
+func _current_section() -> int:
+	var x := player.death_pos.x if player.control_locked else player.global_position.x
+	if _stand_section >= 0 and absf(x - _stand_x) < SectionSync.RUN_PX_PER_BEAT:
+		return _stand_section
+	return _sync.section_for_death(x)
+
+
+func _count_section_death() -> void:
+	var j := _current_section()
+	if j < 0 or GameState.assist or _offered or not GameState.demo_popups:
+		return
+	_section_deaths[j] = int(_section_deaths.get(j, 0)) + 1
+	if int(_section_deaths[j]) >= OFFER_AT:
+		_offered = true
+		_offer_section = j
+		GameState.play_sfx("pluck", 4.0, -8.0)
+
+
+func _update_assist() -> void:
+	if _offer_section >= 0 and (GameState.assist or _current_section() > _offer_section):
+		_offer_section = -1
+	if _completed or _sync.sections.is_empty():
+		_assist_hint.set_mode(AssistHint.Mode.OFF)
+		return
+	_assist_hint.set_mode(AssistHint.Mode.ON if GameState.assist else
+		(AssistHint.Mode.OFFER if _offer_section >= 0 else AssistHint.Mode.OFF))
+	if _assist_hint.mode == AssistHint.Mode.OFF or get_tree().paused or SceneWipe.busy():
+		return
+	var skip := Input.is_action_just_pressed("assist_skip")
+	if not skip and not Input.is_action_just_pressed("assist_back"):
+		return
+	if not GameState.assist:
 		if skip:
-			if not GameState.assist:
-				GameState.set_assist(true)
-			_skip_section(player.death_pos.x)
-		else:
-			_respawn_in_section(player.death_pos.x))
-	return true
+			GameState.play_sfx("pluck", 12.0, -6.0)
+			GameState.set_assist(true)
+		return
+	_assist_hint.flash()
+	GameState.play_sfx("pluck", 12.0 if skip else 5.0, -6.0)
+	if skip:
+		_skip_section()
+	else:
+		var j := _current_section()
+		_hop_to(j, maxi(j - 1, 0), -1)
 
 
-## 跳過 at_x 所在的這一段：站到下一段的起點；已經是最後一段就站到終點前面
-func _skip_section(at_x: float) -> void:
-	_skipped += 1
+## 跳過現在這一段：站到下一段的起點；已經是最後一段就站到終點前面
+func _skip_section() -> void:
+	var j := _current_section()
+	if j < 0 or j >= _sync.sections.size():
+		return
+	_skipped[j] = true
+	_hop_to(j, j + 1, 1)
+
+
+## 轉場打開之後才開始倒數：多等這麼多拍
+const HOP_WAIT := 2.0
+
+
+## 跳段轉場：蓋住畫面時才把角色放過去；這段時間角色停在原地，不會掉下去
+func _hop_to(from: int, to: int, dir: int) -> void:
 	GameState.break_combo()
-	var j := _sync.section_for_death(at_x)
-	if j + 1 < _sync.sections.size():
-		_respawn_at_section(j + 1)
+	player.control_locked = true
+	SceneWipe.to_section(self, GameState.level_index, maxi(from, 0), to, _sync.sections.size(), dir, func() -> void:
+		if is_inside_tree() and not _completed:
+			_place_at(to))
+
+
+func _place_at(j: int) -> void:
+	if j < _sync.sections.size():
+		_respawn_at_section(j, HOP_WAIT)
 		return
 	var goal := get_tree().get_first_node_in_group("goal") as Node2D
 	_do_respawn(LevelBuilder._stand_at(goal.position - Vector2(GOAL_RUN_UP, 0)))
-	_sync.restart()
+	_stand_section = j
+	_stand_x = player.global_position.x
+	_sync.restart(HOP_WAIT)
 
 
 const GOAL_RUN_UP := 180.0
@@ -483,12 +515,14 @@ func _respawn_in_section(at_x: float) -> void:
 	_respawn_at_section(j)
 
 
-func _respawn_at_section(j: int) -> void:
+func _respawn_at_section(j: int, extra_beats: float = 0.0) -> void:
 	var sec: Dictionary = _sync.sections[j]
 	var hi := int(sec["hint"])
 	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
 	_do_respawn(Vector2(float(sec["x_target"]) - SectionSync.RUN_PX_PER_BEAT, stand.y))
-	_sync.restart()
+	_stand_section = j
+	_stand_x = player.global_position.x
+	_sync.restart(extra_beats)
 
 
 func _on_checkpoint_activated(cp: Checkpoint) -> void:
@@ -497,6 +531,10 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 			other.active = false
 	hud.show_checkpoint_notice()
 	GameState.play_sfx("cue", 4.0, -16.0)
+	## 看過連擊特效之後，到下一個重生點（剛好喘口氣）說一次可以關掉，以後不再說
+	if GameState.combo_fx and not GameState.combo_hint_seen and GameState.demo_popups and GameState.max_combo >= GameState.COMBO_STEPS[0]:
+		GameState.mark_combo_hint_seen()
+		hud.show_combo_hint()
 
 
 func _on_goal_reached() -> void:
@@ -505,7 +543,7 @@ func _on_goal_reached() -> void:
 	var before := LevelData.menu_levels()
 	var new_record := false
 	var place := -1
-	if _skipped > 0:
+	if not _skipped.is_empty():
 		GameState.record_assisted(GameState.level_index)
 	else:
 		new_record = GameState.record_clear(GameState.level_index, _level_time, GameState.deaths,
@@ -522,7 +560,7 @@ func _on_goal_reached() -> void:
 		"has_next": LevelData.next_level(GameState.level_index) >= 0,
 		"unlocked": _unlock_text(before),
 		"place": place,
-		"skipped": _skipped,
+		"skipped": _skipped.size(),
 	})
 
 
@@ -546,13 +584,16 @@ func sync_target_beat_at(from: float) -> float:
 ## 停的距離是畫面外 900 px，角色碰得到、聽得到之前早就恢復了。
 const CULL_MARGIN := 900.0
 var _cullable: Array[Node2D] = []
+var _cull_x: float = INF
+var _cull_half: float = 0.0
 
 
 func _collect_cullable() -> void:
 	_cullable.clear()
+	_cull_x = INF
 	for c in get_children():
 		if c is RhythmOrb or c is DashRing or c is DashRail or c is SwingRope or c is Checkpoint \
-				or c is BeatPlatform or c is PatternPlatform or c is PatternSpike:
+				or c is BeatPlatform or c is PatternPlatform or c is PatternSpike or c is Goal:
 			_cullable.append(c as Node2D)
 
 
@@ -561,6 +602,11 @@ func _cull_offscreen() -> void:
 		return
 	var half := get_viewport_rect().size.x * 0.5 / camera.zoom.x + CULL_MARGIN
 	var cx := camera.get_screen_center_position().x
+	## 鏡頭移動不到 60 px 結果不會變（外面還留了 900 px），不用每幀把整關掃一遍
+	if absf(cx - _cull_x) < 60.0 and is_equal_approx(half, _cull_half):
+		return
+	_cull_x = cx
+	_cull_half = half
 	for n in _cullable:
 		if is_instance_valid(n):
 			var near := absf(n.global_position.x - cx) < half
@@ -584,7 +630,8 @@ func _warm_up_effects() -> void:
 		var fx := HitFx.new()
 		fx.grade = grade
 		fx.position = spawn_point
-		fx.modulate.a = 0.0
+		## 全透明的東西引擎會直接跳過，等於沒預熱：留一點點看不出來的不透明度
+		fx.modulate.a = 0.01
 		add_child(fx)
 
 

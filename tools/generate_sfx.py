@@ -157,3 +157,28 @@ def hush(t):
 write("hush", render(0.25, hush))
 
 
+
+
+# 連擊到 20、50、100 的那一下：一級比一級長。音高是基準音往上疊五度、八度（不用三度，大小調都合得上），
+# 遊戲中用 pitch_scale 移到當下的旋律音；基準音同 pluck（A4）。
+def bell_fn(freq, decay):
+    def fn(t):
+        x = 2 * math.pi * freq * t
+        tone = math.sin(x) + 0.35 * math.sin(2.0 * x) * math.exp(-t * 6) + 0.22 * math.sin(2.76 * x) * math.exp(-t * 14)
+        return tone * min(1.0, t * 500) * math.exp(-t * decay)
+    return fn
+
+
+def combo_up(steps, gap, decay, tail):
+    return mix(*[delay([x * (0.75 + 0.25 * i / len(steps)) for x in render(tail, bell_fn(midi(69 + n), decay))], i * gap)
+                 for i, n in enumerate(steps)])
+
+
+def sparkle(dur, count):
+    grains = [delay(render(0.25, bell_fn(midi(69 + random.choice([24, 31, 36])), 16.0)), random.uniform(0.15, dur)) for _ in range(count)]
+    return [x * 0.16 for x in mix(*grains)]
+
+
+write("combo1", combo_up([0, 12], 0.06, 7.0, 0.6))
+write("combo2", combo_up([0, 7, 12, 19], 0.055, 6.0, 0.7))
+write("combo3", mix(combo_up([0, 7, 12, 19, 24], 0.055, 4.0, 1.1), sparkle(0.8, 14)))
