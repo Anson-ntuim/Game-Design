@@ -3,7 +3,7 @@ extends Node2D
 ## 每段第一下的起跳點：地上一條會跟著拍子亮的黃線，上面兩個往上的箭頭。
 ## 角色跑過去就淡掉，倒下重生回到前面時再亮起來。
 
-const HALF_W := 30.0
+const HALF_W := 16.0
 
 var player: Node2D
 
@@ -23,7 +23,7 @@ func _draw() -> void:
 	var glow := UiKit.YELLOW
 	## 地上的光：外面淡、裡面亮
 	for i in 3:
-		var w := HALF_W + 10.0 - i * 5.0 + pulse * 6.0
+		var w := HALF_W + 6.0 - i * 3.0 + pulse * 4.0
 		var h := 9.0 - i * 2.5
 		var c := glow
 		c.a = (0.12 + 0.18 * i) * (0.7 + 0.3 * pulse)
