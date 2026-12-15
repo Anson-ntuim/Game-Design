@@ -18,12 +18,16 @@ var checkpoints: Array[Checkpoint] = []
 ## 各段落的重生點
 var section_spawns: Array[Vector2] = []
 var _host: Node2D
+var _grid: Array[String] = []
+var _patterns: Dictionary = {}
 
 
 func build(host: Node2D, level: int) -> void:
 	_host = host
 	var data := LevelData.build(level)
 	var grid: Array[String] = data["grid"]
+	_grid = grid
+	_patterns = data["patterns"]
 	hints = data["hints"]
 	plans = data["plans"]
 	path = data["path"]
@@ -163,3 +167,21 @@ static func _first_tile(grid: Array[String], x0: int, x1: int, chars: String) ->
 			if grid[y][x] in chars:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
+
+
+## 起跳點記號站得上去的格子：實心地形、節奏型平台（節拍平台 A 上面通常是從空中衝過去，不算）
+func _standable(c: String) -> bool:
+	return c == "#" or c == "%" or String((_patterns.get(c, {}) as Dictionary).get("kind", "")) == "platform"
+
+
+## x0～x1 之間最高的地面頂端（起跳點記號用）；沒有地面回傳 NAN
+func ground_top(x0: float, x1: float) -> float:
+	var best := NAN
+	for col in range(maxi(0, int(x0 / TILE)), int(x1 / TILE) + 1):
+		for row in _grid.size():
+			if col < _grid[row].length() and _standable(_grid[row][col]) \
+					and (row == 0 or col >= _grid[row - 1].length() or not _standable(_grid[row - 1][col])):
+				if is_nan(best) or row * TILE < best:
+					best = row * TILE
+				break
+	return best

@@ -601,17 +601,21 @@ func _place_at(j: int) -> void:
 const GOAL_RUN_UP := 180.0
 
 
-## 每段第一下的起跳點畫個記號（站的高度用這一段的重生點）。跳起來下一下不是踩平台（音符、衝刺環、長音、鞦韆）才畫
+## 從地上起跳、下一下不是踩平台（音符、衝刺環、長音、鞦韆）的地方畫個起跳記號
 func _add_takeoff_marks() -> void:
-	for i in _plans.size():
-		var plan: Array = _plans[i]
-		if plan.size() < 2 or i >= _section_spawns.size() or String(plan[1]["act"]) == "L":
-			continue
-		var mark := TakeoffMark.new()
-		mark.player = player
-		mark.position = Vector2(float(plan[0]["x"]), _section_spawns[i].y + Player.BODY_SIZE.y * 0.5 + 2.0)
-		add_child(mark)
-		move_child(mark, player.get_index())
+	for plan: Array in _plans:
+		for k in plan.size() - 1:
+			if String(plan[k]["act"]) != "L" or String(plan[k + 1]["act"]) in ["L", "-"]:
+				continue
+			var x := float(plan[k]["x"])
+			var top := _built.ground_top(x - 24.0, x)
+			if is_nan(top):
+				continue
+			var mark := TakeoffMark.new()
+			mark.player = player
+			mark.position = Vector2(x, top + 2.0)
+			add_child(mark)
+			move_child(mark, player.get_index())
 
 
 ## HUD 用：目前段落在「有連招的段落」裡是第幾段、共幾段
