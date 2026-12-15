@@ -68,6 +68,13 @@ func _ready() -> void:
 			cp.free()
 		_checkpoints.clear()
 		_built.checkpoints.clear()
+	## 第一關（教學關）的第一張長椅：浮一個「存檔點」小牌子，經過時上方說明長椅＝存檔點（不暫停）
+	elif GameState.level_index == 0 and GameState.demo_popups and not _checkpoints.is_empty():
+		var first := _checkpoints[0]
+		for cp in _checkpoints:
+			if cp.position.x < first.position.x:
+				first = cp
+		first.teach = true
 	_collect_cullable()
 	_warm_up_effects()
 	bg.profile = String(info.get("background_profile", ""))
@@ -790,7 +797,10 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 	for other in _checkpoints:
 		if other != cp:
 			other.active = false
-	hud.show_checkpoint_notice()
+	if cp.teach:
+		hud.show_bench_lesson()
+	else:
+		hud.show_checkpoint_notice()
 	GameState.play_sfx("cue", 4.0, -16.0)
 	## 看過連擊特效之後，到下一個重生點（剛好喘口氣）說一次可以關掉，以後不再說
 	if GameState.combo_fx and not GameState.combo_hint_seen and GameState.demo_popups and GameState.max_combo >= GameState.COMBO_STEPS[0]:

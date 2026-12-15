@@ -1,11 +1,16 @@
 class_name Checkpoint
 extends Area2D
 const Shapes := preload("res://scripts/fx/shapes.gd")
-## 重生點（畫成一張長椅）：經過就記下來，倒下後從這一段的開頭重跑。
+## 存檔點（畫成一張長椅）：長椅都放在兩段之間的平地上，經過就存檔，
+## 之後倒下會回到下一段的開頭（就在這張長椅後面一點，下一個動作的前一拍）重跑。
 
 signal activated(checkpoint: Checkpoint)
 
 var active: bool = false
+## 第一關第一張長椅：上面浮一個「存檔點」小牌子（main.gd 設定），經過後淡掉
+var teach: bool = false
+var _tag_alpha: float = 1.0
+const TAG_TEXT := "存檔點"
 
 
 func setup(feet_pos: Vector2) -> void:
@@ -27,7 +32,9 @@ func _ready() -> void:
 	add_child(shape)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if teach and active:
+		_tag_alpha = move_toward(_tag_alpha, 0.0, delta * 2.5)
 	queue_redraw()
 
 
@@ -50,3 +57,25 @@ func _draw() -> void:
 	var w := 62.0
 	var h := w * float(BENCH_TEX.get_height()) / float(BENCH_TEX.get_width())
 	draw_texture_rect(BENCH_TEX, Rect2(-w * 0.5, -h, w, h), false)
+	if teach and _tag_alpha > 0.0:
+		_draw_tag(h)
+
+
+## 長椅上方的小牌子：深底黃框黃字，下面一個小三角指著長椅，跟著拍子輕輕上下晃
+func _draw_tag(bench_h: float) -> void:
+	var a := _tag_alpha
+	var f := UiKit.font(0.5)
+	var fs := 20
+	var w := UiKit.width_of(TAG_TEXT, fs, f) + 30.0
+	var bob := -4.0 * Conductor.pulse(4.0)
+	var r := Rect2(-w * 0.5, -bench_h - 66.0 + bob, w, 38.0)
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(14)
+	st.bg_color = Color(UiKit.NIGHT, 0.8 * a)
+	st.set_border_width_all(2)
+	st.border_color = Color(UiKit.YELLOW, a)
+	draw_style_box(st, r)
+	var tip := Vector2(0, r.end.y + 10.0)
+	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-8, -10), tip + Vector2(8, -10)]), Color(UiKit.YELLOW, a))
+	UiKit.text(self, Vector2(r.position.x, r.position.y + 26.0), w, TAG_TEXT, fs, Color(UiKit.YELLOW, a), HORIZONTAL_ALIGNMENT_CENTER, f)

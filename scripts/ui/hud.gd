@@ -84,6 +84,9 @@ func _process(delta: float) -> void:
 	if _checkpoint_timer > 0.0:
 		_checkpoint_timer = maxf(0.0, _checkpoint_timer - delta)
 		_view.queue_redraw()
+	if _lesson_t > 0.0:
+		_lesson_t = maxf(0.0, _lesson_t - delta)
+		_view.queue_redraw()
 	if _fall_count() != _deaths_shown:
 		_deaths_shown = _fall_count()
 		_death_bump = 1.0
@@ -156,6 +159,20 @@ func show_checkpoint_notice() -> void:
 	_view.queue_redraw()
 
 
+## 第一關第一次經過長椅：上方中間滑出一條說明（不暫停），左上的打勾也留久一點
+const BENCH_TITLE := "長椅＝存檔點"
+const BENCH_BODY := "經過就存檔，之後倒下會從這裡重新出發"
+const BENCH_LESSON_SEC := 4.5
+const BENCH_TEX := preload("res://assets/ui/bench.png")
+var _lesson_t: float = 0.0
+
+
+func show_bench_lesson() -> void:
+	_lesson_t = BENCH_LESSON_SEC
+	_checkpoint_timer = BENCH_LESSON_SEC
+	_view.queue_redraw()
+
+
 func fade(duration: float) -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "_fade", 1.0, duration * 0.4)
@@ -163,7 +180,7 @@ func fade(duration: float) -> void:
 	tw.tween_property(self, "_fade", 0.0, duration * 0.4)
 
 
-## 字第一次出現時，引擎要當場算字形、上傳貼圖：全螢幕量到「重生點已更新」那一幀多花 11 ms，剛好掉一幀。
+## 字第一次出現時，引擎要當場算字形、上傳貼圖：全螢幕量到「已存檔」那一幀多花 11 ms，剛好掉一幀。
 ## 所以進場第一次重畫時，把跑到一半才會跳出來的字先用全透明畫一遍
 var _text_warm := false
 
@@ -174,7 +191,10 @@ func _warm_up_text() -> void:
 	var none := Color(1, 1, 1, 0)
 	var touch := TouchControls.wanted()
 	var small := 24 if touch else 17
-	_ink_text(Vector2.ZERO, "重生點已更新", small, none, bold)
+	_ink_text(Vector2.ZERO, "已存檔", small, none, bold)
+	if GameState.level_index == 0:
+		UiKit.text(_view, Vector2.ZERO, -1, BENCH_TITLE, 30 if touch else 22, none, HORIZONTAL_ALIGNMENT_LEFT, bold)
+		UiKit.text(_view, Vector2.ZERO, -1, BENCH_BODY, 24 if touch else 17, none, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.3))
 	_ink_text(Vector2.ZERO, "連擊中斷　0123456789", 26 if touch else 20, none, bold)
 	UiKit.text(_view, Vector2.ZERO, -1, COMBO_HINT, 24 if touch else 18, none, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.3))
 	_ink_text(Vector2.ZERO, "連擊", small, none, UiKit.font(0.4))
@@ -202,6 +222,8 @@ func _on_view_draw() -> void:
 			UiKit.key_hints(_view, safe.position.x, safe.end.y - 28, PAD_CONTROLS if GameState.using_pad else CONTROLS, UiKit.LINE, 0.9, HORIZONTAL_ALIGNMENT_LEFT, 13)
 		if _message_timer > 0.0:
 			_draw_message(size, edge)
+		if _lesson_t > 0.0:
+			_draw_bench_lesson(safe)
 
 	if GameState.show_fps and _fps_text != "":
 		var fw := UiKit.width_of(_fps_text, 14) + 24.0
@@ -278,14 +300,14 @@ func _draw_progress(safe: Rect2) -> void:
 		_draw_tick(p + Vector2(2, 21), alpha, 17, 1.0)
 
 
-## 打勾加「重生點已更新」
+## 打勾加「已存檔」
 func _draw_tick(tick: Vector2, alpha: float, text_size: int, s: float) -> void:
 	if alpha <= 0.0:
 		return
 	var pts := PackedVector2Array([tick, tick + Vector2(5, 5) * s, tick + Vector2(14, -5) * s])
 	_view.draw_polyline(pts, Color(UiKit.NIGHT, 0.75 * alpha), 7.0 * s, true)
 	_view.draw_polyline(pts, Color(UiKit.YELLOW, alpha), 3.0 * s, true)
-	_ink_text(tick + Vector2(22.0 * s, text_size * 0.4), "重生點已更新", text_size, Color(UiKit.YELLOW, alpha), UiKit.font(0.5))
+	_ink_text(tick + Vector2(22.0 * s, text_size * 0.4), "已存檔", text_size, Color(UiKit.YELLOW, alpha), UiKit.font(0.5))
 
 
 func _badge_r() -> float:
@@ -362,7 +384,7 @@ func _draw_combo(safe: Rect2) -> void:
 		var on := clampf(minf(_combo_hint, COMBO_HINT_SEC - _combo_hint) / 0.35, 0.0, 1.0)
 		var hf := UiKit.font(0.3)
 		var hs := 24 if touch else 18
-		## 手機放在唱片下面，讓開「重生點已更新」
+		## 手機放在唱片下面，讓開「已存檔」
 		var at := safe.position + Vector2(0, 190.0 if _view.size.y > _view.size.x else 162.0) if touch else Vector2(x - 4.0, y + 40.0)
 		var r := Rect2(at, Vector2(UiKit.width_of(COMBO_HINT, hs, hf) + 28.0, hs + 20.0))
 		_round_rect(r, Color(UiKit.NIGHT, 0.72 * on), 12)
@@ -393,6 +415,38 @@ func _draw_heart(c: Vector2, r: float, col: Color) -> void:
 		var y := -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t))
 		pts.append(c + Vector2(x, y) * r / 16.0)
 	_view.draw_colored_polygon(pts, col)
+
+
+## 長椅說明條：上方正中間，深底、淡黃框，左邊一張小長椅，右邊兩行字；從上面滑下來，最後一秒淡掉
+func _draw_bench_lesson(safe: Rect2) -> void:
+	var t := BENCH_LESSON_SEC - _lesson_t
+	var a := clampf(minf(t / 0.25, _lesson_t / 0.6), 0.0, 1.0)
+	var slide := (1.0 - ease(clampf(t / 0.3, 0.0, 1.0), 0.4)) * -24.0
+	var touch := TouchControls.wanted()
+	var ts := 30 if touch else 22
+	var bs := 24 if touch else 17
+	var tf := UiKit.font(0.5)
+	var bf := UiKit.font(0.3)
+	var icon_w := 62.0 if touch else 46.0
+	var icon_h := icon_w * float(BENCH_TEX.get_height()) / float(BENCH_TEX.get_width())
+	var text_w := maxf(UiKit.width_of(BENCH_TITLE, ts, tf), UiKit.width_of(BENCH_BODY, bs, bf))
+	var w := 16.0 + icon_w + 14.0 + text_w + 22.0
+	var h := ts + bs + 34.0
+	## 手機直拿時上方有唱片和暫停鈕：放到唱片下面
+	var top := safe.position.y + (TOUCH_BADGE_R * 2.0 + 60.0 if touch and _view.size.y > _view.size.x else 22.0)
+	var r := Rect2(safe.get_center().x - w * 0.5, top + slide, w, h)
+	var st := _capsule_style
+	st.anti_aliasing = true
+	st.set_corner_radius_all(16)
+	st.bg_color = Color(UiKit.NIGHT, 0.8 * a)
+	st.set_border_width_all(2)
+	st.border_color = Color(UiKit.YELLOW, 0.55 * a)
+	_view.draw_style_box(st, r)
+	st.set_border_width_all(0)
+	_view.draw_texture_rect(BENCH_TEX, Rect2(r.position.x + 16.0, r.get_center().y - icon_h * 0.5, icon_w, icon_h), false, Color(1, 1, 1, a))
+	var x := r.position.x + 16.0 + icon_w + 14.0
+	UiKit.text(_view, Vector2(x, r.position.y + 12.0 + ts * 0.9), -1, BENCH_TITLE, ts, Color(UiKit.YELLOW, a), HORIZONTAL_ALIGNMENT_LEFT, tf)
+	UiKit.text(_view, Vector2(x, r.position.y + 20.0 + ts + bs * 0.9), -1, BENCH_BODY, bs, Color(UiKit.TEXT, a), HORIZONTAL_ALIGNMENT_LEFT, bf)
 
 
 ## 訊息出現時先放大一點再縮回，兩側的線往外拉開
