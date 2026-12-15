@@ -1,9 +1,11 @@
 class_name RhythmOrb
 extends Area2D
 const Shapes := preload("res://scripts/fx/shapes.gd")
-## 節奏音符：取代常駐二段跳。只在節奏型的 x 格亮起，
-## 玩家在空中碰著亮起的音符時按跳，就能再跳一次並補回空中衝刺。
-## 每個 x 只能用一次；外圈會在亮起前一拍往內縮，縮到音符上就是該按的時機。
+## 節奏音符：取代常駐二段跳。只有節奏型的 x 格能踩（判定窗），
+## 玩家在空中碰著音符、在 x 格按跳，就能再跳一次並補回空中衝刺。
+## 每個 x 只能用一次；外圈會在 x 格前一拍往內縮，縮到音符上就是該按的時機。
+## 畫面：這一趟還沒踩過的音符一直亮著（前面還有哪些要踩一眼就看到），踩過就變暗；
+## 倒下重生時，重生點前面的音符重新亮起（relight_after，main.gd 重生時呼叫）。
 ## subdiv：一拍切成幾格（2 = 八分音符／半拍；3 = 三連音，一格 = 1/3 拍）。
 
 const RADIUS := 22.0
@@ -23,6 +25,8 @@ var jump_kind: String = ""
 var _used_slot: int = -9999
 var _burst: float = 0.0
 var _last_cue_slot: int = -9999
+## 這一趟踩過了沒（只影響畫面：踩過變暗）
+var _hit: bool = false
 
 
 ## 背景示範牌用：照示範自己的時間畫外圈（示範暫停時外圈也停住）
@@ -85,6 +89,7 @@ func consume(at: float = NAN) -> float:
 	var s := _active_slot(b)
 	_used_slot = s
 	_burst = 1.0
+	_hit = true
 	if s == -1:
 		return 0.0
 	return (b - _slot_beats(s)) * Conductor.sec_per_beat
@@ -104,6 +109,25 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## 重生：重生點（x）右邊、還要再踩一次的音符重新亮起
+func relight_after(x: float) -> void:
+	if global_position.x > x:
+		_hit = false
+
+
+## 畫面上算不算「亮著」：關卡裡＝這一趟還沒踩過；
+## 示範牌（beat_override）沒有人真的踩，照示範的時間：一輪裡碰到音符之前亮、碰到之後暗
+func _shown_lit() -> bool:
+	if is_nan(beat_override):
+		return not _hit
+	var n := notes.length()
+	var first := notes.find("x")
+	if first < 0:
+		return false
+	var cyc := float(n) / float(subdiv)
+	return fposmod(beat_override, cyc) < _slot_beats(first) + 0.15
+
+
 ## 距離下一個 x 格還有幾拍
 func _beats_to_next() -> float:
 	var b := Conductor.song_beat if is_nan(beat_override) else beat_override
@@ -117,22 +141,24 @@ func _beats_to_next() -> float:
 
 func _draw() -> void:
 	draw_set_transform(Vector2(0, DRAW_DROP))
-	var lit := is_ready()
-	var slot := _active_slot()
+	## lit：還沒踩過（一直亮著）；in_window：現在正在判定窗裡（光暈再亮一點）
+	var lit := _shown_lit()
+	var in_window := lit and is_ready()
 	## 大音符（跳得高）畫大、小音符（跳得矮）畫小；顏色一樣是黃色
 	var k := size_scale()
-	## 圖片的顏色：亮著原色、沒亮變暗、用過變灰半透明
-	var tint := Color(1, 1, 1, 1) if lit else Color(0.5, 0.45, 0.55, 0.7)
-	if slot != -1 and slot == _used_slot:
-		tint = Color(0.6, 0.6, 0.65, 0.4)
+	## 圖片的顏色：還沒踩過原色、踩過變暗半透明
+	var tint := Color(1, 1, 1, 1) if lit else Color(0.55, 0.52, 0.6, 0.45)
 	## 三連音用偏暖的外圈提示
 	var ring_col := Color(1.0, 0.55, 0.4) if subdiv >= 3 else COLOR
 	var until := _beats_to_next()
-	if until < 1.0 and (_awake or not quiet):
+	## 縮小的外圈（按的時機）只畫在還沒踩過的音符上
+	if until < 1.0 and lit and (_awake or not quiet):
 		var t := 1.0 - until
 		draw_arc(Vector2.ZERO, lerpf(RADIUS * 3.0, RADIUS, t) * k, 0.0, TAU, 40, Color(ring_col, 0.25 + 0.6 * t), 2.5, true)
-	if lit:
-		Shapes.dot(self, Vector2.ZERO, (RADIUS + 6.0) * k, Color(ring_col, 0.25))
+	if in_window:
+		Shapes.dot(self, Vector2.ZERO, (RADIUS + 6.0) * k, Color(ring_col, 0.4))
+	elif lit:
+		Shapes.dot(self, Vector2.ZERO, (RADIUS + 4.0) * k, Color(ring_col, 0.18))
 	var bs := 32.0 * k
 	draw_texture_rect(BODY_TEX, Rect2(Vector2(-bs * 0.5, -bs * 0.5), Vector2(bs, bs)), false, tint)
 	var ns := 19.0 * k

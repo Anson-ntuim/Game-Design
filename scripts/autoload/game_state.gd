@@ -774,6 +774,7 @@ func _save() -> void:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "level_order_version", SAVE_VERSION)
+	cfg.set_value("settings", "level1_version", LEVEL1_VERSION)
 	cfg.set_value("settings", "skin", skin)
 	cfg.set_value("settings", _quality_key(), quality)
 	cfg.set_value("settings", "resolution_cap", auto_quality.cap_index)
@@ -812,6 +813,10 @@ func _save() -> void:
 const SAVE_VERSION := 5
 const V4_FIRST_LEVEL := 15
 const V4_BACKUP := "user://save_before_v5.cfg"
+## 第一關的版本：第一關重新設計過就加一。舊版的成績（時間、評等、排行）和新關卡對不上，
+## 讀檔時只清掉第一關的成績，留下「通過過」（和跳段過關一樣是 ✓、沒有評等），後面的關卡照樣是打開的
+## 第 2 版：改成音符教學關（照配樂旋律排）
+const LEVEL1_VERSION := 2
 
 
 ## 舊存檔裡的關卡編號 → 現在的編號（-1 = 已經拿掉的關卡）
@@ -896,6 +901,8 @@ func _load_records() -> void:
 			records[index]["score"] = float(cfg.get_value(section, "score", 0.0))
 			for key: String in ["perfects", "goods", "combo"]:
 				records[index][key] = int(cfg.get_value(section, key, 0))
+	if int(cfg.get_value("settings", "level1_version", 1)) < LEVEL1_VERSION:
+		_reset_level1_records()
 	if not cfg.has_section("totals"):
 		_seed_totals()
 		return
@@ -906,6 +913,13 @@ func _load_records() -> void:
 			for part: String in TOTAL_KEYS:
 				t[part] = float((saved as Dictionary).get(part, 0))
 			totals[int(key)] = t
+
+
+## 第一關改版：舊成績、排行清掉，只留「通過過」（下次過關就照新成績記）
+func _reset_level1_records() -> void:
+	if records.has(0):
+		records[0] = {"time": 0.0, "deaths": 0, "assisted": true}
+	boards.erase(0)
 
 
 func color(key: String) -> Color:

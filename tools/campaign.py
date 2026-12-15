@@ -221,14 +221,19 @@ def seamless(pat, chunks, hops=True):
                 target_beat, _, target_x = nxt["sync_plan"][0]
             base = start_abs[id(prev)] + _exit_beat(prev) + target_x / RUN
             cyc = cycle_of(nxt, pat)
+            ## _at：指定這一段連招第 0 拍是整首第幾拍（以第一段為 0；第一關照旋律排段落用），長椅寬度改成剛好到那一拍
+            want = nxt.get("_at")
             def fit():
-                for w in range(BENCH_MIN, BENCH_MIN + 40):
-                    if (target_beat - (base + w * TILE_PX / RUN)) % cyc < EARLY_OK:
+                for w in range(BENCH_MIN, BENCH_MIN + (120 if want is not None else 40)):
+                    arrive = base + w * TILE_PX / RUN
+                    early = (target_beat - arrive) % cyc
+                    if early < EARLY_OK and (want is None or abs(arrive + early - target_beat - want) < 0.01):
                         return w
+                assert want is None, ("趕不上指定的拍子", nxt.get("hint", "").split("\n")[0], want, round(base, 2))
                 return BENCH_MIN
             width = fit()
             ## 只差一兩格就趕得上前一個小節：再多切一點上一段的尾巴，銜接就少一整個小節
-            if width * TILE_PX / RUN > 3.0 and prev.get("plan"):
+            if width * TILE_PX / RUN > 3.0 and prev.get("plan") and want is None:
                 old_rows, old_base = prev["rows"], base
                 for keep in (1, 0):
                     _trim_to(prev, keep)
@@ -593,9 +598,17 @@ T = lambda n: n / 3.0  ## 三連音拍子：T(10) = 第 3⅓ 拍
 JUMP_V, JUMP_G, RUN_PXS = 1120.0, 4480.0, 310.0
 
 
+## 第一關照配樂「01 暗戀」的旋律排（旋律來源：tools/generate_story_music.py 的 level01，對照表見 tools/level01_music_map.json）。
+## 開場第一段的連招第 0 拍 = 整首第 8 拍（第 3 小節），整首 64 拍（16 小節）一輪：
+##   第 1～4 小節 長笛輕版（長音、稀疏）  第 5～8 小節 鐘琴主旋律  第 9～12 小節 主旋律＋琶音堆疊  第 13～16 小節 副歌（最高音 81）
+## 每段的第 0 拍用 _at 指定在整首第幾拍（換成關卡內拍數：整首拍數 − 8），動作都放在旋律的起音上，段落之間的平地是旋律的休止／長音。
+L1_SONG0 = 8
+
+
 def level10(pat):
-    """第一關・教學（配「01 暗戀」）：拍子 → 連跳 → 紅色尖刺 → 黃色音符 → 藍色衝刺環 → 消失的地板，
-    教完再接 4／8／12／16 拍的合奏段（學過的東西照旋律混在一起）。沒有光柱。"""
+    """第一關・音符教學（配「01 暗戀」）：核心是黃色音符，一次只加一個新想法——
+    跳 → 一顆音符 → 每小節一顆 → 連兩顆 → 連三顆（副歌）→ 反拍音符 → 合奏 → 副歌的高潮長串。
+    尖刺、消失的地板、衝刺環各出現一次、都很簡單。"""
     k = "new_"
     t = lambda key, title, body: tut(k + key, title, body)
 
@@ -605,39 +618,60 @@ def level10(pat):
             ## 前景通知卡：位置只用來決定「走到哪裡出現」（起跳旗那一欄）
             ch["demos"] = [[0, 0, demo]]
         return ch
+
+    def at(song_beat, ch):
+        """這一段的連招第 0 拍放在整首第 song_beat 拍（小節頭）"""
+        ch["_at"] = float(song_beat - L1_SONG0)
+        return ch
+    FOR = dict(FO, require_ring_use=False)
     return seamless(pat, [
-        intro("第一關・心動節拍\n角色會自己往前跑，你只要跟著拍子按空白鍵跳、Shift 衝刺"),
-        teach(sec(pat, "跟著大鼓跳", [J(0), J(2)],
+        intro("第一關・心動節拍\n角色會自己往前跑，你只要跟著拍子按空白鍵跳"),
+        ## 第 3～4 小節（長笛 77、72、71、74 四個長音，每半小節一下）
+        teach(sec(pat, "跟著大鼓跳", [J(0), J(2), J(4), J(6)],
                 t("beat", "跟著大鼓跳", "每一拍都有一聲大鼓。GO 後走一拍，大鼓響就按空白鍵跳；跳一下剛好一拍落地"), **F), "jump"),
         bench(),
-        teach(sec(pat, "一拍一跳", [J(0), J(1), J(2), J(3)],
-                t("hops", "一拍一跳", "落地那一拍就是下一下：大鼓每響一聲就跳一次，連跳四下"), **F)),
+        ## 第 6 小節：72 起跳、69 踩音符（第 5 小節第 2 拍是休止，所以放在第 6 小節）
+        at(20, teach(far_landing(sec(pat, "黃色音符", [J(0), O(1)],
+                t("orb", "黃色音符", "音符浮在坑上：起跳後，外圈縮到音符上那一拍再按空白鍵，踩著音符再跳一次。沒踩到就會掉下去"), **FO)), "orb")),
         bench(),
-        teach(sec(pat, "紅色尖刺", [J(1), J(3), J(5), J(7)],
-                t("spike", "紅色尖刺", "地上的紅色尖刺會在第 1、3、5、7 拍彈出，前半拍尖端先冒出來閃：看到它冒出來就跳"),
-                floor="ground", spikes=[1, 3, 5, 7], flow=True, **F)),
-        bench(),
-        teach(far_landing(sec(pat, "黃色音符", [J(0), O(1), O(2)],
-                t("orb", "黃色音符", "音符浮在坑上：正拍起跳，外圈縮到音符上那一拍再按空白鍵，踩著音符再跳一次"), **FO)), "orb"),
-        bench(),
-        teach(sec(pat, "藍色衝刺環", [J(0), R(0.5)],
-                t("ring", "藍色衝刺環", "坑太寬跳不過：先跳起來，到最高點外圈縮到環上那一拍按 Shift，穿過環往前衝"), **FR), "ring"),
-        bench(),
-        teach(sec(pat, "消失的地板", [J(0), J(2), J(4), J(6)],
+        ## 第 8～9 小節：76、71、76 三個長音，地板跟著亮
+        at(28, sec(pat, "消失的地板", [J(0), J(2), J(4)],
                 t("melody", "消失的地板", "地板照旋律一塊接一塊亮起、亮一下就消失：每兩拍跳到下一塊，停著就會掉下去"),
                 floor="melody", flow=True, final_rise=2, **F)),
         bench(),
-        far_landing(sec(pat, "合奏・4 拍", [J(0), O(1), O(2), R(2.5)], "合奏・4 拍",
-                **dict(FO, require_ring_use=False))),
+        ## 第 10、11 小節：每小節第 1 拍起跳、第 2 拍踩音符（72→69、77→74）
+        at(36, far_landing(sec(pat, "一小節一顆", [J(0), O(1), J(4), O(5)],
+                t("orb_bar", "一小節一顆", "每小節的第一拍起跳、第二拍踩音符，落地跑一下再來一次"), **FO))),
         bench(),
-        sec(pat, "合奏・8 拍", [J(0), R(0.5), J(2), J(3), J(5), J(7)], "合奏・8 拍",
-                floor="melody", flow=True, final_rise=2, **FR),
+        ## 副歌第 13 小節：79 起跳、76、81（整首最高音）連踩兩顆
+        at(48, far_landing(sec(pat, "連踩兩顆", [J(0), O(1), O(2)],
+                t("orb_two", "連踩兩顆", "踩完一顆先別落地：下一拍外圈又縮到下一顆音符上，再按一次"), **FO))),
         bench(),
-        far_landing(sec(pat, "合奏・12 拍", [J(0), J(1), J(2), O(3), O(4), R(4.5), J(6), J(7), J(8), O(9), O(10), O(11)],
-                "合奏・12 拍", **dict(FO, require_ring_use=False))),
+        ## 副歌第 15 小節：77 起跳、74、81、79 連踩三顆
+        at(56, far_landing(sec(pat, "連踩三顆", [J(0), O(1), O(2), O(3)],
+                t("orb_three", "連踩三顆", "一拍一顆，連踩三顆音符才落地"), **FO))),
         bench(),
-        far_landing(sec(pat, "合奏・16 拍", [J(0), O(1), O(2), R(2.5), J(4), J(6), J(8), O(9), O(10), O(11), R(11.5), J(13), O(14), O(15)],
-                "合奏・16 拍", **dict(FO, require_ring_use=False))),
+        ## 第二輪第 1～2 小節（長笛輕版）：72、74、69、76 四個長音，地上尖刺在這幾拍彈出
+        at(64, sec(pat, "紅色尖刺", [J(0), J(2), J(4), J(6)],
+                t("spike", "紅色尖刺", "地上的紅色尖刺會在你該跳的那一拍彈出，前半拍尖端先冒出來閃：看到它冒出來就跳"),
+                floor="ground", spikes=[0, 2, 4, 6], flow=True, **F)),
+        bench(),
+        ## 第 5 小節：76 起跳、79（最高點）、76、72 都在反拍
+        at(80, far_landing(sec(pat, "反拍音符", [J(0), O(0.5), O(1.5), O(2.5)],
+                t("orb_off", "反拍音符", "音符改在「拍子中間」：跳到最高點就踩，之後每一拍的正中間各踩一顆，跟著旋律走"), **FO))),
+        bench(),
+        ## 第 7 小節：77 起跳、76 衝刺
+        at(88, teach(sec(pat, "藍色衝刺環", [J(0), R(0.5)],
+                t("ring", "藍色衝刺環", "坑太寬跳不過：先跳起來，到最高點外圈縮到環上那一拍按 Shift，穿過環往前衝"), **FR), "ring")),
+        bench(),
+        ## 第 9～11 小節（主旋律＋琶音）：學過的音符混在一起
+        at(96, far_landing(sec(pat, "合奏", [J(0), O(0.5), O(1.5), J(4), O(5), O(6), J(8), O(9)],
+                t("orb_mix", "合奏", "最高點、反拍、正拍的音符混在一起：聽旋律，外圈縮到哪顆就踩哪顆"), **FO))),
+        bench(),
+        ## 副歌第 13～16 小節：最密的一段，一路踩到最後
+        at(112, far_landing(sec(pat, "副歌", [J(0), O(1), O(2), J(4), O(5), O(6), R(6.5), J(8), O(9), O(10),
+                                            J(12), O(13), O(13.5), O(14.5)],
+                t("orb_chorus", "副歌", "最後的副歌：跟著旋律一路踩音符、穿過衝刺環，衝向終點"), **FOR))),
         goal("終點"),
     ], hops=False)
 
@@ -1034,7 +1068,7 @@ def level18(pat):
 
 
 LEVELS = {
-    10: (level10, "Campaign10Data", "第一關・教學（配樂 01 暗戀）：拍子、連跳、紅色尖刺、黃色音符、藍色衝刺環、消失的地板，再接 4／8／12／16 拍合奏。"),
+    10: (level10, "Campaign10Data", "第一關・音符教學（配樂 01 暗戀）：跳、一顆音符、每小節一顆、連兩顆、連三顆、反拍音符，中間各一次消失的地板、紅色尖刺、藍色衝刺環，最後合奏和副歌長串；段落照旋律排在指定小節。"),
     11: (level11, "Campaign11Data", "第二關（配樂 原本節拍）：大音符、小音符、盪鞦韆，簡單串接後照作者輸入的跳點（第 1、2½、3½ 拍）做長串跑酷，夾消失平台和尖刺地板。"),
     12: (level12, "Campaign12Data", "第二關 B side（配樂 原本節拍）：作者輸入的 groove 困難版，第 2、4 拍衝刺，加黃藍地板、鞦韆接力。"),
     13: (level13, "Campaign13Data", "第三關（配樂 06 疏遠）：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者打的 groove。"),
