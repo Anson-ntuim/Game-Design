@@ -729,9 +729,19 @@ const PERFECT_EARLY := 0.08
 const PERFECT_LATE := 0.05
 
 
+## 判定寬鬆（loose_judge）時 PERFECT 前後各再寬這麼多秒
+const LOOSE_PERFECT_PAD := 0.03
+
+
+## PERFECT 範圍額外加寬幾秒（判定寬鬆才有）
+func perfect_pad() -> float:
+	return LOOSE_PERFECT_PAD if loose_judge else 0.0
+
+
 ## 打中之後的評價：落在 PERFECT 範圍內是 perfect，其餘 good
 func judge(dt: float) -> String:
-	return "perfect" if dt >= -PERFECT_EARLY and dt <= PERFECT_LATE else "good"
+	var pad := perfect_pad()
+	return "perfect" if dt >= -PERFECT_EARLY - pad and dt <= PERFECT_LATE + pad else "good"
 
 
 ## 目前造型的靜態圖
