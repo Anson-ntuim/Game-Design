@@ -20,6 +20,11 @@ const SETTLE_FRAMES := 4
 enum Phase { COVER, HOLD, OPEN }
 
 static var _active: SceneWipe = null
+## 回選單的轉場輪流換：心形、琴鍵、節拍圈、斜條紋、彩色軌道
+const MENU_KINDS := ["heart", "keys", "rings", "stripes", "record"]
+## 這幾種不放中間的唱片
+const NO_BADGE := ["heart", "keys", "rings", "stripes"]
+static var _menu_turn: int = 0
 
 var _kind := "record"
 var _action: Callable
@@ -58,7 +63,11 @@ static func to_ending(from: Node, action: Callable) -> void:
 
 
 static func to_menu(from: Node, action: Callable, quick: bool = false) -> void:
-	_begin(from, "record", "", TINT["record"], action, 1.4 if quick else 1.0)
+	if busy():
+		return
+	var kind: String = MENU_KINDS[_menu_turn % MENU_KINDS.size()]
+	_menu_turn += 1
+	_begin(from, kind, "", TINT["record"], action, 1.4 if quick else 1.0)
 
 
 ## 輔助模式：從第 a 段跳到第 b 段（從 0 起算，共 total 段；b == total 是終點）
@@ -186,7 +195,7 @@ func _update_badge() -> void:
 	elif _opening():
 		k = 1.0 - pow(clampf(_u / 0.65, 0.0, 1.0), 2.0)
 	var s := minf(_view.size.x / 1920.0, _view.size.y / 1080.0) if _view.size.x >= _view.size.y else _view.size.x / 1300.0
-	_badge.visible = k > 0.02
+	_badge.visible = k > 0.02 and not NO_BADGE.has(_kind)
 	_badge.position = _view.size * 0.5 + Vector2(x, y) * _scale()
 	_badge.scale = Vector2.ONE * maxf(0.02, k) * s
 	_badge.turn(_turn * 5.0 * _dir + x / 320.0)
@@ -220,6 +229,14 @@ func _on_draw() -> void:
 			_draw_petal(base, k)
 		"hop":
 			_draw_hop(base, k)
+		"heart":
+			_draw_heart(base, k)
+		"keys":
+			_draw_keys(base, k)
+		"rings":
+			_draw_rings(base, k)
+		"stripes":
+			_draw_stripes(base, k)
 		_:
 			_draw_track(base, k)
 	## 唱片底下墊一圈不透明的深色，外圈的進度在粉紅花雲上才看得清楚
@@ -390,4 +407,135 @@ func _draw_hop(base: Vector2, k: float) -> void:
 		for i in 8:
 			var dir := Vector2.from_angle(TAU * (i + 0.5) / 8.0)
 			_view.draw_line(dir * (r + 22.0), dir * (r + 22.0 + 52.0 * (1.0 - u)), Color(col, 1.0 - u), 9.0, true)
+	_view.draw_set_transform(Vector2.ZERO)
+
+
+# ---------------------------------------------------------------- 回選單用的幾種
+
+## 心形的點（t 0～TAU），大約寬 32、高 30，中心在原點
+static func _heart_pt(t: float) -> Vector2:
+	return Vector2(16.0 * pow(sin(t), 3.0), -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)) - 2.0)
+
+
+## 心形的洞：深色從四周往中間收成一顆心，中間的心跟著拍子跳一下，再從中間打開
+func _draw_heart(base: Vector2, k: float) -> void:
+	var far := _view.size.length() / k + 400.0
+	## 心的大小照時間收放（不用 _cover 的快慢曲線，不然一下子就收完）
+	var open := 0.0
+	if _phase == Phase.COVER:
+		open = 1.0 - _u
+	elif _opening():
+		open = _u
+	var size := 95.0 * pow(open, 1.5)
+	_view.draw_set_transform(base + Vector2(960, 560) * k, 0.0, Vector2(k, k))
+	if size < 0.5:
+		_view.draw_rect(Rect2(-far, -far, far * 2.0, far * 2.0), UiKit.NIGHT)
+	else:
+		var n := 96
+		var pts: Array[Vector2] = []
+		for i in n:
+			pts.append(_heart_pt(TAU * i / n) * size)
+		for i in n:
+			var a := pts[i]
+			var b := pts[(i + 1) % n]
+			_view.draw_colored_polygon(PackedVector2Array([a, a.normalized() * far, b.normalized() * far, b]), UiKit.NIGHT)
+		var ring := PackedVector2Array(pts)
+		ring.append(pts[0])
+		_view.draw_polyline(ring, UiKit.PINK, 22.0, true)
+	## 蓋住的時候中間一顆粉紅小心，咚咚跳
+	if open < 0.12:
+		var beat := 1.0 + 0.18 * pow(1.0 - fposmod(_turn * 2.4, 1.0), 3.0)
+		var z := 5.5 * beat * clampf((0.12 - open) / 0.08, 0.0, 1.0)
+		var small := PackedVector2Array()
+		for i in 48:
+			small.append(_heart_pt(TAU * i / 48.0) * z)
+		_view.draw_colored_polygon(small, UiKit.PINK)
+	_view.draw_set_transform(Vector2.ZERO)
+
+
+## 琴鍵：白鍵從上面一根一根按下來（左到右），黑鍵跟著落下；打開時一根根彈回上面
+func _draw_keys(base: Vector2, k: float) -> void:
+	var n := 14
+	var w := 1920.0 / n
+	_view.draw_set_transform(base, 0.0, Vector2(k, k))
+	for i in n:
+		var late := float(i) / n * 0.45
+		var y := 0.0
+		if _phase == Phase.COVER:
+			y = -1180.0 * pow(1.0 - clampf((_u - late) / 0.55, 0.0, 1.0), 2.4)
+		elif _opening():
+			y = -1180.0 * pow(clampf((_u - late) / 0.55, 0.0, 1.0), 2.0)
+		var r := Rect2(i * w, y - 40.0, w, 1160.0)
+		_view.draw_rect(r, UiKit.INK)
+		_view.draw_rect(r.grow(-5.0), UiKit.TEXT)
+		_view.draw_rect(Rect2(r.position.x + 5.0, r.end.y - 70.0, w - 10.0, 30.0), Color("E9DDF3"))
+		## 黑鍵：每組 7 個白鍵中，第 0、1、3、4、5 個右邊有一個
+		if i % 7 in [0, 1, 3, 4, 5] and i < n - 1:
+			var late2 := (i + 0.5) / n * 0.45 + 0.05
+			var y2 := 0.0
+			if _phase == Phase.COVER:
+				y2 = -1180.0 * pow(1.0 - clampf((_u - late2) / 0.5, 0.0, 1.0), 2.4)
+			elif _opening():
+				y2 = -1180.0 * pow(clampf((_u - late2) / 0.5, 0.0, 1.0), 2.0)
+			var bw := w * 0.58
+			var br := Rect2((i + 1) * w - bw * 0.5, y2 - 40.0, bw, 700.0)
+			_view.draw_rect(br, UiKit.NIGHT)
+			_view.draw_rect(Rect2(br.position.x + 8.0, br.end.y - 40.0, bw - 16.0, 22.0), UiKit.LINE)
+	## 中間一顆音符剪影
+	if _cover() > 0.9:
+		var a := clampf((_cover() - 0.9) / 0.1, 0.0, 1.0)
+		_view.draw_set_transform(base + Vector2(960, 860) * k, -0.15, Vector2(k, k) * 1.6 * a)
+		_draw_big_note(UiKit.PINK)
+	_view.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_big_note(col: Color) -> void:
+	_view.draw_circle(Vector2(-14, 34), 32.0, col, true, -1.0, true)
+	_view.draw_colored_polygon(PackedVector2Array([Vector2(4, 34), Vector2(4, -58), Vector2(30, -50), Vector2(50, -34), Vector2(58, -14),
+		Vector2(38, -24), Vector2(17, -22), Vector2(17, 34)]), col)
+
+
+## 節拍圈：粉紅、黃、青、紫、深色一圈接一圈從中間擴出去；打開時從外面一圈圈收回中間
+func _draw_rings(base: Vector2, k: float) -> void:
+	var far := _view.size.length() * 0.5 / k + 60.0
+	var cols := [UiKit.PINK, UiKit.YELLOW, UiKit.CYAN, UiKit.LINE, UiKit.NIGHT]
+	_view.draw_set_transform(base + Vector2(960, 540) * k, 0.0, Vector2(k, k))
+	for i in cols.size():
+		var r := far
+		if _phase == Phase.COVER:
+			var t := clampf((_u - i * 0.11) / 0.56, 0.0, 1.0)
+			r = far * (1.0 - pow(1.0 - t, 3.0))
+		elif _opening():
+			var t := clampf((_u - (cols.size() - 1 - i) * 0.11) / 0.56, 0.0, 1.0)
+			r = far * (1.0 - t * t)
+		if r > 1.0:
+			_view.draw_circle(Vector2.ZERO, r, cols[i], true, -1.0, true)
+	## 蓋住時中間跟著拍子往外擴的細圈
+	if _phase == Phase.HOLD or _cover() > 0.95:
+		var p := fposmod(_turn * 2.4, 1.0)
+		_view.draw_arc(Vector2.ZERO, 40.0 + 160.0 * p, 0.0, TAU, 64, Color(UiKit.PINK, 1.0 - p), 8.0, true)
+	_view.draw_set_transform(Vector2.ZERO)
+
+
+## 斜條紋：五種顏色的斜帶一條一條從左邊刷過來，再往右刷出去
+func _draw_stripes(base: Vector2, k: float) -> void:
+	var cols := [UiKit.PINK, UiKit.YELLOW, UiKit.CYAN, UiKit.LINE, UiKit.PINK_DARK, UiKit.NIGHT]
+	var n := 9
+	var h := 1080.0 / n + 2.0
+	var slant := 420.0
+	_view.draw_set_transform(base, 0.0, Vector2(k, k))
+	for i in n:
+		var late := float(i) / n * 0.4
+		var x := 0.0
+		if _phase == Phase.COVER:
+			x = -(2400.0 + slant) * pow(1.0 - clampf((_u - late) / 0.6, 0.0, 1.0), 2.6)
+		elif _opening():
+			x = (2400.0 + slant) * pow(clampf((_u - late) / 0.6, 0.0, 1.0), 2.0)
+		var y := i * (h - 2.0)
+		var col: Color = cols[i % cols.size()]
+		## 每條帶子前面拖一小段亮色
+		_view.draw_colored_polygon(PackedVector2Array([Vector2(x - 300.0, y), Vector2(x + 2000.0 + slant, y),
+			Vector2(x + 2000.0, y + h), Vector2(x - 300.0 - slant, y + h)]), col)
+		_view.draw_colored_polygon(PackedVector2Array([Vector2(x - 300.0, y), Vector2(x - 220.0, y),
+			Vector2(x - 220.0 - slant, y + h), Vector2(x - 300.0 - slant, y + h)]), Color(UiKit.TEXT, 0.6))
 	_view.draw_set_transform(Vector2.ZERO)

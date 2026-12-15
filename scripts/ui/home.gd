@@ -1075,7 +1075,7 @@ func _map_rect() -> Rect2:
 
 
 func _dog_seat() -> Vector2:
-	return _record_center() + Vector2(122, 150)
+	return _record_center() + Vector2(140, 186)
 
 
 func _record_center() -> Vector2:
