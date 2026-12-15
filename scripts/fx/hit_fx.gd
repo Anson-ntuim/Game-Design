@@ -7,7 +7,7 @@ const Shapes := preload("res://scripts/fx/shapes.gd")
 
 const LIFE := 0.5
 ## 早／晚小字的大小、和 GOOD 的間距
-const TAG_SIZE := 14
+const TAG_SIZE := 18
 const TAG_GAP := 5.0
 
 var kind: String = "burst"
@@ -92,8 +92,8 @@ func _draw() -> void:
 		draw_string(font, Vector2(x0, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(lc, fade))
 		if tag != "":
 			var tc := EARLY_COLOR if timing == "early" else LATE_COLOR
-			var at := Vector2(x0 + w + TAG_GAP, -4.0)
-			draw_string_outline(tag_font, at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 3, Color(0.08, 0.05, 0.12, fade * 0.5))
+			var at := Vector2(x0 + w + TAG_GAP, -1.0)
+			draw_string_outline(tag_font, at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 5, Color(0.08, 0.05, 0.12, fade * 0.85))
 			draw_string(tag_font, at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, Color(tc, fade))
 		draw_set_transform(Vector2.ZERO)
 
