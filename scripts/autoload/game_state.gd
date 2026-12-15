@@ -147,6 +147,19 @@ var assist: bool = false
 func set_assist(on: bool) -> void:
 	assist = on
 	_save()
+
+
+## 一命通關：整關沒有存檔點，倒下就從頭來。在地圖上開關（過關過的關卡才能開），不寫進存檔，重開遊戲是關的
+var one_life: bool = false
+## 這一趟是不是一命通關、第幾次挑戰（從地圖進關卡時從 1 算，按從頭再來也算一次）
+var life_run: bool = false
+var life_tries: int = 1
+
+
+func life_available(level: int) -> bool:
+	return records.has(level)
+
+
 var auto_quality := AutoQuality.new()
 var preloader := LevelPreloader.new()
 const AUDIO_OFFSET_MIN := -300.0
@@ -495,6 +508,8 @@ func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int 
 		"goods": g if score >= float(old.get("score", -1.0)) else int(old.get("goods", g)),
 		"combo": maxi(best_combo, int(old.get("combo", 0))),
 	}
+	if life_run or old.get("one_life", false):
+		records[level]["one_life"] = true
 	_save()
 	return improved
 
@@ -832,6 +847,8 @@ func _load_records() -> void:
 		}
 		if cfg.get_value(section, "assisted", false):
 			records[index]["assisted"] = true
+		if cfg.get_value(section, "one_life", false):
+			records[index]["one_life"] = true
 		if cfg.has_section_key(section, "score"):
 			records[index]["score"] = float(cfg.get_value(section, "score", 0.0))
 			for key: String in ["perfects", "goods", "combo"]:
@@ -885,6 +902,8 @@ func _setup_input() -> void:
 	_add_action("guide", [KEY_H, KEY_TAB], [JOY_BUTTON_Y])
 	## 選關地圖：叫出／收起這一關的 B side（手把 □）
 	_add_action("b_side", [KEY_B], [JOY_BUTTON_X])
+	## 選關地圖：開關一命通關（手把按下左搖桿）
+	_add_action("one_life", [KEY_L], [JOY_BUTTON_LEFT_STICK])
 	## 過關、結尾：存成績圖（手把 △）
 	_add_action("share", [KEY_P], [JOY_BUTTON_Y])
 	_add_action("easier", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])

@@ -37,6 +37,12 @@ var _levels: Array[int] = _all_levels()
 var _map := LevelMap.new(_mains(), LevelData.main_line().size())
 const MENU: Array[String] = ["開始遊戲", "選擇關卡", "怎麼玩", "設定", "工作人員"]
 var _view: Control
+## 地圖、一命通關的暗黑氛圍、角色各一層，疊在按鈕（_view）下面
+var _map_view := Control.new()
+var _mood := DarkMood.new()
+var _walker_view := Control.new()
+## 開關上跳的那顆心，蓋在按鈕上面
+var _pop_view := Control.new()
 var _camera: Camera2D
 var _fade: float = 1.0
 var _bump: float = 0.0
@@ -78,12 +84,26 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
+	_map_view.material = _mood.map_mat
+	_map_view.draw.connect(func() -> void: _map.draw(_map_view, _levels[_selected], THUMBS, _bump))
+	_walker_view.draw.connect(func() -> void: _map.draw_walker(_walker_view))
+	for c: Control in [_map_view, _mood, _walker_view]:
+		c.set_anchors_preset(Control.PRESET_FULL_RECT)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.visible = false
+		layer.add_child(c)
+	_mood.snap(_dark_now())
 	_view = Control.new()
+	_view.material = _mood.ui_mat
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(_view)
 	_view.draw.connect(_on_view_draw)
 	_view.gui_input.connect(_on_gui_input)
+	_pop_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pop_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pop_view.draw.connect(func() -> void: _mood.draw_pop(_pop_view))
+	layer.add_child(_pop_view)
 
 	## 換角色會用到的圖先讀好，第一次換才不會頓一下
 	for i in GameState.SKINS.size():
@@ -145,6 +165,7 @@ func _process(delta: float) -> void:
 	for i in _map.popped:
 		GameState.play_sfx("pluck", 12.0 + [0, 4, 7, 12, 16][posmod(LevelData.main_line().find(i), 5)], -5.0)
 	_notice_t = maxf(0.0, _notice_t - delta)
+	_update_mood(delta)
 	_follow_music()
 	var was := _swap_t
 	_swap_t = minf(SWAP_SEC, _swap_t + delta)
@@ -303,6 +324,8 @@ func _handle_levels() -> void:
 		_select_level(mains[clampi(col + step, 0, mains.size() - 1)])
 	elif Input.is_action_just_pressed("b_side"):
 		_toggle_b_side()
+	elif Input.is_action_just_pressed("one_life"):
+		_toggle_one_life()
 	if Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("ok"):
 		_start_level(_levels[_selected])
 
@@ -331,6 +354,33 @@ func _toggle_b_side() -> void:
 		GameState.play_sfx("cue", 0.0, -10.0)
 
 
+## 地圖現在該不該是暗的：開著一命通關，而且站著的這一關真的會用到
+func _dark_now() -> bool:
+	return GameState.one_life and GameState.life_available(_levels[_selected])
+
+
+func _update_mood(delta: float) -> void:
+	var on_map := _screen == Screen.LEVELS and not _overlay_open()
+	_map.dark = _dark_now()
+	for c: Control in [_map_view, _walker_view, _pop_view]:
+		c.visible = on_map
+		c.queue_redraw()
+	_mood.tick(_dark_now(), _life_rect(_detail_rect()).get_center(), delta, on_map)
+
+
+## 一命通關：過關過的關卡才能開
+func _toggle_one_life() -> void:
+	if not GameState.life_available(_levels[_selected]):
+		return
+	GameState.one_life = not GameState.one_life
+	_notice = "一命通關：沒有存檔點，倒下就從頭來" if GameState.one_life else "一命通關關掉了"
+	_notice_t = 2.6
+	if GameState.one_life:
+		_mood.beat()
+	else:
+		GameState.play_sfx("pluck", 3.0, -6.0)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if _starting or SceneWipe.busy() or _overlay_open() or key == null or not key.pressed or key.echo:
@@ -355,6 +405,7 @@ func _start_level(idx: int) -> void:
 		return
 	_starting = true
 	GameState.level_index = idx
+	GameState.life_tries = 1
 	GameState.play_sfx("cue", 0.0, -4.0)
 	var tree := get_tree()
 	SceneWipe.to_level(self, idx, func() -> void: tree.change_scene_to_file(MAIN_SCENE))
@@ -498,8 +549,9 @@ func _on_gui_input(event: InputEvent) -> void:
 	if _settings_rect().has_point(mb.position):
 		_open_settings()
 		return
+	var on_life := GameState.life_available(_levels[_selected]) and _life_rect(_detail_rect()).has_point(mb.position)
 	var hit := _map.level_at(mb.position)
-	if hit >= 0 and not _detail_rect().has_point(mb.position):
+	if hit >= 0 and not on_life and not _detail_rect().has_point(mb.position):
 		if hit == _levels[_selected]:
 			_start_level(hit)
 		else:
@@ -509,6 +561,9 @@ func _on_gui_input(event: InputEvent) -> void:
 		_toggle_b_side()
 		return
 	var panel := _detail_rect()
+	if GameState.life_available(_levels[_selected]) and _life_rect(panel).has_point(mb.position):
+		_toggle_one_life()
+		return
 	if _start_rect(panel).has_point(mb.position):
 		_start_level(_levels[_selected])
 
@@ -741,8 +796,34 @@ func _b_side_rect(panel: Rect2) -> Rect2:
 	return Rect2(_start_rect(panel).position.x - 16 - 152, panel.get_center().y - 36, 152, 72)
 
 
+## 一命通關的開關：貼在資訊卡上緣，「開始」的上面
+func _life_rect(panel: Rect2) -> Rect2:
+	var big := _big()
+	var w := UiKit.width_of(_life_label(), 26 if big else 18, UiKit.font(0.6)) + (134.0 if big else 112.0)
+	var h := 60.0 if big else 40.0
+	return Rect2(panel.end.x - 24.0 - w, panel.position.y - h * 0.62, w, h)
+
+
+## 電腦上前面寫快速鍵
+func _life_label() -> String:
+	return Lang.t("一命通關") if TouchControls.wanted() else "L　" + Lang.t("一命通關")
+
+
+func _draw_life(panel: Rect2) -> void:
+	var r := _life_rect(panel)
+	var on := GameState.one_life
+	var fs := 26 if _big() else 18
+	_round(r, UiKit.YELLOW if on else UiKit.NIGHT, r.size.y * 0.5, UiKit.INK if on else UiKit.LINE, 3)
+	var col := UiKit.INK if on else UiKit.TEXT
+	UiKit.text(_view, Vector2(r.position.x + r.size.y * 0.5, r.get_center().y + fs * 0.36), -1, _life_label(), fs, col, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+	## 右邊的撥桿
+	var sw := Rect2(r.end.x - r.size.y * 0.5 - fs * 2.2, r.get_center().y - fs * 0.6, fs * 2.2, fs * 1.2)
+	_round(sw, UiKit.PINK if on else UiKit.LINE, sw.size.y * 0.5)
+	var kx := sw.end.x - sw.size.y * 0.5 if on else sw.position.x + sw.size.y * 0.5
+	_view.draw_circle(Vector2(kx, sw.get_center().y), sw.size.y * 0.36, UiKit.TEXT, true, -1.0, true)
+
+
 func _draw_levels(size: Vector2) -> void:
-	_map.draw(_view, _levels[_selected], THUMBS, _bump)
 	## 標題列
 	var back := _back_rect()
 	var bx := back.end.x + 16.0
@@ -759,6 +840,8 @@ func _draw_levels(size: Vector2) -> void:
 
 	_draw_language()
 	_draw_detail(_detail_rect())
+	if GameState.life_available(_levels[_selected]):
+		_draw_life(_detail_rect())
 	if _notice_t > 0.0:
 		var a := clampf(minf(_notice_t, 2.6 - _notice_t) / 0.25, 0.0, 1.0)
 		var f := UiKit.font(0.8)

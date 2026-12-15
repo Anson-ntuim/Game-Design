@@ -102,6 +102,8 @@ func _draw_level() -> void:
 	_title(52, 172, "Beat", 136)
 
 	_t(52, 866, -1, LevelData.level_title(level), 32, tint)
+	if data.get("one_life", false):
+		_t(352, 1010, -1, "一命通關", 28, UiKit.YELLOW)
 	if mark == "✓":
 		_t(50, 938 if Lang.en() else 930, -1, "過關", 64 if Lang.en() else 88, UiKit.TEXT)
 	else:

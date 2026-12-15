@@ -138,7 +138,7 @@ func share() -> void:
 		return
 	ShareSheet.open(self, {"level": GameState.level_index, "score": float(_results["score"]),
 		"mark": "✓" if int(_results.get("skipped", 0)) > 0 else GameState.rank_of(float(_results["score"])),
-		"hits": _results["hits"], "combo": int(_results["max_combo"]), "deaths": int(_results["deaths"]), "time": float(_results["time"])})
+		"one_life": _results.get("one_life", false), "hits": _results["hits"], "combo": int(_results["max_combo"]), "deaths": int(_results["deaths"]), "time": float(_results["time"])})
 
 
 func animating() -> bool:
@@ -218,6 +218,10 @@ func _draw_results(edge: Color) -> void:
 	var uk := _res_phase(RES_RECORD, 0.4)
 	if unlocked != "" and uk > 0.0:
 		UiKit.pill(self, Vector2(100, 362), unlocked, Color(UiKit.CYAN, uk), Color(UiKit.INK, uk), 18)
+
+	## 一命通關（只有過關過的關卡能開，不會和上面的「打開了」同時出現）
+	elif uk > 0.0 and _results.get("one_life", false):
+		UiKit.pill(self, Vector2(100, 362), Lang.t("一命通關達成！第 %d 次挑戰") % int(_results["tries"]), Color(UiKit.YELLOW, uk), Color(UiKit.INK, uk), 18)
 
 	## 本機排行：這次的名次亮黃色
 	var lk := _res_phase(RES_RECORD, 0.4)
