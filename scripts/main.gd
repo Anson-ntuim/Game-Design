@@ -79,6 +79,7 @@ func _ready() -> void:
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
 	_add_takeoff_marks()
+	player.set_route(_plans)
 
 	## 段落對拍：微調跑速、平移機關節奏。收所有跟著拍子的機關（有節奏型 notes 的、盪鞦韆）
 	var objs: Array[Node] = []
