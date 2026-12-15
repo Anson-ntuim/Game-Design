@@ -90,7 +90,7 @@ const EN := {
 	"音樂音量": "Music", "音效音量": "Sounds", "畫面晃動": "Screen shake", "畫質": "Graphics", "聲音延遲": "Audio delay",
 	"輔助模式": "Assist mode", "連擊特效": "Combo effects", "語言": "Language", "繁體中文": "繁體中文",
 	# 設定：分頁和兩個新開關
-	"操作": "Controls", "輔助": "Assist", "起跳點提示": "Takeoff hints", "判定寬鬆": "Loose timing",
+	"操作": "Controls", "輔助": "Assist", "起跳點提示": "Takeoff hints", "早晚提示": "Early/late tags", "拿到 GOOD 時，旁邊小字告訴你是按早了還是按晚了": "After a GOOD, a small tag tells you if you were early or late", "判定寬鬆": "Loose timing",
 	"從地上起跳、下一下不是踩平台的地方畫一個記號": "Marks ground jumps whose next landing is not a platform",
 	"音符和衝刺環比較好碰到、PERFECT 範圍更寬；成績會標上「寬鬆」，不列入排行": "Notes and dash rings are easier to hit and PERFECT is wider. Runs are marked Loose and not ranked",
 	"寬鬆": "Loose", "用了判定寬鬆，成績不列入排行": "Loose timing was on, so this run is not ranked",

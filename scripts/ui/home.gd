@@ -454,7 +454,7 @@ func _open_settings() -> void:
 	if not OS.has_feature("web"):
 		acts.append("離開遊戲")
 	_settings.actions = acts
-	_settings.settings = ["music", "sfx", "latency", "jump", "dash", "takeoff_hint", "loose_judge", "assist", "quality", "combo_fx", "shake"]
+	_settings.settings = ["music", "sfx", "latency", "jump", "dash", "takeoff_hint", "timing_hint", "loose_judge", "assist", "quality", "combo_fx", "shake"]
 	## 手機的兩個畫面右上角都有切換鈕，設定裡就不再放一列
 	if not _big():
 		_settings.settings.append("language")

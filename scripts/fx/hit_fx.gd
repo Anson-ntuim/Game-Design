@@ -29,7 +29,7 @@ static func spawn(parent: Node, at: Vector2, fx_kind: String, fx_grade: String =
 	fx.kind = fx_kind
 	fx.grade = fx_grade
 	fx.color = tint
-	fx.timing = pending_timing if fx_grade == "good" else ""
+	fx.timing = pending_timing if fx_grade == "good" and GameState.timing_hint else ""
 	pending_timing = ""
 	fx.position = at
 	parent.add_child(fx)

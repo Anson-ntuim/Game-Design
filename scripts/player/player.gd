@@ -608,6 +608,7 @@ func _rail_step(delta: float) -> void:
 	var r := rail
 	if not is_instance_valid(r):
 		rail = null
+		_rail_ok = false
 		return
 	var b := Conductor.song_beat
 	var t := clampf((b - _rail_beat) / r.hold_beats, 0.0, 1.0)
@@ -619,6 +620,11 @@ func _rail_step(delta: float) -> void:
 	velocity = Vector2.ZERO
 	r.set_carry(t)
 	_look.add_trail()
+	## 已經準時放開了：繼續被橫條帶到終點，到了終點那一拍才彈出去
+	if _rail_ok:
+		if t >= 1.0:
+			_finish_rail()
+		return
 	var dt := (b - (_rail_beat + r.hold_beats)) * Conductor.sec_per_beat
 	var holding := Input.is_action_pressed("dash")
 	if not holding:
@@ -629,38 +635,48 @@ func _rail_step(delta: float) -> void:
 		_release_rail(dt, false)
 
 
-## 放開：準時 → 一律從終點起跳（固定跳躍）並補回空中衝刺：還沒滑到終點就在 RAIL_SHOT_TIME 秒內射過去；
+## 放開：準時 → 當下就給評價和音效，人繼續被橫條帶到終點，在終點那一拍起跳（固定跳躍）並補回空中衝刺；
 ## 太早或太晚 → 從當下的位置掉下去
+var _rail_ok: bool = false
+
+
 func _release_rail(dt: float, ok: bool) -> void:
 	var r := rail
-	rail = null
-	r.set_carry(-1.0)
 	## 放開的早晚不拿來調判定：手指放開的習慣和按下不一樣
 	if ok:
 		var perfect_w := minf(0.05, 0.5 * minf(GameState.judge_early(), GameState.judge_late())) + GameState.perfect_pad()
 		var verdict := "perfect" if absf(dt) <= perfect_w * RAIL_RELEASE_SCALE else "good"
-		var end := r.point_at(1.0)
-		_hit_feedback(end, verdict, Vector2(0, -1), DashRail.COLOR, dt)
+		_hit_feedback(global_position, verdict, Vector2(0, -1), DashRail.COLOR, dt)
 		GameState.play_sfx("pluck", GameState.next_note() + 12.0)
-		r.released(true)
-		_air_dash = true
-		_dash_cooldown_timer = 0.0
-		_shot_to = end
 		_shot_beat = _rail_beat + r.hold_beats
 		_shot_press = _shot_beat + dt / Conductor.sec_per_beat
-		_look.accent(PlayerLook.DashAccent.RELEASE)
-		if global_position.distance_to(end) > 1.0:
-			_shot_left = RAIL_SHOT_TIME
-		else:
-			_rail_launch()
-	else:
-		_look.accent(PlayerLook.DashAccent.DROP)
-		r.released(false)
-		GameState.break_combo()
-		GameState.play_sfx("miss", 0.0, -6.0)
-		_look.failed()
-		velocity = Vector2.ZERO
-		_fix_beat = INF
+		_rail_ok = true
+		if Conductor.song_beat >= _shot_beat:
+			_finish_rail()
+		return
+	rail = null
+	r.set_carry(-1.0)
+	_look.accent(PlayerLook.DashAccent.DROP)
+	r.released(false)
+	GameState.break_combo()
+	GameState.play_sfx("miss", 0.0, -6.0)
+	_look.failed()
+	velocity = Vector2.ZERO
+	_fix_beat = INF
+
+
+## 準時放開後滑到終點了：離開橫條、起跳
+func _finish_rail() -> void:
+	var r := rail
+	rail = null
+	_rail_ok = false
+	if is_instance_valid(r):
+		r.set_carry(-1.0)
+		r.released(true)
+	_air_dash = true
+	_dash_cooldown_timer = 0.0
+	_look.accent(PlayerLook.DashAccent.RELEASE)
+	_rail_launch()
 
 
 ## 射向終點：最後一格剛好停在終點，到了就起跳
@@ -753,6 +769,7 @@ func _reset_motion() -> void:
 	if rail != null and is_instance_valid(rail):
 		rail.set_carry(-1.0)
 	rail = null
+	_rail_ok = false
 	_look.reset()
 
 

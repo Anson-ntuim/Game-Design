@@ -10,19 +10,19 @@ extends CanvasLayer
 signal chosen(action: String)
 
 var actions: Array = ["繼續", "重跑這一段", "從頭再來", "回選關"]
-var settings: Array = ["music", "sfx", "latency", "jump", "dash", "takeoff_hint", "loose_judge", "assist", "combo_fx", "shake"]
+var settings: Array = ["music", "sfx", "latency", "jump", "dash", "takeoff_hint", "timing_hint", "loose_judge", "assist", "combo_fx", "shake"]
 ## 關卡中的暫停：開了輔助模式會多一個「跳過這一段」
 var in_level: bool = false
 var title: String = "暫停"
 const SETTING_LABEL := {"music": "音樂音量", "sfx": "音效音量", "shake": "畫面晃動",
 	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺", "assist": "輔助模式", "combo_fx": "連擊特效", "language": "語言",
-	"takeoff_hint": "起跳點提示", "loose_judge": "判定寬鬆"}
+	"takeoff_hint": "起跳點提示", "timing_hint": "早晚提示", "loose_judge": "判定寬鬆"}
 ## 設定分組＝分頁：同一組要排在一起（settings 的順序就是分頁的順序）
 const SETTING_GROUP := {"music": "聲音", "sfx": "聲音", "latency": "聲音",
-	"jump": "操作", "dash": "操作", "takeoff_hint": "輔助", "loose_judge": "輔助", "assist": "輔助",
+	"jump": "操作", "dash": "操作", "takeoff_hint": "輔助", "timing_hint": "輔助", "loose_judge": "輔助", "assist": "輔助",
 	"quality": "畫面", "combo_fx": "畫面", "shake": "畫面", "language": "畫面"}
 ## 開關類的設定（右邊畫圓角開關）
-const SWITCHES := ["takeoff_hint", "loose_judge", "assist", "combo_fx", "shake"]
+const SWITCHES := ["takeoff_hint", "timing_hint", "loose_judge", "assist", "combo_fx", "shake"]
 ## 面板最下面一行：目前選到的項目是做什麼的
 const HELP := {
 	"music": "背景音樂的大小", "sfx": "跳躍、音符、鼓聲這些音效的大小",
@@ -38,6 +38,7 @@ const HELP := {
 	"返回": "回到剛才的畫面", "校正聲音延遲": "跟著鼓聲按幾下，自動算出你的裝置延遲",
 	"離開遊戲": "關閉遊戲", "language": "選擇介面的語言",
 	"takeoff_hint": "從地上起跳、下一下不是踩平台的地方畫一個記號",
+	"timing_hint": "拿到 GOOD 時，旁邊小字告訴你是按早了還是按晚了",
 	"loose_judge": "音符和衝刺環比較好碰到、PERFECT 範圍更寬；成績會標上「寬鬆」，不列入排行",
 }
 ## 說明最多兩行（英文和手機的大字放不下一行時折行）
@@ -147,6 +148,7 @@ func _switch_value(id: String) -> bool:
 		"combo_fx": return GameState.combo_fx
 		"assist": return GameState.assist
 		"takeoff_hint": return GameState.takeoff_hint
+		"timing_hint": return GameState.timing_hint
 		"loose_judge": return GameState.loose_judge
 	return false
 
@@ -160,6 +162,7 @@ func _toggle(id: String) -> void:
 			GameState.set_assist(on)
 			_sync_actions()
 		"takeoff_hint": GameState.set_takeoff_hint(on)
+		"timing_hint": GameState.set_timing_hint(on)
 		"loose_judge": GameState.set_loose_judge(on)
 
 
@@ -221,7 +224,7 @@ func _adjust(step: int) -> void:
 			GameState.set_music_volume(GameState.music_volume + 0.1 * step)
 		"sfx":
 			GameState.set_sfx_volume(GameState.sfx_volume + 0.1 * step)
-		"shake", "combo_fx", "assist", "takeoff_hint", "loose_judge":
+		"shake", "combo_fx", "assist", "takeoff_hint", "timing_hint", "loose_judge":
 			_toggle(settings[_row - actions.size()])
 		"latency":
 			GameState.nudge_audio_offset_ms(5.0 * step)
@@ -367,7 +370,7 @@ func _click_setting(id: String, r: Rect2, pos: Vector2) -> void:
 			if pos.x < right.position.x:
 				return
 			GameState.set_language("zh" if pos.x < right.get_center().x else "en")
-		"shake", "combo_fx", "assist", "takeoff_hint", "loose_judge":
+		"shake", "combo_fx", "assist", "takeoff_hint", "timing_hint", "loose_judge":
 			_toggle(id)
 		"latency":
 			## 點左半邊 −5 ms、右半邊 +5 ms
@@ -430,7 +433,7 @@ func _on_draw() -> void:
 				_view.draw_circle(knob, kr2, Color(col, k))
 				_view.draw_circle(knob, kr2 - 4.0, Color(UiKit.TEXT, k))
 				UiKit.text(_view, Vector2(bar.end.x + 12, cy + 8), 58, "%d%%" % roundi(v * 100.0), 18, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_RIGHT, UiKit.display_font(700))
-			"shake", "assist", "combo_fx", "takeoff_hint", "loose_judge":
+			"shake", "assist", "combo_fx", "takeoff_hint", "timing_hint", "loose_judge":
 				var value := _switch_value(id)
 				var sw := Rect2(right.end.x - 64, right.get_center().y - 18, 64, 36)
 				var st := StyleBoxFlat.new()

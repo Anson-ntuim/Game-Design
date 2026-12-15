@@ -158,6 +158,15 @@ func set_takeoff_hint(on: bool) -> void:
 	_save()
 
 
+## 早晚提示：GOOD 旁邊的「早／晚」小字（HitFx）
+var timing_hint: bool = true
+
+
+func set_timing_hint(on: bool) -> void:
+	timing_hint = on
+	_save()
+
+
 ## 判定寬鬆：音符、衝刺環的位置吸附更強，PERFECT 範圍更寬；成績另外標示、不列入排行
 var loose_judge: bool = false
 ## 這一趟有沒有用過判定寬鬆：開關卡（reset_stats）時照設定，玩到一半打開也算。
@@ -787,6 +796,7 @@ func _save() -> void:
 	cfg.set_value("settings", "jump_taught", jump_taught)
 	cfg.set_value("settings", "assist", assist)
 	cfg.set_value("settings", "takeoff_hint", takeoff_hint)
+	cfg.set_value("settings", "timing_hint", timing_hint)
 	cfg.set_value("settings", "loose_judge", loose_judge)
 	cfg.set_value("settings", "combo_fx", combo_fx)
 	cfg.set_value("settings", "combo_hint_seen", combo_hint_seen)
@@ -853,6 +863,7 @@ func _load_records() -> void:
 	all_open = bool(cfg.get_value("settings", "all_open", false))
 	assist = bool(cfg.get_value("settings", "assist", false))
 	takeoff_hint = bool(cfg.get_value("settings", "takeoff_hint", true))
+	timing_hint = bool(cfg.get_value("settings", "timing_hint", true))
 	loose_judge = bool(cfg.get_value("settings", "loose_judge", false))
 	jump_taught = bool(cfg.get_value("settings", "jump_taught", false))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
