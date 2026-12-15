@@ -37,6 +37,8 @@ var own_clock: bool = false
 var hide_caption: bool = false
 ## 教學彈窗用：只畫舞台（地形、路線、角色），標題、說明、節拍條由彈窗用原始大小畫（字才不會糊）
 var bare: bool = false
+## 「怎麼玩」用：只畫舞台（地形照原本大小），底板、標題、節拍條由外面畫
+var stage_only: bool = false
 var _clock: float = 0.0
 
 ## 每種示範：title、caption、presses [[拍, 鍵]]、keys（下方顯示哪些鍵）、pits [[x0, x1]]（px，未縮放）
@@ -347,7 +349,7 @@ func stage_size() -> Vector2:
 
 func _draw() -> void:
 	var info: Dictionary = INFO[kind]
-	if not bare:
+	if not bare and not stage_only:
 		var panel := panel_rect()
 		UiKit.panel(self, panel, UiKit.LINE, 0.0, 1.0, 14.0, UiKit.CARD)
 		draw_string(UiKit.font(0.5), Vector2(-8, panel.position.y + 36), Lang.t(String(info["title"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UiKit.TEXT)
@@ -362,7 +364,7 @@ func _draw() -> void:
 			draw_line(prev, pt, c, 3.0 if bool(pp["dash"]) else 2.0, true)
 		prev = pt
 
-	if not bare:
+	if not bare and not stage_only:
 		draw_lane(self, Rect2(10, 34, _width() - 20, 96), 1.0)
 
 
