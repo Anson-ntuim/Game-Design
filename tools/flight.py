@@ -16,6 +16,7 @@
 import math
 
 from gen_level3 import Chunk, beats_notes
+from course_kit import takeoff_col
 from level_kit import DEMO_SLOTS
 
 T = 40.0
@@ -157,6 +158,7 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
     orbs, rings, rails, swings, plan = [], [], [], [], []
     acts = []                                                       ## 給 survives_skip 用
     needed = []                                                     ## (說明, 不按的話的身體狀態)
+    takeoff_x = {}                                                  ## 地板編號 → 起跳點 x（px）
     f = 0
 
     def fly_until(f1):
@@ -209,6 +211,7 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
                     f += 1
                     path.append((f * DT / SPB, body.x, body.y))
                 floors.append([left_col(x_land), int((body.x + 12) // T), rise, e[3], b_land, b])
+            takeoff_x[len(floors) - 1] = body.x
             plan.append([b, "L", round(body.x)])
             body.jump()
             continue
@@ -291,18 +294,42 @@ def flight(pat, name, script, hint, *, end_rise=0, demo=None, clear=1.5, dash_t=
     rects = lambda skip=None: [(a * T, (z + 1) * T, r * T) for k, (a, z, r, *_rest) in enumerate(floors) if k != skip]
     for a, z in zip(floors, floors[1:]):
         assert z[0] > a[1] + 1, (name, "兩塊地板之間沒有坑", a[:3], z[:3])
+
+    def side_hit():
+        """身體撞到哪塊地板的側面或底部（沒有就 None）"""
+        for (bb, x, y) in path:
+            for (l, r, top) in rects():
+                solid = any(fl[2] * T == top and fl[0] * T == l and fl[3] != "melody" for fl in floors)
+                if solid and l - HALF_W + 1 < x < r + HALF_W - 1 and y < top - 1.5:
+                    return (round(bb, 2), "x", round(x / T, 1), "高", round(y / T, 1), "地板", round(l / T), round(top / T))
+        return None
+
+    loose_of = lambda: {k for k in range(len(acts)) if acts[k]["kind"] != "S" and survives_skip(acts, k, rects()) is not None}
+    ## 起跳點離地板右緣太近（稍晚按就掉坑）：起跳那塊地板往右多鋪（course_kit.takeoff_col），
+    ## 一格一格縮回，直到不撞牆、每個動作仍非做不可、漏掉一個也不會比原本更容易接回來
+    if not side_hit() and all(_fall(st, rects()) is None for _, st in needed):
+        loose0 = loose_of()
+        objs = ([(o[0] * T, o[1] * T, True) for o in orbs] + [(r[0] * T, r[1] * T, False) for r in rings]
+                + [(r[0] * T, r[1] * T, False) for r in rails])
+        for k, x_off in takeoff_x.items():
+            z0 = floors[k][1]
+            want = takeoff_col(x_off, z0, GROUND - floors[k][2], floors[k + 1][0], objs)
+            for z in range(want, z0, -1):
+                floors[k][1] = z
+                if not side_hit() and all(_fall(st, rects()) is None for _, st in needed) and loose_of() <= loose0:
+                    break
+            else:
+                floors[k][1] = z0
     ## 身體不能撞到任何地板的側面或底部
-    for (bb, x, y) in path:
-        for (l, r, top) in rects():
-            solid = any(fl[2] * T == top and fl[0] * T == l and fl[3] != "melody" for fl in floors)
-            if solid and l - HALF_W + 1 < x < r + HALF_W - 1 and y < top - 1.5:
-                raise AssertionError((name, "會撞到地板側面", round(bb, 2), "x", round(x / T, 1), "高", round(y / T, 1), "地板", round(l / T), round(top / T)))
+    hit = side_hit()
+    if hit:
+        raise AssertionError((name, "會撞到地板側面") + hit)
     ## 每個動作都非做不可
     for what, st in needed:
         hit = _fall(st, rects())
         assert hit is None, (name, f"{what}也會落在地板上", hit)
     ## 只漏掉一個、後面照按：大多要倒。偶爾接得回來沒關係，一段裡超過一成就像作弊，直接報錯
-    loose = [f"{acts[k]['b']:g}" for k in range(len(acts)) if acts[k]["kind"] != "S" and survives_skip(acts, k, rects()) is not None]
+    loose = [f"{acts[k]['b']:g}" for k in sorted(loose_of())]
     assert len(loose) <= len(acts) // 10, (name, "太多拍漏掉還是能過關", loose)
     if loose:
         print(f"  [{name}] 漏掉還接得回來：第 {'、'.join(loose)} 拍")
