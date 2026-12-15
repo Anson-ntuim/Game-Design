@@ -95,6 +95,23 @@ func restart(extra: float = 0.0) -> void:
 	player.auto_running = false
 
 
+## 倒帶重生：還沒放回去之前先決定第 j 段幾拍出發（站在 x、從 earliest 拍之後第一個來得及的小節頭），
+## 並把這段的機關對好。回傳出發的那一拍：倒帶動畫剛好在那一拍結束、把角色放到 x，接著直接起跑
+func plan_start(j: int, x: float, earliest: float) -> float:
+	var beats := maxf(float(sections[j]["x_target"]) - x, 0.0) / RUN_PX_PER_BEAT
+	var t := ceilf((earliest + beats) / BAR) * BAR
+	_extra_wait = 0.0
+	_lock_to(j, t)
+	_start_at = t - beats
+	## 放回去那一下不要當成瞬移（不然會重新鎖定、多等一小節）
+	_last_px = x
+	## 3、2、1 和出發的提示音倒帶那邊已經響過了
+	_last_count_beat = floori(_start_at)
+	holding = false
+	player.auto_running = false
+	return _start_at
+
+
 func _set_holding(on: bool) -> void:
 	if holding == on:
 		return
