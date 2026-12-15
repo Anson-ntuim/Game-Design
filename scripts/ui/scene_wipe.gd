@@ -444,10 +444,29 @@ func _draw_keys(base: Vector2, k: float) -> void:
 	_view.draw_set_transform(Vector2.ZERO)
 
 
+## 圓滑的八分音符：斜的橢圓音頭、圓頭的符桿、一條彎彎的旗子（都用反鋸齒的線畫，邊緣不會有角）
 func _draw_big_note(col: Color) -> void:
-	_view.draw_circle(Vector2(-14, 34), 32.0, col, true, -1.0, true)
-	_view.draw_colored_polygon(PackedVector2Array([Vector2(4, 34), Vector2(4, -58), Vector2(30, -50), Vector2(50, -34), Vector2(58, -14),
-		Vector2(38, -24), Vector2(17, -22), Vector2(17, 34)]), col)
+	## 音頭：斜放的橢圓
+	var head := PackedVector2Array()
+	for i in 48:
+		var a := TAU * i / 48.0
+		head.append(Vector2(-12, 36) + Vector2(cos(a) * 30.0, sin(a) * 22.0).rotated(-0.35))
+	_view.draw_colored_polygon(head, col)
+	head.append(head[0])
+	_view.draw_polyline(head, col, 2.0, true)
+	## 符桿
+	_view.draw_line(Vector2(12, 30), Vector2(12, -56), col, 13.0, true)
+	_view.draw_circle(Vector2(12, -56), 6.5, col, true, -1.0, true)
+	## 旗子：從桿頂往右下彎出去，尾端圓圓的
+	var flag := PackedVector2Array()
+	var p0 := Vector2(12, -54)
+	var p1 := Vector2(54, -40)
+	var p2 := Vector2(46, -4)
+	for i in 17:
+		var t := i / 16.0
+		flag.append(p0.lerp(p1, t).lerp(p1.lerp(p2, t), t))
+	_view.draw_polyline(flag, col, 12.0, true)
+	_view.draw_circle(p2, 6.0, col, true, -1.0, true)
 
 
 ## 斜條紋：五種顏色的斜帶一條一條從左邊刷過來，再往右刷出去
