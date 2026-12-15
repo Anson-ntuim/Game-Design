@@ -127,6 +127,34 @@ func _ready() -> void:
 	GameState.reset_stats()
 	Conductor.set_track(String(info["music"]))
 	Conductor.start()
+	_resume_saved()
+
+
+## 從上次的存檔點繼續：站到那一段的起點、成績接著算，前面的長椅都算經過了
+func _resume_saved() -> void:
+	var pick := GameState.resume_pick
+	GameState.resume_pick = false
+	var r: Dictionary = GameState.resume.get(GameState.level_index, {})
+	if not pick or r.is_empty() or GameState.life_run:
+		return
+	var j := clampi(int(r.get("section", 0)), 0, _sync.sections.size() - 1)
+	if j <= 0:
+		return
+	_level_time = float(r.get("time", 0.0))
+	GameState.deaths = int(r.get("deaths", 0))
+	GameState.perfects = int(r.get("perfects", 0))
+	GameState.goods = int(r.get("goods", 0))
+	GameState.max_combo = int(r.get("max_combo", 0))
+	var stand := _section_stand(j)
+	var last: Checkpoint = null
+	for cp in _checkpoints:
+		if cp.position.x < stand.x and (last == null or cp.position.x > last.position.x):
+			last = cp
+	if last != null:
+		last.active = true
+		player.checkpoint_position = stand
+	_respawn_at_section(j, 2.0)
+	_snap_camera()
 
 
 ## 記下最近兩個物理步的角色位置，畫面更新時依插值比例取中間點（2D 沒有現成的插值變換可讀）
@@ -277,7 +305,7 @@ func _process(delta: float) -> void:
 		quality_step = -1
 	elif Input.is_action_just_pressed("quality_up"):
 		quality_step = 1
-	if quality_step != 0:
+	if false and quality_step != 0:
 		var q := clampi(GameState.quality + quality_step, 0, GameState.QUALITIES.size() - 1)
 		if q != GameState.quality:
 			GameState.set_quality(q)
@@ -797,10 +825,13 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 	for other in _checkpoints:
 		if other != cp:
 			other.active = false
-	if cp.teach:
-		hud.show_bench_lesson()
-	else:
-		hud.show_checkpoint_notice()
+	## 存到這張長椅後面那一段：下次從選關按「繼續」就從那裡開始
+	var j := _sync._next_section(cp.position.x)
+	if j > 0 and not GameState.life_run:
+		GameState.save_resume(GameState.level_index, {"section": j, "time": _level_time, "deaths": GameState.deaths,
+			"perfects": GameState.perfects, "goods": GameState.goods, "max_combo": GameState.max_combo})
+	## 第一關只靠長椅上的「存檔點」小牌子說明，不另外跳說明
+	hud.show_checkpoint_notice()
 	GameState.play_sfx("cue", 4.0, -16.0)
 	## 看過連擊特效之後，到下一個重生點（剛好喘口氣）說一次可以關掉，以後不再說
 	if GameState.combo_fx and not GameState.combo_hint_seen and GameState.demo_popups and GameState.max_combo >= GameState.COMBO_STEPS[0]:
@@ -810,6 +841,7 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 
 func _on_goal_reached() -> void:
 	_completed = true
+	GameState.clear_resume(GameState.level_index)
 	player.control_locked = true
 	GameState.tally("clears")
 	var before := LevelData.menu_levels()

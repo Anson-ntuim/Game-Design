@@ -203,6 +203,21 @@ var groove: float = 0.0
 var _note_step: int = 0
 ## 關卡編號 → {"time": 最快秒數, "deaths": 最少死亡數}
 var records: Dictionary = {}
+## 關卡分段玩：每一關最後經過的存檔點（長椅）和當時的成績，下次可以從那裡繼續。過關就清掉
+## {關卡: {"section": 第幾段, "time", "deaths", "perfects", "goods", "max_combo"}}
+var resume: Dictionary = {}
+## 這次進關卡要不要從存檔點繼續（選關按「繼續」設成 true，main.gd 用掉就清）
+var resume_pick: bool = false
+
+
+func save_resume(level: int, data: Dictionary) -> void:
+	resume[level] = data
+	_save()
+
+
+func clear_resume(level: int) -> void:
+	if resume.erase(level):
+		_save()
 ## 本機排行榜：關卡編號 → 最好的 BOARD_SIZE 次（{score, deaths, time, date}，由好到壞）
 const BOARD_SIZE := 5
 var boards: Dictionary = {}
@@ -812,6 +827,8 @@ func _save() -> void:
 			cfg.set_value("level_%d" % k, key, records[k][key])
 	for k: int in boards:
 		cfg.set_value("boards", str(k), boards[k])
+	for k: int in resume:
+		cfg.set_value("resume", str(k), resume[k])
 	cfg.set_value("totals", "since", 1)
 	for k: int in totals:
 		cfg.set_value("totals", str(k), totals[k])
@@ -848,7 +865,8 @@ func _load_records() -> void:
 		return
 	skin = clampi(int(cfg.get_value("settings", "skin", 0)), 0, SKINS.size() - 1)
 	## 舊存檔選了已經拿掉的「自由」（第 3 個）就改回普通
-	quality = clampi(int(cfg.get_value("settings", _quality_key(), default_quality)), 0, QUALITIES.size() - 1)
+	## 畫質一律最高（不給選、不自動降；跑不動只降解析度）
+	quality = default_quality
 	auto_quality.cap_index = clampi(int(cfg.get_value("settings", "resolution_cap", auto_quality.cap_index)), 0, AutoQuality.CAPS.size() - 1)
 	auto_quality.locked = bool(cfg.get_value("settings", "quality_locked", false))
 	## 這一版畫面省了一半的力氣：以前被自動調低的人，重新從最好的畫面開始一次（自己選過畫質的不動）
@@ -912,6 +930,11 @@ func _load_records() -> void:
 			records[index]["score"] = float(cfg.get_value(section, "score", 0.0))
 			for key: String in ["perfects", "goods", "combo"]:
 				records[index][key] = int(cfg.get_value(section, key, 0))
+	if cfg.has_section("resume"):
+		for key in cfg.get_section_keys("resume"):
+			var r: Variant = cfg.get_value("resume", key)
+			if key.is_valid_int() and int(key) < LevelData.LEVELS.size() and r is Dictionary:
+				resume[int(key)] = r
 	if int(cfg.get_value("settings", "level1_version", 1)) < LEVEL1_VERSION:
 		_reset_level1_records()
 	if not cfg.has_section("totals"):

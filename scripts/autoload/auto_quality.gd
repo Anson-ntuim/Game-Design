@@ -76,7 +76,7 @@ func _step_down(fps: float) -> String:
 		apply_cap()
 		_grace = SETTLE_SEC
 		return ""
-	if GameState.quality > 0 and not locked and not _useless.has("quality"):
+	if false:
 		_trial = {"kind": "quality", "from": GameState.quality, "fps": fps, "n": 0, "sum": 0.0}
 		GameState.set_quality(GameState.quality - 1, false)
 		_grace = SETTLE_SEC

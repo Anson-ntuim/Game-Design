@@ -221,6 +221,9 @@ func _on_gui_input(event: InputEvent) -> void:
 		_touch_press(_touch.hit(mb.position), event, mb.position)
 		return
 	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if _skip_rect().grow(8.0).has_point(mb.position):
+			_skip()
+			return
 		if _phase == Phase.RESULT and not _too_few:
 			if _again_rect().has_point(mb.position):
 				_start()
@@ -304,30 +307,52 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- 畫面
 
-func _again_rect() -> Rect2:
+## 版面：上面一條（返回、標題、三個步驟），下面一張大卡片。結果頁卡片分左右：左邊唱盤上的鼓，右邊數字和按鈕
+func _card() -> Rect2:
 	var size := _view.size
-	return Rect2(size.x * 0.5 - 250, size.y - 96, 220, 60)
+	return Rect2(58, 104, size.x - 116, size.y - 132)
+
+
+func _skip_rect() -> Rect2:
+	return Rect2(58, 30, 52, 52)
+
+
+func _col() -> Rect2:
+	var c := _card()
+	return Rect2(c.position.x + c.size.x * 0.5, c.position.y + 40, c.size.x * 0.5 - 48, c.size.y - 80)
+
+
+func _again_rect() -> Rect2:
+	var k := _col()
+	return Rect2(k.position.x, k.end.y - 60, k.size.x * 0.48, 60)
 
 
 func _ok_rect() -> Rect2:
-	var size := _view.size
-	return Rect2(size.x * 0.5 + 30, size.y - 96, 220, 60)
+	var k := _col()
+	return Rect2(k.position.x + k.size.x * 0.52, k.end.y - 60, k.size.x * 0.48, 60)
 
 
-## 確認頁：延遲 −／＋ 按鈕和「照試按修正」
 func _minus_rect() -> Rect2:
-	var size := _view.size
-	return Rect2(size.x * 0.5 - 300, size.y * 0.5 + 92, 190, 52)
+	var k := _col()
+	return Rect2(k.position.x, k.position.y + 196, 150, 52)
 
 
 func _plus_rect() -> Rect2:
-	var size := _view.size
-	return Rect2(size.x * 0.5 + 110, size.y * 0.5 + 92, 190, 52)
+	var k := _col()
+	return Rect2(k.end.x - 150, k.position.y + 196, 150, 52)
 
 
 func _fix_rect() -> Rect2:
-	var size := _view.size
-	return Rect2(size.x * 0.5 + 170, size.y * 0.5 + 172, 130, 40)
+	var k := _col()
+	return Rect2(k.end.x - 150, k.position.y + 290, 150, 44)
+
+
+## 鼓放在哪：結果頁在左半邊中間，其他頁在卡片中間偏上
+func _drum_at() -> Vector2:
+	var c := _card()
+	if _phase == Phase.RESULT and not _too_few:
+		return Vector2(c.position.x + c.size.x * 0.26, c.get_center().y + 10)
+	return Vector2(c.get_center().x, c.position.y + 210)
 
 
 func _on_view_draw() -> void:
@@ -335,82 +360,153 @@ func _on_view_draw() -> void:
 		_touch.draw(_view)
 		return
 	var size := _view.size
-	var c := size * 0.5
 	_view.draw_rect(Rect2(Vector2.ZERO, size), UiKit.NIGHT)
-	var drum := c + Vector2(0, -40)
+	_view.draw_circle(Vector2(size.x * 0.5, size.y * 0.62), size.x * 0.42, Color("4A2A8A", 0.3), true, -1.0, true)
+	for y in range(0, int(size.y), 18):
+		for x in range(0, int(size.x), 18):
+			_view.draw_rect(Rect2(x, y, 2, 2), Color(1, 1, 1, 0.05))
+	_draw_header()
+	var c := _card()
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(34)
+	st.bg_color = Color("2F2160")
+	st.border_color = Color(UiKit.PINK, 0.35)
+	st.set_border_width_all(3)
+	st.shadow_color = Color(0.05, 0.03, 0.12, 0.6)
+	st.shadow_size = 24
+	st.shadow_offset = Vector2(0, 12)
+	_view.draw_style_box(st, c)
+	var drum := _drum_at()
+	var ty := c.position.y + 430
 	match _phase:
 		Phase.INTRO:
-			_draw_drum(drum, 1.0, 0.0)
-			_line(c.y + 110, "跟著音樂的鼓聲按空白鍵，就像在玩關卡", 30, UiKit.TEXT)
-			_draw_speaker(Vector2(c.x + 150, drum.y - 40))
-			_line(c.y + 150, "不是聽到才按，是一起按。也可以點畫面", 18, UiKit.MUTED)
-			_draw_key_prompt(c.y + 210, "空白鍵", "開始")
+			_draw_platter(drum, 0, false)
+			_draw_drum(drum, 1.0, 0.0, 190.0)
+			_draw_speaker(drum + Vector2(185, -70))
+			_line(ty, "跟著音樂的鼓聲按空白鍵，就像在玩關卡", 28, UiKit.TEXT)
+			_line(ty + 38, "不是聽到才按，是一起按。也可以點畫面", 17, UiKit.MUTED)
+			_draw_key_prompt(ty + 96, "空白鍵", "開始")
 			if first_run:
-				_line(size.y - 74, "先校正一次，節奏會比較準。之後隨時可以在「設定」的「聲音延遲」再調整", 15, UiKit.MUTED)
-			_line(size.y - 40, "Esc 跳過", 15, UiKit.MUTED)
+				_line(c.end.y - 22, "先校正一次，節奏會比較準。之後隨時可以在「設定」的「聲音」再調整", 14, UiKit.MUTED)
 		Phase.COUNT_IN:
-			_draw_drum(drum, 0.55, 0.0)
+			_draw_platter(drum, 0, false)
+			_draw_drum(drum, 0.45, 0.0, 190.0)
 			var p := Conductor.pulse(6.0)
 			var n := str(count_left())
 			var f := UiKit.title_font()
-			var fs := int(120 + 30 * p)
+			var fs := int(110 + 26 * p)
 			var w := f.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			_view.draw_string(f, Vector2(c.x - w * 0.5, drum.y + fs * 0.36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiKit.YELLOW, 0.9))
-			_line(c.y + 110, "先聽，還不要按", 30, UiKit.TEXT)
+			_view.draw_string_outline(f, Vector2(drum.x - w * 0.5, drum.y + fs * 0.36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 14, UiKit.NIGHT)
+			_view.draw_string(f, Vector2(drum.x - w * 0.5, drum.y + fs * 0.36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiKit.YELLOW)
+			_line(ty, "先聽，還不要按", 28, UiKit.TEXT)
+			_line(ty + 38, "數完就跟著鼓聲一起按", 17, UiKit.MUTED)
 		Phase.TAPPING:
 			## 這時候畫面不跟拍子動：只有按下去的那一刻鼓會彈，才量得到耳朵的時間
-			_draw_drum(drum, 1.0, _hit)
-			_line(c.y + 110, "跟鼓聲同時按", 30, UiKit.TEXT)
-			_draw_progress(c.y + 160)
+			_draw_platter(drum, _errors.size(), true)
+			_draw_drum(drum, 1.0, _hit, 190.0)
+			_line(ty, "跟鼓聲同時按", 28, UiKit.TEXT)
+			_line(ty + 38, Lang.t("還要 %d 下") % maxi(0, TAP_BEATS - _errors.size()), 17, UiKit.MUTED)
 		Phase.RESULT:
 			if _too_few:
-				_draw_drum(drum, 0.55, 0.0)
-				_line(c.y + 110, "沒有對到幾下，再試一次", 30, UiKit.TEXT)
-				_draw_key_prompt(c.y + 190, "空白鍵", "再試一次")
-				_line(size.y - 40, "Esc 跳過", 15, UiKit.MUTED)
+				_draw_platter(drum, 0, false)
+				_draw_drum(drum, 0.45, 0.0, 190.0)
+				_line(ty, "沒有對到幾下，再試一次", 28, UiKit.TEXT)
+				_draw_key_prompt(ty + 70, "空白鍵", "再試一次")
 			else:
 				_draw_check_page(c, drum)
 
 
-## 確認頁：球落到鼓上（畫面拍子）和鼓聲（聲音拍子）是不是同時；不同時就 −／＋ 調，或跟著鼓按幾下自動修正
-func _draw_check_page(c: Vector2, drum: Vector2) -> void:
-	var size := _view.size
-	_line(c.y - 290, "確認一下：球落到鼓上的那一刻，剛好聽到鼓聲嗎？", 24, UiKit.TEXT)
-	_line(c.y - 258, _verdict(), 16, UiKit.MUTED)
-	_line(c.y - 230, "之後隨時可以在「設定」的「聲音延遲」再調整", 16, UiKit.TEXT)
-	## 鼓＋落下的球（用 song_beat：已扣延遲的畫面拍子）
+## 上面一條：返回（Esc 跳過）、標題、三個步驟膠囊
+func _draw_header() -> void:
+	var b := _skip_rect()
+	var st := StyleBoxFlat.new()
+	st.anti_aliasing = true
+	st.set_corner_radius_all(16)
+	st.bg_color = Color(UiKit.NIGHT, 0.9)
+	st.set_border_width_all(2)
+	st.border_color = UiKit.LINE
+	_view.draw_style_box(st, b)
+	UiKit.text(_view, Vector2(b.position.x, b.get_center().y + 9), b.size.x, "‹", 26, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.8))
+	UiKit.text(_view, Vector2(b.end.x + 14, b.get_center().y + 11), -1, "校正聲音延遲", 30, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.9))
+	var tw := UiKit.width_of(Lang.t("校正聲音延遲"), 30, UiKit.font(0.9))
+	UiKit.text(_view, Vector2(b.end.x + 28 + tw, b.get_center().y + 7), -1, "Esc 跳過" if _phase != Phase.RESULT or _too_few else "Esc 取消", 15, UiKit.MUTED)
+	var steps := ["聽", "跟著按", "確認"]
+	var now := 0 if _phase == Phase.INTRO or _phase == Phase.COUNT_IN else (1 if _phase == Phase.TAPPING else 2)
+	if _phase == Phase.RESULT and _too_few:
+		now = 1
+	var x := _view.size.x - 58.0
+	for i in range(steps.size() - 1, -1, -1):
+		var label := "%d  %s" % [i + 1, Lang.t(steps[i])]
+		var w := UiKit.width_of(label, 17, UiKit.font(0.6)) + 36.0
+		x -= w
+		var r := Rect2(x, b.position.y + 4, w, 44)
+		st.set_corner_radius_all(22)
+		st.bg_color = UiKit.PINK if i == now else (Color(UiKit.PINK, 0.18) if i < now else Color(UiKit.NIGHT, 0.9))
+		st.border_color = UiKit.PINK if i <= now else UiKit.LINE
+		_view.draw_style_box(st, r)
+		UiKit.text(_view, Vector2(r.position.x, r.position.y + 29), w, label, 17, UiKit.INK if i == now else UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
+		x -= 10.0
+		if i > 0:
+			_view.draw_line(Vector2(x + 1, r.get_center().y), Vector2(x + 9, r.get_center().y), UiKit.LINE, 2.0)
+
+
+## 鼓下面的唱盤：外圈 12 格是按了幾下（對拍時才亮）
+func _draw_platter(at: Vector2, lit: int, show_ticks: bool) -> void:
+	var r := 160.0
+	_view.draw_circle(at + Vector2(0, 8), r + 10.0, Color(0.03, 0.02, 0.08, 0.5), true, -1.0, true)
+	_view.draw_circle(at, r + 8.0, UiKit.PINK, true, -1.0, true)
+	_view.draw_circle(at, r, Color("0D0820"), true, -1.0, true)
+	for k in 6:
+		_view.draw_arc(at, r * (0.94 - k * 0.07), 0.0, TAU, 64, Color("2A1D55"), 2.0, true)
+	if not show_ticks:
+		return
+	for i in TAP_BEATS:
+		var a0 := -PI * 0.5 + TAU * i / TAP_BEATS + 0.06
+		var a1 := -PI * 0.5 + TAU * (i + 1) / TAP_BEATS - 0.06
+		_view.draw_arc(at, r + 22.0, a0, a1, 10, UiKit.YELLOW if i < lit else Color(UiKit.LINE, 0.9), 8.0, true)
+
+
+## 確認頁：左邊球落到鼓上（畫面拍子）和鼓聲（聲音拍子）是不是同時；右邊數字、−／＋、試按、重測和完成
+func _draw_check_page(_c: Rect2, drum: Vector2) -> void:
+	_draw_platter(drum, 0, false)
 	var b := Conductor.song_beat
 	var f := fposmod(b, 1.0)
 	var land := 1.0 - minf(f * 6.0, 1.0)
-	_draw_drum(drum + Vector2(0, 20), 1.0, maxf(_hit, land * 0.6))
-	var top := drum.y + 20 - 74.0
-	var ball_y := top - 100.0 * 4.0 * f * (1.0 - f) - 14.0
-	_view.draw_circle(Vector2(drum.x, ball_y), 14.0, UiKit.YELLOW)
-	_view.draw_arc(Vector2(drum.x, ball_y), 14.0, 0.0, TAU, 24, UiKit.INK, 2.5, true)
-	## −／＋ 和目前數值
-	UiKit.solid_button(_view, _minus_rect(), "← 球太晚", UiKit.TEXT, UiKit.LINE, 18)
-	UiKit.solid_button(_view, _plus_rect(), "球太早 →", UiKit.TEXT, UiKit.LINE, 18)
-	UiKit.text(_view, Vector2(c.x - 100, c.y + 128), 200, "%+.0f ms" % _result_ms, 26, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_CENTER, UiKit.display_font(700))
+	_draw_drum(drum + Vector2(0, 30), 1.0, maxf(_hit, land * 0.6), 170.0)
+	var top := drum.y + 30 - 64.0
+	var ball_y := top - 110.0 * 4.0 * f * (1.0 - f) - 14.0
+	_view.draw_circle(Vector2(drum.x, ball_y), 15.0, UiKit.YELLOW)
+	_view.draw_arc(Vector2(drum.x, ball_y), 15.0, 0.0, TAU, 24, UiKit.INK, 2.5, true)
+	var cd := _card()
+	UiKit.text(_view, Vector2(drum.x - 200, cd.end.y - 30), 400, "球落到鼓上的那一刻，剛好聽到鼓聲嗎？", 16, UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.5))
+	var k := _col()
+	UiKit.text(_view, k.position + Vector2(0, 20), -1, "目前的延遲", 18, UiKit.MUTED, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
+	UiKit.text(_view, k.position + Vector2(0, 104), -1, "%+.0f ms" % _result_ms, 72, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_LEFT, UiKit.display_font(700))
+	UiKit.text(_view, k.position + Vector2(0, 150), k.size.x, _verdict(), 17, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.5))
+	UiKit.solid_button(_view, _minus_rect(), "← 球太晚", UiKit.TEXT, UiKit.LINE, 17)
+	UiKit.solid_button(_view, _plus_rect(), "球太早 →", UiKit.TEXT, UiKit.LINE, 17)
 	## 試按：最近 8 下落在早／晚哪邊
-	var bar := Rect2(c.x - 300, c.y + 190, 440, 6)
-	_view.draw_rect(bar, Color(UiKit.LINE, 0.9))
+	var bar := Rect2(k.position.x, k.position.y + 310, k.size.x - (170.0 if _tests.size() >= 3 else 0.0), 8)
+	var st := StyleBoxFlat.new()
+	st.set_corner_radius_all(4)
+	st.bg_color = UiKit.LINE
+	_view.draw_style_box(st, bar)
 	var mid := bar.position.x + bar.size.x * 0.5
 	_view.draw_line(Vector2(mid, bar.position.y - 10), Vector2(mid, bar.end.y + 10), UiKit.TEXT, 2.0)
 	UiKit.text(_view, Vector2(bar.position.x, bar.position.y - 12), -1, "早", 14, UiKit.MUTED)
 	UiKit.text(_view, Vector2(bar.end.x - 16, bar.position.y - 12), -1, "晚", 14, UiKit.MUTED)
 	for e in _tests:
 		var x := clampf(mid + e / MAX_ERR_SEC * bar.size.x * 0.5, bar.position.x, bar.end.x)
-		_view.draw_circle(Vector2(x, bar.get_center().y), 6.0, UiKit.CYAN)
+		_view.draw_circle(Vector2(x, bar.get_center().y), 7.0, UiKit.CYAN)
 	var hint := "跟著鼓聲按空白鍵（或點鼓）試幾下"
 	if _tests.size() >= 3:
 		var m := _test_mean() * 1000.0
 		hint = "你平均按得剛好" if absf(m) < 15.0 else (Lang.t("你平均按晚 %d ms") % roundi(m) if m > 0.0 else Lang.t("你平均按早 %d ms") % roundi(-m))
-	UiKit.text(_view, Vector2(bar.position.x, bar.position.y + 32), -1, hint, 15, UiKit.TEXT)
-	if _tests.size() >= 3:
 		UiKit.solid_button(_view, _fix_rect(), "↑ 照這個修正", UiKit.CYAN, Color("2A8C97"), 15)
+	UiKit.text(_view, Vector2(bar.position.x, bar.position.y + 40), -1, hint, 15, UiKit.TEXT)
 	UiKit.solid_button(_view, _again_rect(), "R　重新測", UiKit.TEXT, UiKit.LINE, 18)
-	UiKit.solid_button(_view, _ok_rect(), "Enter　完成", UiKit.PINK, UiKit.PINK_DARK, 18)
-	_line(size.y - 18, "Esc 取消（用原本的設定）", 13, UiKit.MUTED)
+	UiKit.solid_button(_view, _ok_rect(), "Enter　完成", UiKit.PINK, UiKit.PINK_DARK, 20)
 
 
 ## 預備：還有幾下開始
