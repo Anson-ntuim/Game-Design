@@ -1185,10 +1185,6 @@ func _draw_levels_back() -> void:
 	var rc := _record_center()
 	## 唱盤底座
 	_back_view.draw_circle(rc, RECORD_R + 12.0, Color("1E1240"), true, -1.0, true)
-	var ring: Texture2D = LevelMap._texture(LevelMap.TT + "platter_ring.png")
-	if ring != null:
-		var rr := RECORD_R + 18.0
-		_back_view.draw_texture_rect(ring, Rect2(rc - Vector2(rr, rr), Vector2(rr, rr) * 2.0), false)
 	_map.draw_record(_back_view, rc, RECORD_R, _levels[_selected], THUMBS, _starting)
 	_map.draw_tonearm(_back_view, c.position + Vector2(334, 66), 188.0, _arm)
 

@@ -306,12 +306,6 @@ const ARM_TIP_Y := 630.5
 ## xf：外面已經有的變形（唱機上那張要跟著掉下來、翻面）
 func vinyl(ci: CanvasItem, c: Vector2, r: float, turning: bool, groove := Color("2A1D55"), xf := Transform2D.IDENTITY) -> void:
 	ci.draw_circle(c + Vector2(0, r * 0.08), r, Color(ROAD_DARK, 0.6), true, -1.0, true)
-	var tex := _texture(TT + "vinyl.png")
-	if tex != null:
-		ci.draw_set_transform_matrix(xf * Transform2D(spin if turning else 0.0, c))
-		ci.draw_texture_rect(tex, Rect2(-r, -r, r * 2.0, r * 2.0), false)
-		ci.draw_set_transform_matrix(xf)
-		return
 	ci.draw_circle(c, r, Color("0D0820"), true, -1.0, true)
 	var rings := maxi(3, int(r / 9.0))
 	for k in rings:
@@ -359,12 +353,8 @@ func _draw_b(ci: CanvasItem, col: int, b: int, level: int) -> void:
 	var r := B_R_ON if here else B_R
 	vinyl(ci, c, r, here, Color("1D4A5A"))
 	ci.draw_arc(c, r + 2.0, 0.0, TAU, 40, UiKit.PINK if here else UiKit.CYAN, 4.0, true)
-	var lb := _texture(TT + "label_b.png")
-	if lb != null:
-		ci.draw_texture_rect(lb, Rect2(c - Vector2.ONE * r * 0.5, Vector2.ONE * r), false)
-	else:
-		ci.draw_circle(c, r * 0.44, UiKit.CYAN, true, -1.0, true)
-		ci.draw_string(UiKit.title_font(), c + Vector2(-r, r * 0.16), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.5), UiKit.INK)
+	ci.draw_circle(c, r * 0.44, UiKit.CYAN, true, -1.0, true)
+	ci.draw_string(UiKit.title_font(), c + Vector2(-r, r * 0.16), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.5), UiKit.INK)
 	if _open_k(b) < 1.0:
 		ci.draw_circle(c, r + 4.0, Color(UiKit.NIGHT, 0.6 * (1.0 - _open_k(b))), true, -1.0, true)
 	_badge(ci, c + Vector2(r * 0.8, -r * 0.8), b)
@@ -410,18 +400,14 @@ func draw_record(ci: CanvasItem, c: Vector2, r: float, level: int, thumbs: Dicti
 		spin += 0.25
 	vinyl(ci, Vector2.ZERO, r, true, Color("2A1D55"), xf)
 	var a := LevelData.a_side_index(level)
-	var lb := _texture(TT + "label_b.png")
-	if back and lb != null:
-		ci.draw_texture_rect(lb, Rect2(-Vector2.ONE * r * 0.47, Vector2.ONE * r * 0.94), false)
-	elif back:
+	if back:
 		ci.draw_circle(Vector2.ZERO, r * 0.44, UiKit.CYAN, true, -1.0, true)
 		ci.draw_string(UiKit.title_font(), Vector2(-r, r * 0.17), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.42), UiKit.INK)
 	else:
 		var theme := _theme_of(a)
 		for path: String in thumbs.get(theme, thumbs["calm_city"]):
 			disk_art(ci, _texture(path), Vector2.ZERO, r * 0.44, Background.art_tint(theme, path))
-	if not (back and lb != null):
-		ci.draw_arc(Vector2.ZERO, r * 0.44 + 3.0, 0.0, TAU, 48, UiKit.PINK, 6.0, true)
+	ci.draw_arc(Vector2.ZERO, r * 0.44 + 3.0, 0.0, TAU, 48, UiKit.PINK, 6.0, true)
 	ci.draw_circle(Vector2.ZERO, r * 0.05, UiKit.NIGHT, true, -1.0, true)
 	ci.draw_set_transform(Vector2.ZERO)
 
