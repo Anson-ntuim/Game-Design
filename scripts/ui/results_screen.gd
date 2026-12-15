@@ -58,6 +58,9 @@ func showing() -> bool:
 ## data：time、deaths、judge、perfects、goods、score、new_record、best_*、has_next、unlocked、place
 func show_results(data: Dictionary) -> void:
 	_results = data
+	## 判定寬鬆：main.gd 沒有傳，從 GameState 這一趟的紀錄補上
+	if not _results.has("loose"):
+		_results["loose"] = GameState.loose_run
 	_offset_change = GameState.suggested_offset_change()
 	_offset_applied = false
 	_results_t = 0.0
@@ -227,7 +230,7 @@ func _draw_results(edge: Color) -> void:
 	var lk := _res_phase(RES_RECORD, 0.4)
 	if lk > 0.0:
 		var place := int(_results.get("place", -1))
-		UiKit.text(self, Vector2(100, 426), 480, "本機排行" if int(_results.get("skipped", 0)) > 0 else Lang.t("本機排行　這次第 %d 名") % (place + 1) if place >= 0 else Lang.t("本機排行　這次沒進前 %d 名") % GameState.BOARD_SIZE,
+		UiKit.text(self, Vector2(100, 426), 480, "本機排行" if int(_results.get("skipped", 0)) > 0 or _results.get("loose", false) else Lang.t("本機排行　這次第 %d 名") % (place + 1) if place >= 0 else Lang.t("本機排行　這次沒進前 %d 名") % GameState.BOARD_SIZE,
 			18, Color(UiKit.TEXT, lk), HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 		ScoreBoard.draw_rows(self, Rect2(100, 438, 500, 0), GameState.level_index, place, lk, 35.0)
 
@@ -282,6 +285,19 @@ func _draw_results(edge: Color) -> void:
 		var ring := _res_phase(RES_STAMP + 0.28, 0.5)
 		if ring > 0.0 and ring < 1.0:
 			draw_arc(gc, 70.0 + ring * 70.0, 0.0, TAU, 48, Color(UiKit.YELLOW, 1.0 - ring), 4.0 * (1.0 - ring) + 1.0, true)
+
+	## 判定寬鬆：分數旁邊一個小標籤（和新紀錄同一個位置，寬鬆的不會有新紀錄）
+	if _results.get("loose", false) and int(_results.get("skipped", 0)) == 0:
+		var lk2 := _res_phase(RES_STAMP, 0.3)
+		if lk2 > 0.0:
+			var lt := Rect2(p + Vector2(180, 126), Vector2(UiKit.width_of(Lang.t("寬鬆"), 13) + 22.0, 26))
+			st.set_corner_radius_all(10)
+			st.bg_color = Color(UiKit.NIGHT, lk2)
+			st.set_border_width_all(2)
+			st.border_color = Color(UiKit.CYAN, lk2)
+			draw_style_box(st, lt)
+			st.set_border_width_all(0)
+			UiKit.text(self, Vector2(lt.position.x, lt.position.y + 18), lt.size.x, "寬鬆", 13, Color(UiKit.CYAN, lk2), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
 
 	## 新紀錄：最後彈出來
 	if _results["new_record"]:
@@ -366,6 +382,8 @@ func _next_rank_text() -> String:
 	var skipped := int(_results.get("skipped", 0))
 	if skipped > 0:
 		return Lang.t("跳過了 %d 段，成績不列入排行") % skipped
+	if _results.get("loose", false):
+		return "用了判定寬鬆，成績不列入排行"
 	var score := float(_results.get("score", 0.0))
 	for m in GAUGE_MARKS:
 		if score < float(m[0]) - 0.001:

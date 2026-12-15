@@ -160,10 +160,14 @@ func set_takeoff_hint(on: bool) -> void:
 
 ## 判定寬鬆：音符、衝刺環的位置吸附更強，PERFECT 範圍更寬；成績另外標示、不列入排行
 var loose_judge: bool = false
+## 這一趟有沒有用過判定寬鬆：開關卡（reset_stats）時照設定，玩到一半打開也算。
+## 用過的過關像跳過段落一樣不記最佳成績、不進排行（record_clear、add_to_board），結算畫面標「寬鬆」
+var loose_run: bool = false
 
 
 func set_loose_judge(on: bool) -> void:
 	loose_judge = on
+	loose_run = loose_run or on
 	_save()
 
 
@@ -458,6 +462,7 @@ func save_adapt() -> void:
 
 func reset_stats() -> void:
 	timing_log.clear()
+	loose_run = loose_judge
 	deaths = 0
 	perfects = 0
 	goods = 0
@@ -510,6 +515,10 @@ static func rank_of(score: float) -> String:
 
 ## 記下過關成績（時間、倒下、perfect／good、評等分數，各自留最好的），回傳是否刷新了任何一項紀錄
 func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int = 0, best_combo: int = 0) -> bool:
+	## 判定寬鬆的過關：照樣解鎖後面的關卡，但不留成績
+	if loose_run:
+		record_assisted(level)
+		return false
 	var old: Dictionary = records.get(level, {})
 	## 之前是跳過段落過關的：沒有成績可比，這次直接蓋掉
 	if old.get("assisted", false):
@@ -588,6 +597,8 @@ func record_assisted(level: int) -> void:
 ## 把這次成績放進排行，回傳名次（從 0 算；沒進榜回傳 -1）
 ## 先比分數，同分比倒下次數少，再比時間短；完全一樣的話先打出來的排前面
 func add_to_board(level: int, time: float, death_count: int, p: int, g: int) -> int:
+	if loose_run:
+		return -1
 	var d := Time.get_date_dict_from_system()
 	var entry := {"score": rank_score(p, g, death_count), "deaths": death_count, "time": time,
 		"date": "%d/%d" % [d["month"], d["day"]]}

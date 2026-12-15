@@ -3,21 +3,26 @@ extends CanvasLayer
 ## 暫停選單（設計稿「暫停／設定」）：左邊繼續／重跑這一段／從頭再來／回選關，右邊直接調設定。
 ## 開著的時候整個遊戲（物理、節奏時鐘、音樂）都停住；這一層本身 PROCESS_MODE_ALWAYS 才收得到按鍵。
 ## ↑↓ 選項目、←→ 調整、Enter／空白鍵確定、Esc 等於第一個動作（繼續／返回）。滑鼠也可以直接點。
+## 右邊的設定分成幾個分頁（聲音／操作／輔助／畫面），一次只列一組；↑↓ 照順序走，走到別組分頁自動跟著換，點分頁直接跳過去。
 ## 主選單的「設定」也用這一個面板（actions、settings、title 換掉就好）。
 
 ## 選了左邊哪個動作（文字就是按鈕上的字）
 signal chosen(action: String)
 
 var actions: Array = ["繼續", "重跑這一段", "從頭再來", "回選關"]
-var settings: Array = ["music", "sfx", "latency", "jump", "dash", "assist", "combo_fx", "shake"]
+var settings: Array = ["music", "sfx", "latency", "jump", "dash", "takeoff_hint", "loose_judge", "assist", "combo_fx", "shake"]
 ## 關卡中的暫停：開了輔助模式會多一個「跳過這一段」
 var in_level: bool = false
 var title: String = "暫停"
 const SETTING_LABEL := {"music": "音樂音量", "sfx": "音效音量", "shake": "畫面晃動",
-	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺", "assist": "輔助模式", "combo_fx": "連擊特效", "language": "語言"}
-## 設定分組：同一組排在一起，組名畫在第一列上面
+	"quality": "畫質", "latency": "聲音延遲", "jump": "跳", "dash": "衝刺", "assist": "輔助模式", "combo_fx": "連擊特效", "language": "語言",
+	"takeoff_hint": "起跳點提示", "loose_judge": "判定寬鬆"}
+## 設定分組＝分頁：同一組要排在一起（settings 的順序就是分頁的順序）
 const SETTING_GROUP := {"music": "聲音", "sfx": "聲音", "latency": "聲音",
-	"jump": "按鍵", "dash": "按鍵", "assist": "難度", "quality": "畫面", "combo_fx": "畫面", "shake": "畫面", "language": "畫面"}
+	"jump": "操作", "dash": "操作", "takeoff_hint": "輔助", "loose_judge": "輔助", "assist": "輔助",
+	"quality": "畫面", "combo_fx": "畫面", "shake": "畫面", "language": "畫面"}
+## 開關類的設定（右邊畫圓角開關）
+const SWITCHES := ["takeoff_hint", "loose_judge", "assist", "combo_fx", "shake"]
 ## 面板最下面一行：目前選到的項目是做什麼的
 const HELP := {
 	"music": "背景音樂的大小", "sfx": "跳躍、音符、鼓聲這些音效的大小",
@@ -32,8 +37,11 @@ const HELP := {
 	"從頭再來": "整關重來，這次的成績不計", "回選關": "離開這一關，關卡中的進度不會保留",
 	"返回": "回到剛才的畫面", "校正聲音延遲": "跟著鼓聲按幾下，自動算出你的裝置延遲",
 	"離開遊戲": "關閉遊戲", "language": "選擇介面的語言",
+	"takeoff_hint": "從地上起跳、下一下不是踩平台的地方畫一個記號",
+	"loose_judge": "音符和衝刺環比較好碰到、PERFECT 範圍更寬；成績會標上「寬鬆」，不列入排行",
 }
-const HELP_H := 50.0
+## 說明最多兩行（英文和手機的大字放不下一行時折行）
+const HELP_H := 66.0
 const LANGUAGES: Array[Dictionary] = [{"name": "繁體中文"}, {"name": "English"}]
 
 var _view: Control
@@ -46,6 +54,8 @@ var _listen: String = ""
 ## 剛換完鍵的那一下不要又拿去操作選單
 var _lock: float = 0.0
 var _note: String = ""
+## 現在打開的分頁（SETTING_GROUP 的組名）；選到動作按鈕時留在上一次的分頁
+var _tab: String = ""
 
 
 func _ready() -> void:
@@ -55,6 +65,7 @@ func _ready() -> void:
 	if TouchControls.wanted():
 		settings = settings.filter(func(id: String) -> bool: return id != "jump" and id != "dash")
 	_sync_actions()
+	_tab = _groups()[0] if not settings.is_empty() else ""
 	_view = Control.new()
 	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -109,7 +120,47 @@ func _process(delta: float) -> void:
 		_adjust(1)
 	elif Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("ok"):
 		_activate()
+	_follow_tab()
 	_view.queue_redraw()
+
+
+## 選到的設定在哪一組，分頁就換到哪一組
+func _follow_tab() -> void:
+	if _row >= actions.size():
+		_tab = String(SETTING_GROUP.get(settings[_row - actions.size()], ""))
+
+
+## 有哪些分頁（照 settings 的順序，不重複）
+func _groups() -> Array[String]:
+	var out: Array[String] = []
+	for id: String in settings:
+		var g := String(SETTING_GROUP.get(id, ""))
+		if not out.has(g):
+			out.append(g)
+	return out
+
+
+## 開關類設定現在是開還是關
+func _switch_value(id: String) -> bool:
+	match id:
+		"shake": return GameState.screen_shake
+		"combo_fx": return GameState.combo_fx
+		"assist": return GameState.assist
+		"takeoff_hint": return GameState.takeoff_hint
+		"loose_judge": return GameState.loose_judge
+	return false
+
+
+func _toggle(id: String) -> void:
+	var on := not _switch_value(id)
+	match id:
+		"shake": GameState.set_screen_shake(on)
+		"combo_fx": GameState.set_combo_fx(on)
+		"assist":
+			GameState.set_assist(on)
+			_sync_actions()
+		"takeoff_hint": GameState.set_takeoff_hint(on)
+		"loose_judge": GameState.set_loose_judge(on)
 
 
 func _start_listen(action: String) -> void:
@@ -170,13 +221,8 @@ func _adjust(step: int) -> void:
 			GameState.set_music_volume(GameState.music_volume + 0.1 * step)
 		"sfx":
 			GameState.set_sfx_volume(GameState.sfx_volume + 0.1 * step)
-		"shake":
-			GameState.set_screen_shake(not GameState.screen_shake)
-		"combo_fx":
-			GameState.set_combo_fx(not GameState.combo_fx)
-		"assist":
-			GameState.set_assist(not GameState.assist)
-			_sync_actions()
+		"shake", "combo_fx", "assist", "takeoff_hint", "loose_judge":
+			_toggle(settings[_row - actions.size()])
 		"latency":
 			GameState.nudge_audio_offset_ms(5.0 * step)
 		"jump", "dash":
@@ -194,26 +240,31 @@ func _action_rect(i: int) -> Rect2:
 	return Rect2(96, 210 + i * 76.0, 300, 60)
 
 
-## 組名那一行多高：項目多的時候擠一點
-func _group_h() -> float:
-	return 34.0 if settings.size() < 7 else 26.0
+## 分頁那一排多高
+func _tab_h() -> float:
+	return 68.0 if TouchControls.wanted() else 48.0
 
 
-func _setting_rect(i: int) -> Rect2:
+## 卡片上方的第 i 個分頁
+func _tab_rect(i: int) -> Rect2:
 	var panel := _panel_rect()
-	var groups := 0
-	var before := 0
-	for k in settings.size():
-		if _group_starts(k):
-			groups += 1
-			if k <= i:
-				before += 1
-	var step := minf(96.0 if TouchControls.wanted() else 70.0, (panel.size.y - HELP_H - 32.0 - groups * _group_h()) / maxf(1.0, settings.size()))
-	return Rect2(panel.position.x + 28, panel.position.y + 20 + before * _group_h() + i * step, panel.size.x - 56, step - 10.0)
+	var n := _groups().size()
+	var w := (panel.size.x - 56.0 - 8.0 * (n - 1)) / maxf(1.0, n)
+	return Rect2(panel.position.x + 28 + i * (w + 8.0), panel.position.y + 22, w, _tab_h())
 
 
-func _group_starts(i: int) -> bool:
-	return i == 0 or SETTING_GROUP.get(settings[i], "") != SETTING_GROUP.get(settings[i - 1], "")
+## 第 i 個設定那一列；不在目前分頁的回傳空的 Rect2（點不到也不畫）
+func _setting_rect(i: int) -> Rect2:
+	var g := String(SETTING_GROUP.get(settings[i], ""))
+	if g != _tab:
+		return Rect2()
+	var at := 0
+	for k in i:
+		if SETTING_GROUP.get(settings[k], "") == g:
+			at += 1
+	var panel := _panel_rect()
+	var step := _row_step()
+	return Rect2(panel.position.x + 28, panel.position.y + 22 + _tab_h() + 18.0 + at * step, panel.size.x - 56, step - 12.0)
 
 
 ## 音量條（不含右邊的百分比）：點或拖到哪裡就設成那個音量
@@ -229,8 +280,21 @@ func _set_volume_at(id: String, x: float, persist: bool) -> void:
 func _panel_rect() -> Rect2:
 	var size := _view.size
 	if TouchControls.wanted():
-		return Rect2(size.x - 64 - 680, 32, 680, minf(size.y - 64, 720.0))
-	return Rect2(size.x - 96 - 640, 64, 640, 584) if settings.size() < 8 else Rect2(size.x - 96 - 640, 28, 640, 626)
+		return Rect2(size.x - 64 - 680, 32, 680, minf(size.y - 64, _panel_h()))
+	return Rect2(size.x - 96 - 640, 64, 640, _panel_h())
+
+
+## 卡片高度：分頁＋最多那一組的列數＋說明，換分頁時卡片大小不變
+func _panel_h() -> float:
+	var most := 1
+	for g in _groups():
+		most = maxi(most, settings.filter(func(id: String) -> bool: return SETTING_GROUP.get(id, "") == g).size())
+	return 22.0 + _tab_h() + 18.0 + most * _row_step() + HELP_H + 24.0
+
+
+## 一列（含間距）多高
+func _row_step() -> float:
+	return 104.0 if TouchControls.wanted() else 78.0
 
 
 ## 設定列裡的小按鈕多高
@@ -264,6 +328,17 @@ func _on_gui_input(event: InputEvent) -> void:
 			_row = i
 			_activate()
 			return
+	## 點分頁：跳到那一組的第一項
+	var groups := _groups()
+	for i in groups.size():
+		if _tab_rect(i).has_point(mb.position):
+			_tab = groups[i]
+			for k in settings.size():
+				if SETTING_GROUP.get(settings[k], "") == _tab:
+					_row = actions.size() + k
+					break
+			GameState.play_sfx("pluck", 3.0, -10.0)
+			return
 	for i in settings.size():
 		var r := _setting_rect(i)
 		if r.has_point(mb.position):
@@ -292,13 +367,8 @@ func _click_setting(id: String, r: Rect2, pos: Vector2) -> void:
 			if pos.x < right.position.x:
 				return
 			GameState.set_language("zh" if pos.x < right.get_center().x else "en")
-		"shake":
-			GameState.set_screen_shake(not GameState.screen_shake)
-		"combo_fx":
-			GameState.set_combo_fx(not GameState.combo_fx)
-		"assist":
-			GameState.set_assist(not GameState.assist)
-			_sync_actions()
+		"shake", "combo_fx", "assist", "takeoff_hint", "loose_judge":
+			_toggle(id)
 		"latency":
 			## 點左半邊 −5 ms、右半邊 +5 ms
 			GameState.nudge_audio_offset_ms(-5.0 if pos.x < right.get_center().x else 5.0)
@@ -323,15 +393,27 @@ func _on_draw() -> void:
 	var panel := _panel_rect()
 	UiKit.panel(_view, panel, UiKit.LINE, 0.0, k, 18.0, Color(UiKit.CARD, 0.98))
 	var picked := String(actions[_row]) if _row < actions.size() else String(settings[_row - actions.size()])
-	UiKit.text(_view, Vector2(panel.position.x + 32, panel.end.y - 26), panel.size.x - 64, _help(picked), 20 if TouchControls.wanted() else 15,
-		Color(UiKit.YELLOW if _listen != "" or _note != "" else UiKit.MUTED, k))
+	_draw_help(panel, _help(picked), 20 if TouchControls.wanted() else 15, Color(UiKit.YELLOW if _listen != "" or _note != "" else UiKit.MUTED, k))
+	## 分頁：目前這組實心粉色，其他只有框
+	var groups := _groups()
+	for i in groups.size():
+		var tr := _tab_rect(i)
+		var cur := groups[i] == _tab
+		var stt := StyleBoxFlat.new()
+		stt.anti_aliasing = true
+		stt.set_corner_radius_all(12)
+		stt.bg_color = Color(UiKit.PINK if cur else UiKit.NIGHT, k * (1.0 if cur else 0.6))
+		stt.set_border_width_all(2)
+		stt.border_color = Color(UiKit.PINK if cur else UiKit.LINE, k)
+		_view.draw_style_box(stt, tr)
+		UiKit.text(_view, Vector2(tr.position.x, tr.get_center().y + (9 if TouchControls.wanted() else 7)), tr.size.x, groups[i],
+			26 if TouchControls.wanted() else 19, Color(UiKit.INK if cur else UiKit.MUTED, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.6))
 	for i in settings.size():
 		var id: String = settings[i]
 		var r := _setting_rect(i)
+		if r.size.x <= 0.0:
+			continue
 		var on := _row == actions.size() + i
-		if _group_starts(i):
-			UiKit.text(_view, Vector2(r.position.x + 4, r.position.y - 11), -1, String(SETTING_GROUP.get(id, "")), 15, Color(UiKit.PINK, k),
-				HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 		UiKit.panel(_view, r, UiKit.PINK, 1.0 if on else 0.0, k, 10.0, Color(UiKit.NIGHT, 0.9))
 		var cy := r.get_center().y
 		UiKit.text(_view, Vector2(r.position.x + 20, cy + 7), 158, SETTING_LABEL[id], 24 if TouchControls.wanted() else 18, Color(UiKit.TEXT, k))
@@ -348,8 +430,8 @@ func _on_draw() -> void:
 				_view.draw_circle(knob, kr2, Color(col, k))
 				_view.draw_circle(knob, kr2 - 4.0, Color(UiKit.TEXT, k))
 				UiKit.text(_view, Vector2(bar.end.x + 12, cy + 8), 58, "%d%%" % roundi(v * 100.0), 18, Color(UiKit.TEXT, k), HORIZONTAL_ALIGNMENT_RIGHT, UiKit.display_font(700))
-			"shake", "assist", "combo_fx":
-				var value: bool = {"shake": GameState.screen_shake, "assist": GameState.assist, "combo_fx": GameState.combo_fx}[id]
+			"shake", "assist", "combo_fx", "takeoff_hint", "loose_judge":
+				var value := _switch_value(id)
 				var sw := Rect2(right.end.x - 64, right.get_center().y - 18, 64, 36)
 				var st := StyleBoxFlat.new()
 				st.anti_aliasing = true
@@ -393,6 +475,17 @@ func _on_draw() -> void:
 					Color(UiKit.YELLOW, k), HORIZONTAL_ALIGNMENT_CENTER, UiKit.display_font(700))
 	if not TouchControls.wanted():
 		UiKit.key_hints(_view, size.x * 0.5, size.y - 52, [[["↑", "↓"], "選擇"], [["←", "→"], "調整"], [["Enter"], "確定"], [["Esc"], String(actions[0])]], UiKit.LINE, k)
+
+
+## 卡片最下面的說明：一行放得下就一行（貼底），放不下折成兩行
+func _draw_help(panel: Rect2, s: String, size: int, color: Color) -> void:
+	var w := panel.size.x - 64.0
+	if UiKit.width_of(s, size) <= w:
+		UiKit.text(_view, Vector2(panel.position.x + 32, panel.end.y - 26), w, s, size, color)
+		return
+	var f := UiKit.font()
+	_view.draw_multiline_string(f, Vector2(panel.position.x + 32, panel.end.y - 30 - size * 1.3), UiKit.key_text(s), HORIZONTAL_ALIGNMENT_LEFT, w, size, 2,
+		color, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
 
 
 func _help(picked: String) -> String:
