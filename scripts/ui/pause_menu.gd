@@ -67,6 +67,10 @@ func _ready() -> void:
 func _sync_actions() -> void:
 	if not in_level:
 		return
+	## 一命通關：不能重跑或跳過一段
+	if GameState.life_run:
+		actions.erase("重跑這一段")
+		return
 	var has := actions.has("跳過這一段")
 	if GameState.assist and not has:
 		actions.insert(2, "跳過這一段")

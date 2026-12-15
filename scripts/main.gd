@@ -61,6 +61,13 @@ func _ready() -> void:
 	_plans = _built.plans
 	_checkpoints = _built.checkpoints
 	_section_spawns = _built.section_spawns
+	GameState.life_run = GameState.one_life and GameState.life_available(GameState.level_index)
+	## 一命通關：長椅全部拿掉，沒有存檔點
+	if GameState.life_run:
+		for cp in _checkpoints:
+			cp.free()
+		_checkpoints.clear()
+		_built.checkpoints.clear()
 	_collect_cullable()
 	_warm_up_effects()
 	bg.profile = String(info.get("background_profile", ""))
@@ -275,6 +282,7 @@ func _process(delta: float) -> void:
 			var tree := get_tree()
 			SceneWipe.to_level(self, next, func() -> void:
 				GameState.level_index = next
+				GameState.life_tries = 1
 				tree.reload_current_scene())
 		else:
 			## 最後一關（第 5 關、5B）打完：看結尾
@@ -291,6 +299,7 @@ func _go_select() -> void:
 
 
 func _go_restart() -> void:
+	GameState.life_tries = 1 if _completed else GameState.life_tries + 1
 	var tree := get_tree()
 	SceneWipe.to_level(self, GameState.level_index, func() -> void: tree.reload_current_scene(), true)
 
@@ -465,15 +474,33 @@ func _on_player_died() -> void:
 	GameState.break_combo()
 	GameState.deaths += 1
 	GameState.tally("deaths")
-	hud.fade(0.9)
+	if not GameState.life_run:
+		hud.fade(0.9)
 	_count_section_death()
 	GameState.save_adapt()
+	if GameState.life_run:
+		add_child(LifeBreak.new(LevelData.level_code(GameState.level_index), GameState.life_tries, maxi(0, _reached), _sync.sections.size(),
+			func() -> void:
+				if player.control_locked:
+					_restart_run(),
+			func() -> Vector2: return player.get_global_transform_with_canvas().origin))
+		return
 	var tw := create_tween()
 	tw.tween_interval(0.4)
 	tw.tween_callback(func() -> void:
 		## 已經被別的地方放回去（例如按了重跑這一段）就不要再拉回倒下的地方
 		if player.control_locked:
 			_respawn_in_section())
+
+
+## 一命通關倒下：這一趟的成績全部歸零，站回第一段倒數出發（不重新載入關卡，馬上就能再跑）
+func _restart_run() -> void:
+	GameState.life_tries += 1
+	GameState.reset_stats()
+	_hits.clear()
+	_level_time = 0.0
+	_section_index = 0
+	_respawn_at_section(0, 1.0)
 
 
 # ---------------------------------------------------------------- 輔助模式
@@ -502,7 +529,7 @@ func _current_section() -> int:
 
 func _count_section_death() -> void:
 	var j := _current_section()
-	if j < 0 or GameState.assist or _offered or not GameState.demo_popups:
+	if j < 0 or GameState.life_run or GameState.assist or _offered or not GameState.demo_popups:
 		return
 	_section_deaths[j] = int(_section_deaths.get(j, 0)) + 1
 	if int(_section_deaths[j]) >= OFFER_AT:
@@ -514,7 +541,7 @@ func _count_section_death() -> void:
 func _update_assist() -> void:
 	if _offer_section >= 0 and (GameState.assist or _current_section() > _offer_section):
 		_offer_section = -1
-	if _completed or _sync.sections.is_empty():
+	if _completed or GameState.life_run or _sync.sections.is_empty():
 		_assist_hint.set_mode(AssistHint.Mode.OFF)
 		return
 	_assist_hint.set_mode(AssistHint.Mode.ON if GameState.assist else
@@ -647,6 +674,7 @@ func _on_goal_reached() -> void:
 		"unlocked": _unlock_text(before),
 		"place": place,
 		"skipped": _skipped.size(),
+		"one_life": GameState.life_run, "tries": GameState.life_tries,
 		"hits": _hits.map(func(h: Dictionary) -> bool: return h["perfect"]),
 	})
 

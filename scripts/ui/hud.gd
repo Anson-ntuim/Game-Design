@@ -74,7 +74,7 @@ func _ready() -> void:
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cover.visible = false
 	add_child(_cover)
-	_deaths_shown = GameState.deaths
+	_deaths_shown = _fall_count()
 	## 一開場就跳教學視窗時，這一層還沒跑過 _process 就停住了：位置先排好
 	_update_badges.call_deferred()
 
@@ -84,8 +84,8 @@ func _process(delta: float) -> void:
 	if _checkpoint_timer > 0.0:
 		_checkpoint_timer = maxf(0.0, _checkpoint_timer - delta)
 		_view.queue_redraw()
-	if GameState.deaths != _deaths_shown:
-		_deaths_shown = GameState.deaths
+	if _fall_count() != _deaths_shown:
+		_deaths_shown = _fall_count()
 		_death_bump = 1.0
 	_death_bump = move_toward(_death_bump, 0.0, delta * 2.5)
 	if GameState.combo != _combo_seen:
@@ -118,7 +118,7 @@ func _process(delta: float) -> void:
 		or _death_bump > 0.0 or _combo_pop > 0.0 or _break_t > 0.0 or hint_was > 0.0
 	var main := get_tree().get_first_node_in_group("main")
 	var info: Variant = main.call("hud_section_info") if main else null
-	var sig: Array = [GameState.deaths, GameState.combo, info, _fps_text, _view.size, GameState.using_pad, GameState.game_keys.hash(), results.showing()]
+	var sig: Array = [GameState.deaths, GameState.life_tries, GameState.combo, info, _fps_text, _view.size, GameState.using_pad, GameState.game_keys.hash(), results.showing()]
 	if animating or sig != _last_sig:
 		_last_sig = sig
 		_view.queue_redraw()
@@ -292,10 +292,17 @@ func _badge_r() -> float:
 	return TOUCH_BADGE_R if TouchControls.wanted() else BADGE_R
 
 
+func _fall_count() -> int:
+	return GameState.life_tries if GameState.life_run else GameState.deaths
+
+
 ## 右上：倒下次數（裂開的心）；手機的在暫停鈕左邊
 func _draw_stats(safe: Rect2) -> void:
 	var font := UiKit.display_font(600)
-	var deaths := str(GameState.deaths)
+	## 一命通關：一顆完整的心，寫第幾次挑戰
+	var deaths := (Lang.t("第 %d 次") % GameState.life_tries) if GameState.life_run else str(GameState.deaths)
+	if GameState.life_run:
+		font = UiKit.title_font()
 	var touch := TouchControls.wanted()
 	var px := 36 if touch else 30
 	var right := safe.end.x - 8.0
@@ -310,8 +317,13 @@ func _draw_stats(safe: Rect2) -> void:
 	_view.draw_set_transform(Vector2(right - w - px * 0.9, mid), 0.0, Vector2(s, s))
 	_draw_heart(Vector2.ZERO, 16.5, UiKit.NIGHT)
 	_draw_heart(Vector2.ZERO, 13.5, UiKit.PINK.lerp(Color.WHITE, _death_bump * 0.5))
-	_view.draw_polyline(PackedVector2Array([Vector2(0, -8), Vector2(3.5, -3), Vector2(-2.5, 1), Vector2(1, 7)]), UiKit.NIGHT, 2.2, true)
+	if not GameState.life_run:
+		_view.draw_polyline(PackedVector2Array([Vector2(0, -8), Vector2(3.5, -3), Vector2(-2.5, 1), Vector2(1, 7)]), UiKit.NIGHT, 2.2, true)
 	_view.draw_set_transform(Vector2.ZERO)
+	if GameState.life_run:
+		var fs := 24 if touch else 17
+		var lf := UiKit.font(0.5)
+		_ink_text(Vector2(right - UiKit.width_of("一命通關", fs, lf), mid + px * 0.5 + fs + 4.0), "一命通關", fs, UiKit.YELLOW, lf)
 
 
 ## 唱片下面：連擊數（2 連擊以上才出現）。每升一級換一個顏色（黃、粉、藍，GameState.COMBO_STEPS）；放左邊才不會蓋到右邊飛過來的音符

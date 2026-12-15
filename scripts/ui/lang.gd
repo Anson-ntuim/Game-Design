@@ -53,6 +53,8 @@ const EN := {
 	"你先走，我會記得迷路": "Go Ahead, I'll Remember to Get Lost", "又是這裡，地圖沒更新嗎": "Here Again? Did the Map Not Update?",
 	"還鎖著": "Locked", "第 %s 關": "Level %s", "通關第 %s 關就會打開": "Clear level %s to unlock",
 	"秘技成功！全部關卡都打開了": "Secret code! Every level is open", "關卡鎖回去了": "Levels are locked again",
+	"一命通關": "One life", "第 %d 次": "Try %d", "一命通關達成！第 %d 次挑戰": "One-life clear! Try %d",
+	"一命通關：沒有存檔點，倒下就從頭來": "One life: no checkpoints, fall once and start over", "一命通關關掉了": "One life is off",
 	"打開了": "Unlocked ", "、": ", ",
 	# 本機排行
 	"還沒有紀錄": "No scores yet", "過關後成績會排在這裡": "Your best runs will show up here",

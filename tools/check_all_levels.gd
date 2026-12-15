@@ -6,6 +6,7 @@ extends SceneTree
 ##   --flow           從頭一口氣跑到終點，段落之間不能多停；加 --respawn 中途倒下一次
 ##   --shift MS       每一下都早／晚 MS 毫秒（負的是早）；--jitter MS 每一下隨機早晚 ±MS
 ##   --die-hits A,B   配 --flow：打中第 A、B 下時倒下（負的＝按「重跑這一段」），最後印出計分；次數要和沒倒下時一樣
+##   --one-life       配 --flow：一命通關（沒有存檔點）；加 --die-hits 看倒下會不會從頭來
 ##   --skip-one       漏一個就要倒：每一顆音符、每個環、每條長音輪流漏掉（其他照按），都不能過關，而且要在這一段的開頭復活（很久，配 --level 用）
 ##   --where          配 --flow：每 4 步（1/30 秒）印出角色的位置（檢查手機鏡頭用）
 ##   --trace          印出每一下按鍵時角色的位置
@@ -259,6 +260,9 @@ func _flow_level(index: int) -> void:
 	var data_script = load("res://scripts/level/level_data.gd")
 	var chunks: Array = data_script.level_info(index)["chunks"]
 	var level = load("res://scenes/main.tscn").instantiate()
+	if _args().has("--one-life"):
+		root.get_node("GameState").records[index] = {"time": 99.0, "deaths": 1}
+		root.get_node("GameState").one_life = true
 	root.add_child(level)
 	current_scene = level
 	level.set_process(false)
@@ -338,6 +342,11 @@ func _flow_level(index: int) -> void:
 			jump = false
 			dash = false
 			holding = false
+		if _args().has("--one-life") and player.control_locked and not level._completed and seen.get("last_death", INF) != player.death_beat:
+			seen["last_death"] = player.death_beat
+			## 整關重來：前面沒按完的都不算
+			presses.clear()
+			print("    倒下 %s beat %.2f %s" % [player.death_pos, player.death_beat, player.death_source])
 		## 倒下時手放開，重生後長音才會重新按下
 		if player.control_locked:
 			holding = false
@@ -364,6 +373,9 @@ func _flow_level(index: int) -> void:
 	elif not level._completed:
 		print("    stuck at %s beat %.2f auto_running %s floor %s vel %s" % [player.global_position, conductor.song_beat,
 			player.auto_running, player.is_on_floor(), player.velocity])
+	if _args().has("--one-life"):
+		print("  一命通關 第 %d 次 時間 %.1f 紀錄 %s" % [gs.life_tries, level._level_time, gs.records[index]])
+		check(gs.records[index].get("one_life", false) and gs.deaths == 0, "Level %02d one-life clear recorded" % [index + 1])
 	print("  SCORE perfect %d good %d deaths %d = %.1f" % [gs.perfects, gs.goods, gs.deaths, gs.rank_score(gs.perfects, gs.goods, gs.deaths)])
 	check(level._completed, "Level %02d played straight through to the goal" % [index + 1])
 	## 停不到 0.35 拍（關卡產生器刻意讓人早到一點點）算是無縫；誤按衝刺時允許多停，但要能跑完

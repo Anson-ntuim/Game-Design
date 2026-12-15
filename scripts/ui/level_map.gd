@@ -58,6 +58,8 @@ var _lock: Dictionary = {}
 var popped: Array[int] = []
 ## 按了鎖住的關卡：鎖搖一下
 var shake: float = 0.0
+## 一命通關的暗黑地圖：粉紅色會暗到看不見，小愛心和 B side 牌子改用亮的
+var dark: bool = false
 
 
 func is_locked(level: int) -> bool:
@@ -199,7 +201,6 @@ func draw(ci: CanvasItem, level: int, thumbs: Dictionary, bump: float) -> void:
 		_draw_branch(ci, level)
 	for i in mains.size():
 		_draw_node(ci, i, level, bump, thumbs)
-	_draw_walker(ci)
 
 
 func _draw_scenery(ci: CanvasItem, thumbs: Dictionary) -> void:
@@ -263,6 +264,7 @@ func _draw_branch(ci: CanvasItem, level: int) -> void:
 	if _open_k(b_level) < 1.0:
 		ci.draw_circle(full, r, Color(UiKit.NIGHT, 0.6 * (1.0 - _open_k(b_level))), true, -1.0, true)
 	_badge(ci, full + Vector2(r * 0.72, -r * 0.72), b_level)
+	_life_heart(ci, full + Vector2(r * 0.72, r * 0.72), b_level)
 	_padlock(ci, full + Vector2(r * 0.72, -r * 0.72), b_level, level)
 	_label(ci, full + Vector2(0, r + 8), "B side", level == b_level)
 
@@ -306,6 +308,7 @@ func _draw_node(ci: CanvasItem, col: int, level: int, bump: float, thumbs: Dicti
 	ci.draw_string_outline(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, 10, Color(UiKit.INK, ink))
 	ci.draw_string(UiKit.title_font(), c + Vector2(-r, 20), LevelData.level_code(i), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 56, Color(UiKit.TEXT, ink))
 	_badge(ci, c + Vector2(r * 0.74, -r * 0.74), i)
+	_life_heart(ci, c + Vector2(r * 0.74, r * 0.74), i)
 	_padlock(ci, c + Vector2(r * 0.74, -r * 0.74), i, level)
 
 
@@ -366,6 +369,18 @@ func _badge(ci: CanvasItem, c: Vector2, level: int) -> void:
 	ci.draw_string(UiKit.title_font(), c + Vector2(-15, 7), mark, HORIZONTAL_ALIGNMENT_CENTER, 30.0, 20 if mark.length() < 2 else 15, UiKit.INK)
 
 
+## 一命通關過的關卡：右下角一顆心
+func _life_heart(ci: CanvasItem, c: Vector2, level: int) -> void:
+	if not GameState.records.get(level, {}).get("one_life", false):
+		return
+	ci.draw_circle(c, 17.0, UiKit.INK, true, -1.0, true)
+	var pts := PackedVector2Array()
+	for i in 24:
+		var t := TAU * i / 24.0
+		pts.append(c + Vector2(16.0 * pow(sin(t), 3), -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t)) - 1.5) * 0.68)
+	ci.draw_colored_polygon(pts, Color.WHITE if dark else UiKit.PINK)
+
+
 ## 小牌子：top = 上緣中央
 func _label(ci: CanvasItem, top: Vector2, s: String, on: bool) -> void:
 	var f := UiKit.font(0.6)
@@ -373,12 +388,13 @@ func _label(ci: CanvasItem, top: Vector2, s: String, on: bool) -> void:
 	var st := StyleBoxFlat.new()
 	st.anti_aliasing = true
 	st.set_corner_radius_all(14)
-	st.bg_color = UiKit.PINK if on else Color(UiKit.NIGHT, 0.85)
+	st.bg_color = (Color.WHITE if dark else UiKit.PINK) if on else Color(UiKit.NIGHT, 0.85)
 	ci.draw_style_box(st, Rect2(top.x - w * 0.5, top.y, w, 28))
 	UiKit.text(ci, Vector2(top.x - w * 0.5, top.y + 20), w, s, 16, UiKit.INK if on else UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, f)
 
 
-func _draw_walker(ci: CanvasItem) -> void:
+## 角色另外畫：一命通關時地圖變暗，角色還是原本的顏色
+func draw_walker(ci: CanvasItem) -> void:
 	var at := road_at(walk)
 	var lift := NODE_R + 4.0
 	if branch > 0.0 and branch_col >= 0:
