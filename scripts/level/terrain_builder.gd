@@ -19,6 +19,7 @@ static func build(host: Node2D, level: int, grid: Array[String], size: Vector2) 
 	host.add_child(body)
 	var view := TerrainView.new()
 	view.tile = TILE
+	view.theme = String(LevelData.level_info(level).get("background_profile", ""))
 	host.add_child(view)
 	for r: Rect2i in shape["solid"]:
 		var world := Rect2(Vector2(r.position) * TILE, Vector2(r.size) * TILE)
