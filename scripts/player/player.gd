@@ -374,7 +374,35 @@ func _ready_orb() -> Node:
 			continue
 		if area.has_method("is_ready") and area.call("is_ready", _press_beat):
 			return area
-	return null
+	return _orb_below()
+
+
+## 音符補位：自動跑的速度固定，地上那一跳按晚一點，整條拋物線就晚一點——準時按音符時人還在音符上方，
+## 等掉到音符的高度又已經往前跑過頭了。所以判定時間內、人在音符附近（上下 ORB_REACH_Y、往前跑過 ORB_REACH_X 以內）
+## 照樣算打中，先拉回音符的高度再起跳，後面的路線才對得上。沒按照樣掉下去（音符下面沒有地板）
+const ORB_REACH_X := 44.0
+const ORB_REACH_Y := 80.0
+const ORB_REACH_X_LOOSE := 90.0
+const ORB_REACH_Y_LOOSE := 140.0
+
+
+func _orb_below() -> Node:
+	var rx := ORB_REACH_X_LOOSE if GameState.loose_judge else ORB_REACH_X
+	var ry := ORB_REACH_Y_LOOSE if GameState.loose_judge else ORB_REACH_Y
+	var half_w := (BODY_SIZE.x - 6.0) * 0.5 + RhythmOrb.RADIUS
+	var best: Node2D = null
+	var best_d := INF
+	for n in get_tree().get_nodes_in_group("rhythm_orb"):
+		var orb := n as Node2D
+		var d := global_position - orb.global_position
+		if d.x < -half_w or d.x > half_w + rx or absf(d.y) > ry:
+			continue
+		if d.length() < best_d and orb.has_method("is_ready") and orb.call("is_ready", _press_beat):
+			best = orb
+			best_d = d.length()
+	if best:
+		move_and_collide(Vector2(0.0, best.global_position.y - global_position.y))
+	return best
 
 
 ## 節奏音符：在音符亮起的瞬間按跳，再跳一次並補回空中衝刺
