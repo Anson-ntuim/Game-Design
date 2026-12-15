@@ -123,6 +123,10 @@ func _ready() -> void:
 
 ## 記下最近兩個物理步的角色位置，畫面更新時依插值比例取中間點（2D 沒有現成的插值變換可讀）
 func _physics_process(_delta: float) -> void:
+	if _rewind != null:
+		_step_rewind()
+	elif not player.control_locked:
+		_tape.record(player.global_position, camera.position, player._look._pose(), player.facing)
 	_player_prev = _player_curr
 	_player_curr = player.global_position
 	_track_section()
@@ -168,7 +172,11 @@ func _update_camera(delta: float) -> void:
 		camera.offset = Vector2(sin(_level_time * 37.0), cos(_level_time * 29.0)) * amt
 	else:
 		camera.offset = Vector2.ZERO
-	## 背景照原本的大小畫，不跟著鏡頭拉近（不然遠景會被放大、裁掉）
+	_fit_background()
+
+
+## 背景照原本的大小畫，不跟著鏡頭拉近（不然遠景會被放大、裁掉）
+func _fit_background() -> void:
 	camera.force_update_scroll()
 	var k := 1.0 / camera.zoom.x
 	_background.scale = Vector2(k, k)
@@ -229,7 +237,11 @@ func _snap_camera() -> void:
 
 
 func _process(delta: float) -> void:
-	_update_camera(delta)
+	if _rewind != null:
+		_rewind_camera()
+	else:
+		_update_camera(delta)
+	_tick_rewind_cues()
 	_cull_offscreen()
 	_watch_frame_rate(delta)
 	if not _completed:
@@ -243,6 +255,10 @@ func _process(delta: float) -> void:
 			player.kill_y = float(h["kill_y"])
 			break
 	hud.start_count = _sync.count_left() if not player.control_locked else -1.0
+	## 倒帶中：最後三拍數 3、2、1（退到起點剛好數完）
+	if _rewind != null:
+		var left := _rewind.start_at - Conductor.song_beat
+		hud.start_count = left if left <= 3.0 else -1.0
 	## 轉場中、看成績圖時不收按鍵
 	if SceneWipe.busy() or ShareSheet.blocking():
 		return
@@ -475,7 +491,8 @@ func _on_player_died() -> void:
 	GameState.break_combo()
 	GameState.deaths += 1
 	GameState.tally("deaths")
-	if not GameState.life_run:
+	var rewind := not GameState.life_run and _rewind_section() >= 0
+	if not GameState.life_run and not rewind:
 		hud.fade(0.9)
 	_count_section_death()
 	GameState.save_adapt()
@@ -486,12 +503,123 @@ func _on_player_died() -> void:
 					_restart_run(),
 			func() -> Vector2: return player.get_global_transform_with_canvas().origin))
 		return
+	if rewind:
+		_begin_rewind()
+		return
 	var tw := create_tween()
 	tw.tween_interval(0.4)
 	tw.tween_callback(func() -> void:
 		## 已經被別的地方放回去（例如按了重跑這一段）就不要再拉回倒下的地方
 		if player.control_locked:
 			_respawn_in_section())
+
+
+# ---------------------------------------------------------------- 倒帶重生
+## 倒下：畫面沿著剛剛跑過的路倒帶回這一段的起點，倒帶中數 3、2、1，退到起點的那一拍剛好起跑（Rewind）。
+## 出發的拍先鎖好（SectionSync.plan_start），倒帶的長度就是「現在到那一拍」，和距離無關。
+## 放回去之後的狀態和 _respawn_at_section 一樣（respawn_at、_reached、這一段鎖在那一拍）
+const RewindTape := preload("res://scripts/fx/rewind_tape.gd")
+## 倒下到出發至少幾拍（3、2、1 數得完）
+const REWIND_MIN_BEATS := 3.0
+var _tape := RewindTape.new()
+var _rewind: Rewind = null
+var _rewind_j: int = -1
+var _rewind_to := Vector2.ZERO
+## 倒數提示音：下一聲是出發前第幾拍（-1 = 沒有要響的）
+var _cue_left: int = -1
+var _cue_start: float = 0.0
+
+
+## 要倒帶回哪一段（沒有段落就 -1，照舊直接放回重生點）
+func _rewind_section() -> int:
+	return mini(_reached, _sync.sections.size() - 1)
+
+
+## 這一段的起點（和 _respawn_at_section 放的位置一樣）
+func _section_stand(j: int) -> Vector2:
+	var sec: Dictionary = _sync.sections[j]
+	var hi := int(sec["hint"])
+	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
+	return Vector2(float(sec["x_target"]) - SectionSync.RUN_PX_PER_BEAT, stand.y)
+
+
+## 站在 at 時鏡頭的位置（和 _snap_camera 算法一樣，只是不動鏡頭）
+func _camera_rest(at: Vector2) -> Vector2:
+	var view := get_viewport_rect().size / _camera_zoom()
+	var keep := camera.position
+	camera.position = Vector2(at.x + (view.x * 0.09 if TouchControls.wanted() else 0.0), VIEW_BOTTOM - view.y * 0.5)
+	var rest := Vector2(camera.position.x, _camera_y(view, at))
+	camera.position = keep
+	return rest
+
+
+func _begin_rewind() -> void:
+	_stop_rewind()
+	var b := Conductor.song_beat
+	_rewind_j = _rewind_section()
+	_rewind_to = _section_stand(_rewind_j)
+	var start := _sync.plan_start(_rewind_j, _rewind_to.x, b + REWIND_MIN_BEATS)
+	_rewind = Rewind.new(_tape, _rewind_to, _camera_rest(_rewind_to), b, start)
+	add_child(_rewind)
+	_cue_start = start
+	_cue_left = 3
+
+
+## 每個物理步：角色節點跟著倒帶走（鏡頭、遠處機關的休眠照常算）；到了出發那一拍放回起點、起跑
+func _step_rewind() -> void:
+	var b := Conductor.song_beat
+	## 歌曲時鐘往回跳了（重新開始播）：不等了，照舊放回去倒數
+	if b < _rewind.rewind_at - 4.0:
+		var j := _rewind_j
+		_stop_rewind()
+		_respawn_at_section(j)
+		return
+	if b >= _rewind.start_at:
+		var j := _rewind_j
+		var pending := _cue_left
+		_stop_rewind()
+		_cue_left = mini(pending, 0)
+		_do_respawn(_rewind_to)
+		_reached = j
+		_look_x = 0.0
+		return
+	if _rewind.rewinding(b):
+		player.visible = false
+		player.global_position = _rewind.player_pos(b)
+		player.reset_physics_interpolation()
+
+
+func _rewind_camera() -> void:
+	camera.zoom = Vector2.ONE * _camera_zoom()
+	camera.offset = Vector2.ZERO
+	camera.position = _rewind.camera_pos(Conductor.song_beat)
+	_camera_vx = 0.0
+	_camera_vy = 0.0
+	_combo_fx.runner = player.global_position
+	_fit_background()
+
+
+func _stop_rewind() -> void:
+	if _rewind == null:
+		return
+	_rewind.queue_free()
+	_rewind = null
+	_tape.clear()
+	_cue_left = -1
+	player.visible = true
+
+
+## 倒數的提示音（3、2、1 低音，出發高音），用提示音時計，和音樂同時到耳朵。
+## 放回去之後出發那一聲也在這裡響（SectionSync 那邊已經跳過）
+func _tick_rewind_cues() -> void:
+	if _cue_left < 0:
+		return
+	var cb := Conductor.cue_beat
+	if cb < _cue_start - _cue_left:
+		return
+	if cb < _cue_start - _cue_left + 0.5:
+		GameState.play_cue("cue", 12.0 if _cue_left > 0 else 19.0, -8.0)
+	_cue_left -= 1
 
 
 ## 一命通關倒下：這一趟的成績全部歸零，站回第一段倒數出發（不重新載入關卡，馬上就能再跑）
@@ -581,6 +709,7 @@ const HOP_WAIT := 2.0
 
 ## 跳段轉場：蓋住畫面時才把角色放過去；這段時間角色停在原地，不會掉下去
 func _hop_to(from: int, to: int, dir: int) -> void:
+	_stop_rewind()
 	GameState.break_combo()
 	player.control_locked = true
 	SceneWipe.to_section(self, GameState.level_index, maxi(from, 0), to, _sync.sections.size(), dir, func() -> void:
