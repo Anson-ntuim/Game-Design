@@ -149,6 +149,24 @@ func set_assist(on: bool) -> void:
 	_save()
 
 
+## 起跳點提示：從地上起跳、下一下不是踩平台的地方畫記號（TakeoffMark）
+var takeoff_hint: bool = true
+
+
+func set_takeoff_hint(on: bool) -> void:
+	takeoff_hint = on
+	_save()
+
+
+## 判定寬鬆：音符、衝刺環的位置吸附更強，PERFECT 範圍更寬；成績另外標示、不列入排行
+var loose_judge: bool = false
+
+
+func set_loose_judge(on: bool) -> void:
+	loose_judge = on
+	_save()
+
+
 ## 一命通關：整關沒有存檔點，倒下就從頭來。在地圖上開關（過關過的關卡才能開），不寫進存檔，重開遊戲是關的
 var one_life: bool = false
 ## 這一趟是不是一命通關、第幾次挑戰（從地圖進關卡時從 1 算，按從頭再來也算一次）
@@ -746,6 +764,8 @@ func _save() -> void:
 	cfg.set_value("settings", "calibration_done", calibration_done)
 	cfg.set_value("settings", "jump_taught", jump_taught)
 	cfg.set_value("settings", "assist", assist)
+	cfg.set_value("settings", "takeoff_hint", takeoff_hint)
+	cfg.set_value("settings", "loose_judge", loose_judge)
 	cfg.set_value("settings", "combo_fx", combo_fx)
 	cfg.set_value("settings", "combo_hint_seen", combo_hint_seen)
 	cfg.set_value("settings", "all_open", all_open)
@@ -806,6 +826,8 @@ func _load_records() -> void:
 	combo_hint_seen = bool(cfg.get_value("settings", "combo_hint_seen", false))
 	all_open = bool(cfg.get_value("settings", "all_open", false))
 	assist = bool(cfg.get_value("settings", "assist", false))
+	takeoff_hint = bool(cfg.get_value("settings", "takeoff_hint", true))
+	loose_judge = bool(cfg.get_value("settings", "loose_judge", false))
 	jump_taught = bool(cfg.get_value("settings", "jump_taught", false))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
