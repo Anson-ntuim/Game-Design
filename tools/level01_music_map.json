@@ -1,0 +1,1024 @@
+{
+ "song": "assets/music/story/level01_crush.wav",
+ "bpm": 120,
+ "loop_beats": 64,
+ "level_beat0_song_beat": 8,
+ "parts": [
+  {
+   "bars": "1-4",
+   "name": "前奏（長笛輕版）"
+  },
+  {
+   "bars": "5-8",
+   "name": "主旋律（鐘琴）"
+  },
+  {
+   "bars": "9-12",
+   "name": "主旋律＋琶音堆疊"
+  },
+  {
+   "bars": "13-16",
+   "name": "副歌"
+  }
+ ],
+ "melody": [
+  {
+   "beat": 0.0,
+   "len": 1.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 1.5,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 2.0,
+   "len": 1.0,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 3.0,
+   "len": 1.0,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 4.0,
+   "len": 1.5,
+   "midi": 69,
+   "name": "A4"
+  },
+  {
+   "beat": 5.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 6.0,
+   "len": 2.0,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 8.0,
+   "len": 1.0,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 9.0,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 9.5,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 10.0,
+   "len": 1.0,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 11.0,
+   "len": 1.0,
+   "midi": 69,
+   "name": "A4"
+  },
+  {
+   "beat": 12.0,
+   "len": 1.5,
+   "midi": 71,
+   "name": "B4"
+  },
+  {
+   "beat": 13.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 14.0,
+   "len": 1.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 16.0,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 16.5,
+   "len": 0.5,
+   "midi": 79,
+   "name": "G5"
+  },
+  {
+   "beat": 17.5,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 18.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 18.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 19.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 19.5,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 20.0,
+   "len": 1.0,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 21.0,
+   "len": 0.5,
+   "midi": 69,
+   "name": "A4"
+  },
+  {
+   "beat": 22.0,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 22.5,
+   "len": 1.0,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 24.0,
+   "len": 0.5,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 24.5,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 25.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 26.0,
+   "len": 0.5,
+   "midi": 69,
+   "name": "A4"
+  },
+  {
+   "beat": 26.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 27.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 27.5,
+   "len": 0.5,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 28.0,
+   "len": 1.0,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 29.0,
+   "len": 1.0,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 30.0,
+   "len": 1.0,
+   "midi": 71,
+   "name": "B4"
+  },
+  {
+   "beat": 31.0,
+   "len": 0.5,
+   "midi": 67,
+   "name": "G4"
+  },
+  {
+   "beat": 32.0,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 32.5,
+   "len": 0.5,
+   "midi": 79,
+   "name": "G5"
+  },
+  {
+   "beat": 33.5,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 34.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 34.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 35.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 35.5,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 36.0,
+   "len": 1.0,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 37.0,
+   "len": 0.5,
+   "midi": 69,
+   "name": "A4"
+  },
+  {
+   "beat": 38.0,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 38.5,
+   "len": 1.0,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 40.0,
+   "len": 0.5,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 40.5,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 41.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 42.0,
+   "len": 0.5,
+   "midi": 69,
+   "name": "A4"
+  },
+  {
+   "beat": 42.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 43.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 43.5,
+   "len": 0.5,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 44.0,
+   "len": 1.0,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 45.0,
+   "len": 1.0,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 46.0,
+   "len": 1.0,
+   "midi": 71,
+   "name": "B4"
+  },
+  {
+   "beat": 47.0,
+   "len": 0.5,
+   "midi": 67,
+   "name": "G4"
+  },
+  {
+   "beat": 48.0,
+   "len": 1.0,
+   "midi": 79,
+   "name": "G5"
+  },
+  {
+   "beat": 49.0,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 49.5,
+   "len": 0.5,
+   "midi": 79,
+   "name": "G5"
+  },
+  {
+   "beat": 50.0,
+   "len": 0.5,
+   "midi": 81,
+   "name": "A5"
+  },
+  {
+   "beat": 50.5,
+   "len": 0.5,
+   "midi": 79,
+   "name": "G5"
+  },
+  {
+   "beat": 51.0,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 51.5,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 52.0,
+   "len": 1.0,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 53.0,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 54.0,
+   "len": 0.5,
+   "midi": 69,
+   "name": "A4"
+  },
+  {
+   "beat": 54.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 55.0,
+   "len": 0.5,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 55.5,
+   "len": 0.5,
+   "midi": 79,
+   "name": "G5"
+  },
+  {
+   "beat": 56.0,
+   "len": 1.0,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 57.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 57.5,
+   "len": 0.5,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 58.0,
+   "len": 1.0,
+   "midi": 81,
+   "name": "A5"
+  },
+  {
+   "beat": 59.0,
+   "len": 0.5,
+   "midi": 79,
+   "name": "G5"
+  },
+  {
+   "beat": 59.5,
+   "len": 0.5,
+   "midi": 77,
+   "name": "F5"
+  },
+  {
+   "beat": 60.0,
+   "len": 1.0,
+   "midi": 76,
+   "name": "E5"
+  },
+  {
+   "beat": 61.0,
+   "len": 0.5,
+   "midi": 74,
+   "name": "D5"
+  },
+  {
+   "beat": 61.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 62.0,
+   "len": 0.5,
+   "midi": 71,
+   "name": "B4"
+  },
+  {
+   "beat": 62.5,
+   "len": 0.5,
+   "midi": 72,
+   "name": "C5"
+  },
+  {
+   "beat": 63.0,
+   "len": 1.0,
+   "midi": 74,
+   "name": "D5"
+  }
+ ],
+ "bar_energy": [
+  0.61,
+  0.59,
+  0.6,
+  0.58,
+  0.69,
+  0.67,
+  0.68,
+  0.67,
+  0.76,
+  0.74,
+  0.73,
+  0.75,
+  0.71,
+  0.69,
+  0.69,
+  0.69
+ ],
+ "sections": [
+  {
+   "name": "跟著大鼓跳",
+   "idea": "跳",
+   "start_song_beat": 8,
+   "loop": 1,
+   "bar": 3,
+   "part": "前奏（長笛輕版）",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 8,
+     "bar": 3,
+     "beat_in_bar": 0,
+     "melody": "F5"
+    },
+    {
+     "act": "J",
+     "song_beat": 10,
+     "bar": 3,
+     "beat_in_bar": 2,
+     "melody": "C5"
+    },
+    {
+     "act": "J",
+     "song_beat": 12,
+     "bar": 4,
+     "beat_in_bar": 0,
+     "melody": "B4"
+    },
+    {
+     "act": "J",
+     "song_beat": 14,
+     "bar": 4,
+     "beat_in_bar": 2,
+     "melody": "D5"
+    }
+   ]
+  },
+  {
+   "name": "黃色音符",
+   "idea": "一顆音符",
+   "start_song_beat": 20,
+   "loop": 1,
+   "bar": 6,
+   "part": "主旋律（鐘琴）",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 20,
+     "bar": 6,
+     "beat_in_bar": 0,
+     "melody": "C5"
+    },
+    {
+     "act": "O",
+     "song_beat": 21,
+     "bar": 6,
+     "beat_in_bar": 1,
+     "melody": "A4"
+    }
+   ]
+  },
+  {
+   "name": "消失的地板",
+   "idea": "消失的地板（一次）",
+   "start_song_beat": 28,
+   "loop": 1,
+   "bar": 8,
+   "part": "主旋律（鐘琴）",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 28,
+     "bar": 8,
+     "beat_in_bar": 0,
+     "melody": "E5"
+    },
+    {
+     "act": "J",
+     "song_beat": 30,
+     "bar": 8,
+     "beat_in_bar": 2,
+     "melody": "B4"
+    },
+    {
+     "act": "J",
+     "song_beat": 32,
+     "bar": 9,
+     "beat_in_bar": 0,
+     "melody": "E5"
+    }
+   ]
+  },
+  {
+   "name": "一小節一顆",
+   "idea": "每小節一顆音符",
+   "start_song_beat": 36,
+   "loop": 1,
+   "bar": 10,
+   "part": "主旋律＋琶音堆疊",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 36,
+     "bar": 10,
+     "beat_in_bar": 0,
+     "melody": "C5"
+    },
+    {
+     "act": "O",
+     "song_beat": 37,
+     "bar": 10,
+     "beat_in_bar": 1,
+     "melody": "A4"
+    },
+    {
+     "act": "J",
+     "song_beat": 40,
+     "bar": 11,
+     "beat_in_bar": 0,
+     "melody": "F5"
+    },
+    {
+     "act": "O",
+     "song_beat": 41,
+     "bar": 11,
+     "beat_in_bar": 1,
+     "melody": "D5"
+    }
+   ]
+  },
+  {
+   "name": "連踩兩顆",
+   "idea": "連兩顆",
+   "start_song_beat": 48,
+   "loop": 1,
+   "bar": 13,
+   "part": "副歌",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 48,
+     "bar": 13,
+     "beat_in_bar": 0,
+     "melody": "G5"
+    },
+    {
+     "act": "O",
+     "song_beat": 49,
+     "bar": 13,
+     "beat_in_bar": 1,
+     "melody": "E5"
+    },
+    {
+     "act": "O",
+     "song_beat": 50,
+     "bar": 13,
+     "beat_in_bar": 2,
+     "melody": "A5"
+    }
+   ]
+  },
+  {
+   "name": "連踩三顆",
+   "idea": "連三顆",
+   "start_song_beat": 56,
+   "loop": 1,
+   "bar": 15,
+   "part": "副歌",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 56,
+     "bar": 15,
+     "beat_in_bar": 0,
+     "melody": "F5"
+    },
+    {
+     "act": "O",
+     "song_beat": 57,
+     "bar": 15,
+     "beat_in_bar": 1,
+     "melody": "D5"
+    },
+    {
+     "act": "O",
+     "song_beat": 58,
+     "bar": 15,
+     "beat_in_bar": 2,
+     "melody": "A5"
+    },
+    {
+     "act": "O",
+     "song_beat": 59,
+     "bar": 15,
+     "beat_in_bar": 3,
+     "melody": "G5"
+    }
+   ]
+  },
+  {
+   "name": "紅色尖刺",
+   "idea": "尖刺（一次）",
+   "start_song_beat": 64,
+   "loop": 2,
+   "bar": 1,
+   "part": "前奏（長笛輕版）",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 64,
+     "bar": 1,
+     "beat_in_bar": 0,
+     "melody": "C5"
+    },
+    {
+     "act": "J",
+     "song_beat": 66,
+     "bar": 1,
+     "beat_in_bar": 2,
+     "melody": "D5"
+    },
+    {
+     "act": "J",
+     "song_beat": 68,
+     "bar": 2,
+     "beat_in_bar": 0,
+     "melody": "A4"
+    },
+    {
+     "act": "J",
+     "song_beat": 70,
+     "bar": 2,
+     "beat_in_bar": 2,
+     "melody": "E5"
+    }
+   ]
+  },
+  {
+   "name": "反拍音符",
+   "idea": "反拍音符",
+   "start_song_beat": 80,
+   "loop": 2,
+   "bar": 5,
+   "part": "主旋律（鐘琴）",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 80,
+     "bar": 5,
+     "beat_in_bar": 0,
+     "melody": "E5"
+    },
+    {
+     "act": "O",
+     "song_beat": 80.5,
+     "bar": 5,
+     "beat_in_bar": 0.5,
+     "melody": "G5"
+    },
+    {
+     "act": "O",
+     "song_beat": 81.5,
+     "bar": 5,
+     "beat_in_bar": 1.5,
+     "melody": "E5"
+    },
+    {
+     "act": "O",
+     "song_beat": 82.5,
+     "bar": 5,
+     "beat_in_bar": 2.5,
+     "melody": "C5"
+    }
+   ]
+  },
+  {
+   "name": "藍色衝刺環",
+   "idea": "衝刺環（一次）",
+   "start_song_beat": 88,
+   "loop": 2,
+   "bar": 7,
+   "part": "主旋律（鐘琴）",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 88,
+     "bar": 7,
+     "beat_in_bar": 0,
+     "melody": "F5"
+    },
+    {
+     "act": "R",
+     "song_beat": 88.5,
+     "bar": 7,
+     "beat_in_bar": 0.5,
+     "melody": "E5"
+    }
+   ]
+  },
+  {
+   "name": "合奏",
+   "idea": "混合",
+   "start_song_beat": 96,
+   "loop": 2,
+   "bar": 9,
+   "part": "主旋律＋琶音堆疊",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 96,
+     "bar": 9,
+     "beat_in_bar": 0,
+     "melody": "E5"
+    },
+    {
+     "act": "O",
+     "song_beat": 96.5,
+     "bar": 9,
+     "beat_in_bar": 0.5,
+     "melody": "G5"
+    },
+    {
+     "act": "O",
+     "song_beat": 97.5,
+     "bar": 9,
+     "beat_in_bar": 1.5,
+     "melody": "E5"
+    },
+    {
+     "act": "J",
+     "song_beat": 100,
+     "bar": 10,
+     "beat_in_bar": 0,
+     "melody": "C5"
+    },
+    {
+     "act": "O",
+     "song_beat": 101,
+     "bar": 10,
+     "beat_in_bar": 1,
+     "melody": "A4"
+    },
+    {
+     "act": "O",
+     "song_beat": 102,
+     "bar": 10,
+     "beat_in_bar": 2,
+     "melody": "C5"
+    },
+    {
+     "act": "J",
+     "song_beat": 104,
+     "bar": 11,
+     "beat_in_bar": 0,
+     "melody": "F5"
+    },
+    {
+     "act": "O",
+     "song_beat": 105,
+     "bar": 11,
+     "beat_in_bar": 1,
+     "melody": "D5"
+    }
+   ]
+  },
+  {
+   "name": "副歌",
+   "idea": "高潮長串",
+   "start_song_beat": 112,
+   "loop": 2,
+   "bar": 13,
+   "part": "副歌",
+   "actions": [
+    {
+     "act": "J",
+     "song_beat": 112,
+     "bar": 13,
+     "beat_in_bar": 0,
+     "melody": "G5"
+    },
+    {
+     "act": "O",
+     "song_beat": 113,
+     "bar": 13,
+     "beat_in_bar": 1,
+     "melody": "E5"
+    },
+    {
+     "act": "O",
+     "song_beat": 114,
+     "bar": 13,
+     "beat_in_bar": 2,
+     "melody": "A5"
+    },
+    {
+     "act": "J",
+     "song_beat": 116,
+     "bar": 14,
+     "beat_in_bar": 0,
+     "melody": "E5"
+    },
+    {
+     "act": "O",
+     "song_beat": 117,
+     "bar": 14,
+     "beat_in_bar": 1,
+     "melody": "C5"
+    },
+    {
+     "act": "O",
+     "song_beat": 118,
+     "bar": 14,
+     "beat_in_bar": 2,
+     "melody": "A4"
+    },
+    {
+     "act": "R",
+     "song_beat": 118.5,
+     "bar": 14,
+     "beat_in_bar": 2.5,
+     "melody": "C5"
+    },
+    {
+     "act": "J",
+     "song_beat": 120,
+     "bar": 15,
+     "beat_in_bar": 0,
+     "melody": "F5"
+    },
+    {
+     "act": "O",
+     "song_beat": 121,
+     "bar": 15,
+     "beat_in_bar": 1,
+     "melody": "D5"
+    },
+    {
+     "act": "O",
+     "song_beat": 122,
+     "bar": 15,
+     "beat_in_bar": 2,
+     "melody": "A5"
+    },
+    {
+     "act": "J",
+     "song_beat": 124,
+     "bar": 16,
+     "beat_in_bar": 0,
+     "melody": "E5"
+    },
+    {
+     "act": "O",
+     "song_beat": 125,
+     "bar": 16,
+     "beat_in_bar": 1,
+     "melody": "D5"
+    },
+    {
+     "act": "O",
+     "song_beat": 125.5,
+     "bar": 16,
+     "beat_in_bar": 1.5,
+     "melody": "C5"
+    },
+    {
+     "act": "O",
+     "song_beat": 126.5,
+     "bar": 16,
+     "beat_in_bar": 2.5,
+     "melody": "C5"
+    }
+   ]
+  }
+ ]
+}

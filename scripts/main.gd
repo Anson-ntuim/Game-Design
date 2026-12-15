@@ -633,6 +633,7 @@ func hud_section_info() -> Dictionary:
 
 func _do_respawn(pos: Vector2) -> void:
 	_drop_hits_after(pos.x)
+	get_tree().call_group("rhythm_orb", "relight_after", pos.x)
 	player.respawn_at(pos)
 	_snap_camera()
 

@@ -25,7 +25,7 @@ const GROUND_Y := 618.0
 ## phone_height 是手機橫拿時上下要看得到多高（px，沒寫就 518）：有從高處一路掉回地面的關卡要看得到更高，720 是整關的高度。
 ## 順序就是存檔裡的關卡編號，要插新關卡就加在最後面。
 const LEVELS: Array[Dictionary] = [
-	## 第一關：教學關
+	## 第一關：音符教學關（照配樂旋律排，見 tools/level01_music_map.json）；改版時 GameState.LEVEL1_VERSION 加一
 	{"name": "我那天忘了回家",
 		"code": "1",
 		"music": "res://assets/music/story/level01_crush.wav",
