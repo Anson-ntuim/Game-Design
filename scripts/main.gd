@@ -601,11 +601,11 @@ func _place_at(j: int) -> void:
 const GOAL_RUN_UP := 180.0
 
 
-## 每段第一下的起跳點畫個記號（站的高度用這一段的重生點）
+## 每段第一下的起跳點畫個記號（站的高度用這一段的重生點）。只有跳起來要接音符的段落才畫，接平台的不用
 func _add_takeoff_marks() -> void:
 	for i in _plans.size():
 		var plan: Array = _plans[i]
-		if plan.is_empty() or i >= _section_spawns.size():
+		if plan.size() < 2 or i >= _section_spawns.size() or not String(plan[1]["act"]) in ["O", "o"]:
 			continue
 		var mark := TakeoffMark.new()
 		mark.player = player
