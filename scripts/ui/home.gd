@@ -97,7 +97,10 @@ func _ready() -> void:
 		_screen = Screen.LEVELS
 	GameState.set_meta("home_screen", "")
 
-	add_child(Background.new())
+	## 背景用玩家最後玩的那一關的場景（還沒玩過就是接著要玩的那一關）
+	var bg := Background.new()
+	bg.profile = String(LevelData.level_info(GameState.level_index).get("background_profile", ""))
+	add_child(bg)
 	_camera = Camera2D.new()
 	_camera.position = get_viewport_rect().size * 0.5
 	add_child(_camera)
@@ -551,10 +554,10 @@ func _big() -> bool:
 ## 首頁的膠囊按鈕：選到的那顆比較大、往右推一點，下面多一行說明
 func _menu_rect(i: int) -> Rect2:
 	var big := _big()
-	var top := 262.0 if big else 286.0
-	var step := 100.0 if big else 80.0
-	var h := 74.0 if big else 56.0
-	var w := 470.0 if big else 400.0
+	var top := 256.0 if big else 280.0
+	var step := 108.0 if big else 92.0
+	var h := 86.0 if big else 68.0
+	var w := 520.0 if big else 460.0
 	var row := top + i * step + (step - 8.0) * 0.5
 	if i == _menu_row:
 		h += 10.0 if big else 8.0
@@ -902,14 +905,14 @@ func _draw_main(size: Vector2) -> void:
 			st.shadow_offset = Vector2(0, 6)
 		_view.draw_style_box(st, r)
 		var dot := Vector2(r.position.x + r.size.y * 0.5, r.get_center().y)
-		_view.draw_circle(dot, (12.0 if big else 9.0) + (2.0 if on else 0.0), UiKit.TEXT if on else MENU_DOTS[i], true, -1.0, true)
-		var fs := (34 if big else 26) if on else (28 if big else 22)
+		_view.draw_circle(dot, (14.0 if big else 11.0) + (2.0 if on else 0.0), UiKit.TEXT if on else MENU_DOTS[i], true, -1.0, true)
+		var fs := (40 if big else 31) if on else (34 if big else 26)
 		var tx := dot.x + (30.0 if big else 24.0)
 		var ink := UiKit.INK if on else UiKit.TEXT
 		if on:
 			UiKit.text(_view, Vector2(tx, r.get_center().y + fs * 0.36), -1, MENU[i], fs, ink, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.9))
 			## 右邊的小箭頭
-			UiKit.text(_view, Vector2(r.end.x - 44, r.get_center().y + 11), 30, "›", 34, UiKit.INK, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.9))
+			UiKit.text(_view, Vector2(r.end.x - 50, r.get_center().y + 13), 30, "›", 40, UiKit.INK, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.9))
 		else:
 			UiKit.text(_view, Vector2(tx, r.get_center().y + fs * 0.36), -1, MENU[i], fs, ink, HORIZONTAL_ALIGNMENT_LEFT, UiKit.font(0.6))
 
@@ -950,7 +953,7 @@ func _draw_platter(size: Vector2) -> void:
 	var fade := 1.0 - _leave_k(0.9, 1.4)
 	## 唱盤（斜著看的黑膠）
 	var pr := 150.0
-	_view.draw_set_transform(sc + Vector2(0, 14), 0.0, Vector2(1.0, 0.3))
+	_view.draw_set_transform(sc + Vector2(0, -2), 0.0, Vector2(1.0, 0.3))
 	_view.draw_circle(Vector2(0, 46), pr + 12.0, Color(0.03, 0.02, 0.08, 0.6 * fade), true, -1.0, true)
 	_view.draw_circle(Vector2(0, 26), pr + 8.0, Color(UiKit.PINK_DARK, fade), true, -1.0, true)
 	_view.draw_circle(Vector2.ZERO, pr + 8.0, Color(UiKit.PINK, fade), true, -1.0, true)
@@ -963,7 +966,7 @@ func _draw_platter(size: Vector2) -> void:
 	_view.draw_circle(Vector2.ZERO, pr * 0.34, Color(UiKit.YELLOW, fade), true, -1.0, true)
 	_view.draw_circle(Vector2.ZERO, pr * 0.05, Color(UiKit.NIGHT, fade), true, -1.0, true)
 	## 腳下的影子，角色才不會像飄著
-	_view.draw_circle(Vector2(0, -14), 64.0, Color(0, 0, 0, 0.45 * fade), true, -1.0, true)
+	_view.draw_circle(Vector2(0, 4), 62.0, Color(0, 0, 0, 0.45 * fade), true, -1.0, true)
 	_view.draw_set_transform(Vector2.ZERO)
 
 	var k := Vector2(BODY, BODY)
@@ -1191,7 +1194,8 @@ func _draw_record_dog() -> void:
 	if _arrive_t >= 0.0:
 		return
 	var feet := _dog_seat()
-	var pose := "sit_%d" % mini(floori(fposmod(Conductor.song_beat * 0.5, 1.0) * 6.0), 5)
+	## 一拍點一次頭（六張一輪）
+	var pose := "sit_%d" % mini(floori(fposmod(Conductor.song_beat, 1.0) * 6.0), 5)
 	if GameState.skin_frame(pose) == null:
 		pose = PlayerLook.idle_pose(Conductor.song_beat)
 	PlayerLook.draw_skin(_walker_view, GameState.skin, feet, Vector2(2.6, 2.6), 0.0, Color.WHITE, pose)
@@ -1259,7 +1263,12 @@ func _draw_levels(size: Vector2) -> void:
 	var rec: Dictionary = GameState.records.get(i, {})
 	var grade := "鎖" if locked else (GameState.rank_of(float(rec["score"])) if rec.has("score") else "—")
 	_view.draw_circle(gc, 27.0, UiKit.YELLOW if rec.has("score") else UiKit.LINE, true, -1.0, true)
-	UiKit.text(_view, gc + Vector2(-27, 9 if locked else 10), 54, grade, 22 if grade.length() < 2 or locked else 18, UiKit.INK if rec.has("score") else UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER, f if locked else num)
+	## 字放在圓的正中間：用字型的上下高度算基線
+	var gf: Font = f if locked else num
+	var gs := 22 if grade.length() < 2 or locked else 19
+	var base := gc.y + (gf.get_ascent(gs) - gf.get_descent(gs)) * 0.5
+	var gw := gf.get_string_size(grade, HORIZONTAL_ALIGNMENT_LEFT, -1, gs).x
+	_view.draw_string(gf, Vector2(gc.x - gw * 0.5, base), grade, HORIZONTAL_ALIGNMENT_LEFT, -1, gs, UiKit.INK if rec.has("score") else UiKit.MUTED)
 	var note := "最佳評等" if rec.has("score") else "還沒過關"
 	if locked:
 		note = _unlock_hint(i)
@@ -1281,7 +1290,8 @@ func _draw_levels(size: Vector2) -> void:
 		UiKit.text(_view, Vector2(area.position.x, area.position.y + 80), area.size.x, _unlock_hint(i), 20, UiKit.YELLOW, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.45))
 		UiKit.solid_button(_view, st, "還鎖著", UiKit.MUTED, UiKit.LINE, 22)
 	else:
-		ScoreBoard.draw_rows(_view, area, i, -1, 1.0, (st.size.y + 4.0) / GameState.BOARD_SIZE)
+		## 五列剛好塞進卡片底部（和開始按鈕的下緣對齊）
+		ScoreBoard.draw_rows(_view, area, i, -1, 1.0, (c.end.y - 22.0 - area.position.y + 6.0) / GameState.BOARD_SIZE)
 		if _has_resume():
 			UiKit.solid_button(_view, st, "繼續", UiKit.PINK, UiKit.PINK_DARK, 34 if _big() else 30)
 			var sec := int(GameState.resume[i].get("section", 0)) + 1
