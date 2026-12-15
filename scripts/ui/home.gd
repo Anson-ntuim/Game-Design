@@ -830,10 +830,10 @@ func _draw_fx() -> void:
 	## 回首頁：深色從右邊往左蓋過地圖；換到首頁後再往左退開
 	if _cover_t >= 0.0:
 		var edge := lerpf(size.x + 140.0, -140.0, ease(clampf(_cover_t / 0.4, 0.0, 1.0), 0.6))
-		_fx_view.draw_colored_polygon(PackedVector2Array([Vector2(edge, 0), Vector2(size.x + 160, 0), Vector2(size.x + 160, size.y), Vector2(edge + 120.0, size.y)]), UiKit.NIGHT)
+		_fx_view.draw_colored_polygon(PackedVector2Array([Vector2(edge, 0), Vector2(size.x + 400, 0), Vector2(size.x + 400, size.y), Vector2(edge + 120.0, size.y)]), UiKit.NIGHT)
 	elif _return_t >= 0.0 and _return_t < 0.36:
 		var edge := lerpf(size.x + 140.0, -140.0, ease(clampf(_return_t / 0.4, 0.0, 1.0), 0.4))
-		_fx_view.draw_colored_polygon(PackedVector2Array([Vector2(-160, 0), Vector2(edge, 0), Vector2(edge - 120.0, size.y), Vector2(-160, size.y)]), UiKit.NIGHT)
+		_fx_view.draw_colored_polygon(PackedVector2Array([Vector2(-400, 0), Vector2(edge, 0), Vector2(edge - 120.0, size.y), Vector2(-400, size.y)]), UiKit.NIGHT)
 	## 小狗從左邊跑進地圖，最後跳上唱片坐好；前面有一片深色往右退開
 	if _arrive_t >= 0.0:
 		var cu := ease(clampf(_arrive_t / 0.5, 0.0, 1.0), 0.4)
@@ -1185,6 +1185,10 @@ func _draw_levels_back() -> void:
 	var rc := _record_center()
 	## 唱盤底座
 	_back_view.draw_circle(rc, RECORD_R + 12.0, Color("1E1240"), true, -1.0, true)
+	var ring: Texture2D = LevelMap._texture(LevelMap.TT + "platter_ring.png")
+	if ring != null:
+		var rr := RECORD_R + 18.0
+		_back_view.draw_texture_rect(ring, Rect2(rc - Vector2(rr, rr), Vector2(rr, rr) * 2.0), false)
 	_map.draw_record(_back_view, rc, RECORD_R, _levels[_selected], THUMBS, _starting)
 	_map.draw_tonearm(_back_view, c.position + Vector2(334, 66), 188.0, _arm)
 

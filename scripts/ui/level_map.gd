@@ -297,8 +297,21 @@ func _theme_of(level: int) -> String:
 
 
 ## 一張小黑膠：c 中心、r 半徑；turning 時兩道反光會轉
-func vinyl(ci: CanvasItem, c: Vector2, r: float, turning: bool, groove := Color("2A1D55")) -> void:
+const TT := "res://assets/ui/turntable/"
+## 唱針圖裡轉軸中心和針尖的位置（tonearm.png 的像素）
+const ARM_PIVOT := Vector2(55.25, 91.5)
+const ARM_TIP_Y := 630.5
+
+
+## xf：外面已經有的變形（唱機上那張要跟著掉下來、翻面）
+func vinyl(ci: CanvasItem, c: Vector2, r: float, turning: bool, groove := Color("2A1D55"), xf := Transform2D.IDENTITY) -> void:
 	ci.draw_circle(c + Vector2(0, r * 0.08), r, Color(ROAD_DARK, 0.6), true, -1.0, true)
+	var tex := _texture(TT + "vinyl.png")
+	if tex != null:
+		ci.draw_set_transform_matrix(xf * Transform2D(spin if turning else 0.0, c))
+		ci.draw_texture_rect(tex, Rect2(-r, -r, r * 2.0, r * 2.0), false)
+		ci.draw_set_transform_matrix(xf)
+		return
 	ci.draw_circle(c, r, Color("0D0820"), true, -1.0, true)
 	var rings := maxi(3, int(r / 9.0))
 	for k in rings:
@@ -346,8 +359,12 @@ func _draw_b(ci: CanvasItem, col: int, b: int, level: int) -> void:
 	var r := B_R_ON if here else B_R
 	vinyl(ci, c, r, here, Color("1D4A5A"))
 	ci.draw_arc(c, r + 2.0, 0.0, TAU, 40, UiKit.PINK if here else UiKit.CYAN, 4.0, true)
-	ci.draw_circle(c, r * 0.44, UiKit.CYAN, true, -1.0, true)
-	ci.draw_string(UiKit.title_font(), c + Vector2(-r, r * 0.16), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.5), UiKit.INK)
+	var lb := _texture(TT + "label_b.png")
+	if lb != null:
+		ci.draw_texture_rect(lb, Rect2(c - Vector2.ONE * r * 0.5, Vector2.ONE * r), false)
+	else:
+		ci.draw_circle(c, r * 0.44, UiKit.CYAN, true, -1.0, true)
+		ci.draw_string(UiKit.title_font(), c + Vector2(-r, r * 0.16), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.5), UiKit.INK)
 	if _open_k(b) < 1.0:
 		ci.draw_circle(c, r + 4.0, Color(UiKit.NIGHT, 0.6 * (1.0 - _open_k(b))), true, -1.0, true)
 	_badge(ci, c + Vector2(r * 0.8, -r * 0.8), b)
@@ -387,19 +404,24 @@ func draw_record(ci: CanvasItem, c: Vector2, r: float, level: int, thumbs: Dicti
 	var k := lerpf(0.6, 1.0, e)
 	var sx := absf(cos(flip * PI))
 	var back := flip > 0.5
-	ci.draw_set_transform(at, 0.0, Vector2(maxf(0.02, sx) * k, k))
+	var xf := Transform2D(0.0, Vector2(maxf(0.02, sx) * k, k), 0.0, at)
+	ci.draw_set_transform_matrix(xf)
 	if racing:
 		spin += 0.25
-	vinyl(ci, Vector2.ZERO, r, true)
+	vinyl(ci, Vector2.ZERO, r, true, Color("2A1D55"), xf)
 	var a := LevelData.a_side_index(level)
-	if back:
+	var lb := _texture(TT + "label_b.png")
+	if back and lb != null:
+		ci.draw_texture_rect(lb, Rect2(-Vector2.ONE * r * 0.47, Vector2.ONE * r * 0.94), false)
+	elif back:
 		ci.draw_circle(Vector2.ZERO, r * 0.44, UiKit.CYAN, true, -1.0, true)
 		ci.draw_string(UiKit.title_font(), Vector2(-r, r * 0.17), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.42), UiKit.INK)
 	else:
 		var theme := _theme_of(a)
 		for path: String in thumbs.get(theme, thumbs["calm_city"]):
 			disk_art(ci, _texture(path), Vector2.ZERO, r * 0.44, Background.art_tint(theme, path))
-	ci.draw_arc(Vector2.ZERO, r * 0.44 + 3.0, 0.0, TAU, 48, UiKit.PINK, 6.0, true)
+	if not (back and lb != null):
+		ci.draw_arc(Vector2.ZERO, r * 0.44 + 3.0, 0.0, TAU, 48, UiKit.PINK, 6.0, true)
 	ci.draw_circle(Vector2.ZERO, r * 0.05, UiKit.NIGHT, true, -1.0, true)
 	ci.draw_set_transform(Vector2.ZERO)
 
@@ -414,6 +436,19 @@ func draw_tonearm(ci: CanvasItem, pivot: Vector2, length: float, down: float) ->
 	## 放在唱片上時影子貼近，抬起時影子離遠一點
 	var lift := Vector2(10, 14).lerp(Vector2(5, 7), clampf(down, 0.0, 1.0))
 	var shadow := Color(0.02, 0.01, 0.06, 0.45)
+	var arm := _texture(TT + "tonearm.png")
+	var base := _texture(TT + "tonearm_base.png")
+	if arm != null and base != null:
+		## 底座圖、影子、手臂圖（以轉軸為中心轉）
+		ci.draw_circle(pivot + Vector2(0, 6), 36.0, Color(shadow, 0.35), true, -1.0, true)
+		ci.draw_texture_rect(base, Rect2(pivot - Vector2(38, 38), Vector2(76, 76)), false)
+		var sc := (length + 42.0) / (ARM_TIP_Y - ARM_PIVOT.y)
+		ci.draw_set_transform(pivot + lift, ang, Vector2(sc, sc))
+		ci.draw_texture(arm, -ARM_PIVOT, Color(0, 0, 0, 0.4))
+		ci.draw_set_transform(pivot, ang, Vector2(sc, sc))
+		ci.draw_texture(arm, -ARM_PIVOT)
+		ci.draw_set_transform(Vector2.ZERO)
+		return
 	## 底座：一個有厚度的圓盤
 	ci.draw_circle(pivot + Vector2(0, 8), 30.0, Color("1A1036"), true, -1.0, true)
 	ci.draw_circle(pivot, 30.0, Color("3A2A72"), true, -1.0, true)
