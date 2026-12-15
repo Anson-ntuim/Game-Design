@@ -78,6 +78,7 @@ func _ready() -> void:
 	add_child(player)
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
+	_add_takeoff_marks()
 
 	## 段落對拍：微調跑速、平移機關節奏。收所有跟著拍子的機關（有節奏型 notes 的、盪鞦韆）
 	var objs: Array[Node] = []
@@ -598,6 +599,19 @@ func _place_at(j: int) -> void:
 
 
 const GOAL_RUN_UP := 180.0
+
+
+## 每段第一下的起跳點畫個記號（站的高度用這一段的重生點）
+func _add_takeoff_marks() -> void:
+	for i in _plans.size():
+		var plan: Array = _plans[i]
+		if plan.is_empty() or i >= _section_spawns.size():
+			continue
+		var mark := TakeoffMark.new()
+		mark.player = player
+		mark.position = Vector2(float(plan[0]["x"]), _section_spawns[i].y + Player.BODY_SIZE.y * 0.5 + 2.0)
+		add_child(mark)
+		move_child(mark, player.get_index())
 
 
 ## HUD 用：目前段落在「有連招的段落」裡是第幾段、共幾段
