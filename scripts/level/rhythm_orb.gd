@@ -157,8 +157,6 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, lerpf(RADIUS * 3.0, RADIUS, t) * k, 0.0, TAU, 40, Color(ring_col, 0.25 + 0.6 * t), 2.5, true)
 	if in_window:
 		Shapes.dot(self, Vector2.ZERO, (RADIUS + 6.0) * k, Color(ring_col, 0.4))
-	elif lit:
-		Shapes.dot(self, Vector2.ZERO, (RADIUS + 4.0) * k, Color(ring_col, 0.18))
 	var bs := 32.0 * k
 	draw_texture_rect(BODY_TEX, Rect2(Vector2(-bs * 0.5, -bs * 0.5), Vector2(bs, bs)), false, tint)
 	var ns := 19.0 * k

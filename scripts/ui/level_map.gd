@@ -15,7 +15,8 @@ const B_R_ON := 42.0
 const TOP_PAD := 40.0
 const BOTTOM_PAD := 120.0
 const ROAD_DARK := Color("1A1036")
-const ROAD_FILL := Color("3A2A72")
+const ROAD_FILL := Color("3B3358")
+const ROAD_LINE := Color("D9D0F0")
 const DROP_SEC := 0.5
 const FLIP_SEC := 0.6
 
@@ -157,10 +158,29 @@ func node_pos(col: int) -> Vector2:
 	return _node_raw(col) - Vector2(0, scroll)
 
 
-## B side 往地圖中間那一側岔出去、往上一點
+## B side 往地圖外側岔出去、往上一點（不會和主路交叉）
 func branch_pos(col: int) -> Vector2:
 	var p := node_pos(col)
-	return p + Vector2(map_rect.size.x * (-0.3 if col % 2 else 0.3), -78.0)
+	return p + Vector2(map_rect.size.x * (0.24 if col % 2 else -0.24), -70.0)
+
+
+## B side 的岔路：從本關出發，先橫著出去再往上彎進 B side
+func _branch_points(col: int) -> PackedVector2Array:
+	var a := node_pos(col)
+	var e := branch_pos(col)
+	var c1 := a + Vector2((e.x - a.x) * 0.52, 0.0)
+	var c2 := Vector2(e.x, e.y + absf(e.y - a.y) * 0.8)
+	var out := PackedVector2Array()
+	for k in 25:
+		var t := k / 24.0
+		var u := 1.0 - t
+		out.append(a * u * u * u + c1 * 3.0 * u * u * t + c2 * 3.0 * u * t * t + e * t * t * t)
+	return out
+
+
+## 岔路長到哪裡（0 還沒長、1 長好）：本關過了 B side 才打開，打開時岔路從本關慢慢長出去
+func _grow(b: int) -> float:
+	return _open_k(b) if LevelData.is_unlocked(b) else 0.0
 
 
 func _pin_goal(level: int) -> Vector2:
@@ -174,7 +194,7 @@ func _pin_goal(level: int) -> Vector2:
 func level_at(pos: Vector2) -> int:
 	for col in mains.size():
 		var b := LevelData.b_side_index(mains[col])
-		if b >= 0 and pos.distance_to(branch_pos(col)) < B_R_ON + 8.0:
+		if b >= 0 and _grow(b) >= 1.0 and pos.distance_to(branch_pos(col)) < B_R_ON + 8.0:
 			return b
 		if pos.distance_to(node_pos(col)) < NODE_R_ON + 10.0:
 			return mains[col]
@@ -219,24 +239,26 @@ func draw(ci: CanvasItem, level: int, thumbs: Dictionary, bump: float) -> void:
 	for col in mains.size() + 1:
 		var y := (node_pos(col).y if col < mains.size() else node_pos(mains.size() - 1).y - BAND) + BAND * 0.5
 		_fade_strip(ci, y, w)
-	## 路：深色描邊、紫色路面，上面印著不會動的粉紅、青色虛線
-	var road := _road_points()
-	ci.draw_polyline(road, Color(ROAD_DARK, 0.85), 34.0, true)
-	ci.draw_polyline(road, ROAD_FILL, 24.0, true)
-	_dashes(ci, road, UiKit.PINK, 4.0, 3.0, 26.0, 0.0)
-	_dashes(ci, road, UiKit.CYAN, 2.5, 2.0, 28.0, 15.0)
-	## B side 的岔路
+	## B side 的岔路：窄一號的柏油小路、沒有中線（先畫，壓在主路下面）
 	for col in mains.size():
 		var b := LevelData.b_side_index(mains[col])
-		if b < 0:
+		var g := _grow(b) if b >= 0 else 0.0
+		if g <= 0.0:
 			continue
-		var a := node_pos(col)
-		var e := branch_pos(col)
-		ci.draw_line(a, e, Color(ROAD_DARK, 0.85), 20.0, true)
-		_dashes(ci, PackedVector2Array([a, e]), UiKit.CYAN, 6.0, 2.0, 18.0, 0.0)
+		var pts := _branch_points(col)
+		pts = pts.slice(0, maxi(2, int(ceil(g * (pts.size() - 1))) + 1))
+		ci.draw_polyline(pts, Color(ROAD_DARK, 0.85), 28.0, true)
+		ci.draw_polyline(pts, ROAD_LINE, 22.0, true)
+		ci.draw_polyline(pts, ROAD_FILL, 18.0, true)
+	## 路：一般的柏油路，深色描邊、白色路邊線、中間黃色虛線
+	var road := _road_points()
+	ci.draw_polyline(road, Color(ROAD_DARK, 0.85), 42.0, true)
+	ci.draw_polyline(road, ROAD_LINE, 34.0, true)
+	ci.draw_polyline(road, ROAD_FILL, 29.0, true)
+	_dashes(ci, road, UiKit.YELLOW, 3.0, 14.0, 26.0, 0.0)
 	for col in mains.size():
 		var b := LevelData.b_side_index(mains[col])
-		if b >= 0:
+		if b >= 0 and _grow(b) > 0.0:
 			_draw_b(ci, col, b, level)
 		_draw_node(ci, col, level, bump, thumbs)
 	_draw_pin(ci)
@@ -350,16 +372,17 @@ func _draw_b(ci: CanvasItem, col: int, b: int, level: int) -> void:
 	if c.y < -80.0 or c.y > map_rect.size.y + 80.0:
 		return
 	var here := level == b
-	var r := B_R_ON if here else B_R
+	## 岔路長到最後才冒出 B side（彈一下）
+	var pop := clampf((_grow(b) - 0.6) / 0.4, 0.0, 1.0)
+	if pop <= 0.0:
+		return
+	var r := (B_R_ON if here else B_R) * (pop + sin(PI * pop) * 0.25)
 	vinyl(ci, c, r, here, Color("1D4A5A"))
 	ci.draw_arc(c, r + 2.0, 0.0, TAU, 40, UiKit.PINK if here else UiKit.CYAN, 4.0, true)
 	ci.draw_circle(c, r * 0.44, UiKit.CYAN, true, -1.0, true)
 	ci.draw_string(UiKit.title_font(), c + Vector2(-r, r * 0.16), "B", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 0.5), UiKit.INK)
-	if _open_k(b) < 1.0:
-		ci.draw_circle(c, r + 4.0, Color(UiKit.NIGHT, 0.6 * (1.0 - _open_k(b))), true, -1.0, true)
 	_badge(ci, c + Vector2(r * 0.8, -r * 0.8), b)
 	_life_heart(ci, c + Vector2(r * 0.8, r * 0.8), b)
-	_padlock(ci, c + Vector2(r * 0.8, -r * 0.8), b, level)
 
 
 ## 定位針：倒水滴形，跟著選到的唱片彈過去（停下來就不動）
@@ -408,7 +431,9 @@ func draw_record(ci: CanvasItem, c: Vector2, r: float, level: int, thumbs: Dicti
 		for path: String in thumbs.get(theme, thumbs["calm_city"]):
 			disk_art(ci, _texture(path), Vector2.ZERO, r * 0.44, Background.art_tint(theme, path))
 	ci.draw_arc(Vector2.ZERO, r * 0.44 + 3.0, 0.0, TAU, 48, UiKit.PINK, 6.0, true)
-	ci.draw_circle(Vector2.ZERO, r * 0.05, UiKit.NIGHT, true, -1.0, true)
+	## B 面的中心孔會挖在 B 字中間，看不清楚：B 面不畫孔
+	if not back:
+		ci.draw_circle(Vector2.ZERO, r * 0.05, UiKit.NIGHT, true, -1.0, true)
 	ci.draw_set_transform(Vector2.ZERO)
 
 

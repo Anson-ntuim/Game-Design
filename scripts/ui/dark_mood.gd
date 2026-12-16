@@ -1,8 +1,9 @@
 class_name DarkMood
 extends Control
-## 一命通關的地圖氛圍：按下開關，心臟重跳兩下，暗紅色從按鈕往外燒過整張地圖；關掉就縮回按鈕裡。
-## 樣子照設計稿「一命通關」那兩排。分三層用同一個圓當範圍：
-##   map_mat 給地圖（血色雙色調）、ui_mat 給資訊卡和按鈕（換成暗紅配色，字照樣清楚）、自己畫血月、蝙蝠、荊棘、餘燼。
+## 一命通關的地圖氛圍（搖滾風）：按下開關，一道閃電劈到開關上、漫畫爆炸框「碰」兩下，
+## 黑紅色帶著鋸齒邊從按鈕往外燒過整張地圖；關掉就縮回按鈕裡。分三層用同一個圓當範圍：
+##   map_mat 給地圖（黑紅黃的海報色＋網點）、ui_mat 給資訊卡和按鈕（換成暗紅配色，字照樣清楚）、
+##   自己畫舞台聚光燈、跟著拍子閃的閃電、兩邊的音箱、往上噴的火花。
 ## home.gd 每幀呼叫 tick()。角色另外畫在上面，保留原本的顏色。
 
 const INK := Color("0D0510")
@@ -10,6 +11,7 @@ const RED := Color("E0263F")
 const EMBER := Color("FF5A4A")
 const BONE := Color("FFF0E6")
 const CRATER := Color("B9182F")
+const HOT := Color("FFD23F")
 const CODE := "
 shader_type canvas_item;
 // 0 地圖、1 介面、2 只在圓圈裡才看得到
@@ -24,13 +26,15 @@ const vec3 BLOOD = vec3(0.369, 0.059, 0.141);
 const vec3 RED = vec3(0.878, 0.149, 0.247);
 const vec3 EMBER = vec3(1.0, 0.353, 0.29);
 const vec3 BONE = vec3(1.0, 0.941, 0.902);
+const vec3 HOT = vec3(1.0, 0.824, 0.247);
 void fragment() {
 	vec4 c = COLOR;
 	vec2 p = SCREEN_UV * view;
 	vec2 d = p - origin;
 	// 邊緣是一圈大小不一的尖角，像火燒過去
 	float a = (atan(d.y, d.x) / 6.2831853 + 0.5) * 40.0;
-	float tooth = 1.0 - abs(fract(a) * 2.0 - 1.0);
+	// 鋸齒（一邊斜一邊直），像閃電劈開
+	float tooth = fract(a);
 	float amp = 10.0 + 26.0 * fract(sin(floor(a) * 91.7) * 4375.85);
 	float q = length(d) - radius - tooth * amp;
 	float on = step(1.0, radius);
@@ -40,17 +44,22 @@ void fragment() {
 	} else {
 		vec3 dark;
 		if (kind == 0) {
-			float v = pow(dot(c.rgb, vec3(0.3, 0.59, 0.11)), 2.6);
-			dark = v < 0.3 ? mix(INK, BLOOD, v / 0.3) : (v < 0.62 ? mix(BLOOD, RED, (v - 0.3) / 0.32) : mix(RED, BONE, (v - 0.62) / 0.38));
+			// 亮度不要壓太暗，不然唱片、關卡圖都看不清楚；最亮的地方偏白（不變黃，不然白框全變成黃圈）
+			float v = pow(dot(c.rgb, vec3(0.3, 0.59, 0.11)), 1.25);
+			dark = v < 0.22 ? mix(INK, BLOOD, v / 0.22) : (v < 0.55 ? mix(BLOOD, RED, (v - 0.22) / 0.33) : mix(RED, BONE, (v - 0.55) / 0.45));
+			// 暗的地方印一層海報網點
+			vec2 cell = fract(p / 7.0) - 0.5;
+			float dotv = 1.0 - smoothstep(0.0, 0.08, length(cell) - 0.36 * (1.0 - v));
+			dark = mix(dark, INK, 0.2 * dotv * step(v, 0.3));
 			vec2 e = (SCREEN_UV - 0.5) * 2.0;
-			dark = mix(dark, INK, smoothstep(0.55, 1.5, length(e)) * (0.92 - 0.2 * pulse));
+			dark = mix(dark, INK, smoothstep(0.8, 1.6, length(e)) * (0.6 - 0.15 * pulse));
 		} else {
 			dark = vec3(dot(c.rgb, vec3(0.85, 0.32, 0.0)), dot(c.rgb, vec3(0.12, 0.42, 0.12)), dot(c.rgb, vec3(0.12, 0.2, 0.3)));
 		}
 		vec3 lit = mix(c.rgb, INK, 0.42 * dim);
 		lit = mix(lit, RED, on * 0.6 * (1.0 - smoothstep(3.0, 5.0, abs(q - 34.0))));
 		c.rgb = mix(lit, dark, inside);
-		c.rgb = mix(c.rgb, EMBER, on * (1.0 - smoothstep(4.5, 6.0, abs(q))));
+		c.rgb = mix(c.rgb, HOT, on * (1.0 - smoothstep(4.5, 6.0, abs(q))));
 	}
 	COLOR = c;
 }
@@ -136,8 +145,8 @@ func tick(on: bool, origin: Vector2, delta: float, showing: bool) -> void:
 	visible = showing and _u > 0.0
 	if visible:
 		queue_redraw()
-	if _vines.visible != (_u > 0.0) or _u < 1.0:
-		_vines.visible = _u > 0.0
+	_vines.visible = _u > 0.0
+	if _vines.visible:
 		_vines.queue_redraw()
 
 
@@ -185,20 +194,58 @@ static func burst(ci: CanvasItem, c: Vector2, r: float, col: Color, w: float) ->
 		ci.draw_line(c + d * (r + w * 2.4), c + d * (r + w * 6.6), col, w, true)
 
 
-## 開關上跳兩下的心臟（home.gd 最後畫，蓋在按鈕上）
+## 漫畫的爆炸框：n 個尖角，r 外半徑，尖角長短不一
+static func star(c: Vector2, r: float, n: int, seed: int, spin: float = 0.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n * 2:
+		var a := spin + TAU * i / (n * 2)
+		var rr := r * (0.88 + 0.24 * _rnd(i, seed)) if i % 2 == 0 else r * 0.58
+		pts.append(c + Vector2.from_angle(a) * rr)
+	return pts
+
+
+## 閃電：從 a 劈到 b，中間折幾下（seed 一樣就長一樣）
+static func bolt(a: Vector2, b: Vector2, seed: int, zig: float) -> PackedVector2Array:
+	var pts := PackedVector2Array([a])
+	var side := (b - a).orthogonal().normalized()
+	for i in range(1, 6):
+		var t := i / 6.0
+		pts.append(a.lerp(b, t) + side * zig * (1.0 if i % 2 else -1.0) * (0.5 + _rnd(i, seed)))
+	pts.append(b)
+	return pts
+
+
+static func draw_bolt(ci: CanvasItem, pts: PackedVector2Array, w: float, alpha: float) -> void:
+	ci.draw_polyline(pts, Color(INK, alpha), w * 2.6, true)
+	ci.draw_polyline(pts, Color(HOT, alpha), w * 1.4, true)
+	ci.draw_polyline(pts, Color(BONE, alpha), w * 0.5, true)
+
+
+## 開關上：閃電劈下來，爆炸框「碰、碰」兩下（home.gd 最後畫，蓋在按鈕上）
 func draw_pop(ci: CanvasItem) -> void:
 	if not _on or _pop > POP_SEC:
 		return
 	var fade := 1.0 - smoothstep(0.5, POP_SEC, _pop)
+	## 閃電：前 0.22 秒一閃一閃
+	if _pop < 0.22 and fmod(_pop, 0.06) < 0.04:
+		draw_bolt(ci, bolt(Vector2(_origin.x + 120.0, -20.0), _origin, int(_pop * 50.0), 26.0), 5.0, 1.0)
 	for hit: float in [0.0, PRE_SEC]:
 		var u := (_pop - hit) / 0.36
 		if u > 0.0 and u < 1.0:
-			burst(ci, _origin, 60.0 + 90.0 * (1.0 - pow(1.0 - u, 2.0)), Color(RED, 1.0 - u), 7.0)
+			ci.draw_colored_polygon(star(_origin, 70.0 + 120.0 * (1.0 - pow(1.0 - u, 2.0)), 14, int(hit * 10.0) + 3, u * 0.6), Color(RED, 0.55 * (1.0 - u)))
 	var k := 0.8
 	for hit: float in [0.0, PRE_SEC]:
 		if _pop >= hit:
-			k += 0.5 * exp(-(_pop - hit) * 12.0)
-	draw_heart(ci, heart(_origin - Vector2(0, 4), 64.0 * k * smoothstep(0.0, 0.06, _pop + 0.02)), Color(RED, fade), 7.0)
+			k += 0.45 * exp(-(_pop - hit) * 12.0)
+	var z := k * smoothstep(0.0, 0.06, _pop + 0.02)
+	var outer := star(_origin, 78.0 * z, 12, 7)
+	var line := outer.duplicate()
+	line.append(outer[0])
+	ci.draw_polyline(line, Color(INK, fade), 10.0, true)
+	ci.draw_colored_polygon(outer, Color(HOT, fade))
+	ci.draw_colored_polygon(star(_origin, 54.0 * z, 12, 9, 0.2), Color(RED, fade))
+	## 中間一個小閃電
+	draw_bolt(ci, PackedVector2Array([_origin + Vector2(8, -30) * z, _origin + Vector2(-10, 2) * z, _origin + Vector2(6, 2) * z, _origin + Vector2(-8, 30) * z]), 3.0 * z, fade)
 
 
 static func _rnd(i: int, k: int) -> float:
@@ -206,60 +253,56 @@ static func _rnd(i: int, k: int) -> float:
 
 
 func _draw() -> void:
-	## 血月：跟著拍子亮
-	var m := Vector2(size.x * 0.5, 100.0)
 	var p := Conductor.pulse(4.0)
-	for i in 5:
-		draw_circle(m, 84.0 + i * 16.0 + p * 10.0, Color(RED, 0.11), true, -1.0, true)
-	draw_circle(m, 77.0, RED, true, -1.0, true)
-	for q: Vector3 in [Vector3(-23, -19, 13), Vector3(25, 23, 18), Vector3(15, -39, 8)]:
-		draw_circle(m + Vector2(q.x, q.y), q.z, CRATER, true, -1.0, true)
-	draw_arc(m, 75.0, 0.0, TAU, 72, EMBER, 5.0, true)
-	for i in 4:
-		var a := _t * (0.35 + 0.07 * i) + i * 1.9
-		_bat(m + Vector2(cos(a) * (150.0 + 34.0 * i), 6.0 + sin(a * 1.7) * 46.0), 0.95 - 0.14 * i, sin(_t * 13.0 + i * 2.0))
-	## 餘燼往上飄
-	for i in 34:
-		var up := fposmod(_rnd(i, 2) + _t * (0.035 + 0.05 * _rnd(i, 6)), 1.0)
-		var at := Vector2(fposmod(_rnd(i, 1) * size.x + sin(_t * 0.9 + i) * 26.0, size.x), size.y * (1.0 - up))
-		var z := 2.0 + 4.5 * _rnd(i, 3)
-		var col := Color(EMBER if i % 3 else BONE, sin(PI * up) * (0.35 + 0.6 * _rnd(i, 5)))
-		draw_set_transform(at, _t * (0.6 + _rnd(i, 4)) + i, Vector2.ONE)
-		draw_colored_polygon(PackedVector2Array([Vector2(0, -z), Vector2(z * 0.6, 0), Vector2(0, z), Vector2(-z * 0.6, 0)]), col)
+	var beat := Conductor.song_beat
+	## 舞台聚光燈：三道光從上面往下掃
+	for i in 3:
+		var top := Vector2(size.x * (0.2 + 0.3 * i), -40.0)
+		var a := PI * 0.5 + 0.42 * sin(_t * (0.55 + 0.13 * i) + i * 2.1)
+		var dir := Vector2.from_angle(a)
+		var far := top + dir * (size.y * 1.4)
+		var side := dir.orthogonal() * (size.y * 0.32)
+		var col := HOT if i == 1 else RED
+		draw_colored_polygon(PackedVector2Array([top - side * 0.06, top + side * 0.06, far + side, far - side]), Color(col, 0.10 + 0.06 * p))
+		draw_circle(top, 26.0, Color(col, 0.5 + 0.4 * p), true, -1.0, true)
+	## 閃電：每一拍左右輪流劈一道，亮 0.15 拍
+	var since := fposmod(beat, 1.0)
+	if since < 0.15:
+		var n := floori(beat)
+		var left := n % 2 == 0
+		var x := size.x * (0.08 + 0.12 * _rnd(n, 2)) if left else size.x * (0.8 + 0.12 * _rnd(n, 2))
+		draw_bolt(self, bolt(Vector2(x, -10.0), Vector2(x + (60.0 if left else -60.0), size.y * (0.35 + 0.2 * _rnd(n, 4))), n, 22.0), 4.0, 1.0 - since / 0.15)
+	## 火花：黃色的短線往上噴
+	for i in 30:
+		var up := fposmod(_rnd(i, 2) + _t * (0.08 + 0.1 * _rnd(i, 6)), 1.0)
+		var at := Vector2(fposmod(_rnd(i, 1) * size.x + sin(_t * 1.3 + i) * 20.0, size.x), size.y * (1.0 - up))
+		var ln := 6.0 + 12.0 * _rnd(i, 3)
+		var col := Color(HOT if i % 3 else BONE, sin(PI * up) * (0.4 + 0.6 * _rnd(i, 5)))
+		var tilt := Vector2(sin(i * 1.7) * 0.35, -1.0).normalized()
+		draw_line(at, at + tilt * ln, col, 2.5, true)
 	draw_set_transform(Vector2.ZERO)
 
 
-func _bat(at: Vector2, s: float, flap: float) -> void:
-	draw_set_transform(at, 0.0, Vector2(s, s))
-	draw_colored_polygon(PackedVector2Array([Vector2(-5, -8), Vector2(-4, -15), Vector2(0, -10), Vector2(4, -15), Vector2(5, -8), Vector2(7, 8), Vector2(0, 18), Vector2(-7, 8)]), INK)
-	for side: float in [-1.0, 1.0]:
-		draw_colored_polygon(PackedVector2Array([Vector2(3 * side, -6), Vector2(24 * side, -16.0 - 12.0 * flap), Vector2(52 * side, -4.0 - 16.0 * flap),
-			Vector2(43 * side, 9.0 - 6.0 * flap), Vector2(34 * side, 3.0 - 5.0 * flap), Vector2(26 * side, 10.0 - 3.0 * flap), Vector2(16 * side, 4), Vector2(5 * side, 12)]), INK)
-	draw_set_transform(Vector2.ZERO)
-
-
+## 兩邊的音箱：從下面升上來，喇叭跟著拍子鼓起來
 func _draw_vines() -> void:
 	var g := smoothstep(0.25, 1.0, _u)
-	var w := size.x
-	var b := size.y - 720.0
-	for v: Array in [[Vector2(-8, 525 + b), Vector2(1, -0.25), 215.0, -1.3], [Vector2(-8, 300 + b), Vector2(1, -0.5), 215.0, 1.5],
-			[Vector2(w + 8, 525 + b), Vector2(-1, -0.25), 215.0, 1.3], [Vector2(w + 8, 290 + b), Vector2(-1, -0.5), 215.0, -1.5],
-			[Vector2(w * 0.5 - 330, -8), Vector2(-0.4, 1), 190.0, 1.5], [Vector2(w * 0.5 + 290, -8), Vector2(0.4, 1), 190.0, -1.5]]:
-		_vine(v[0], v[1], v[2], v[3], g)
-
-
-## 荊棘：從邊緣捲進來，g = 長了多少
-func _vine(at: Vector2, dir: Vector2, length: float, bend: float, g: float) -> void:
-	const N := 36
-	var a := dir.angle()
-	for i in int(N * g):
-		a += bend * (0.35 + 0.9 * i / N) / N * PI
-		var to := at + Vector2.from_angle(a) * length / N
-		var w := 15.0 * (1.0 - float(i) / N) + 3.0
-		_vines.draw_line(at, to, INK, w)
-		_vines.draw_circle(to, w * 0.5, INK)
-		if i % 4 == 2:
-			var side := 1.0 if i % 8 == 2 else -1.0
-			var base := Vector2.from_angle(a) * 5.0
-			_vines.draw_colored_polygon(PackedVector2Array([to - base, to + Vector2.from_angle(a + side * 1.25) * (9.0 + 18.0 * (1.0 - float(i) / N)), to + base]), INK)
-		at = to
+	var p := Conductor.pulse(5.0)
+	## 只從畫面兩邊露出一半，不擋到卡片上的字
+	var w := 120.0
+	var h := 200.0
+	for side in 2:
+		var x := -w * 0.55 if side == 0 else size.x - w * 0.45
+		var y := size.y - h * g + 10.0
+		## 兩個箱子疊起來
+		for row in 2:
+			var r := Rect2(x, y + row * (h * 0.5), w, h * 0.5 - 4.0)
+			_vines.draw_rect(r, INK)
+			_vines.draw_rect(r.grow(-6.0), Color("22121C"))
+			var c := r.get_center()
+			var cone := 34.0 * (1.0 + 0.12 * p)
+			_vines.draw_circle(c, cone + 8.0, INK, true, -1.0, true)
+			_vines.draw_circle(c, cone, Color("3A1B26"), true, -1.0, true)
+			_vines.draw_arc(c, cone * 0.7, 0.0, TAU, 32, Color(RED, 0.8), 3.0, true)
+			_vines.draw_circle(c, cone * 0.3, Color(HOT, 0.85), true, -1.0, true)
+		## 箱子上的小燈
+		_vines.draw_circle(Vector2(x + w * 0.5, y + 14.0), 5.0, Color(HOT, 0.4 + 0.6 * p), true, -1.0, true)

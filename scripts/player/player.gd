@@ -466,26 +466,7 @@ func _check_rings() -> void:
 		if ring == null:
 			continue
 		if ring.accepts(_dash_beat):
-			var dt := ring.consume(_dash_beat)
-			var verdict := GameState.judge(dt)
-			_loose_pull(ring.global_position)
-			_hit_feedback(ring.global_position, verdict, Vector2(_dash_dir, 0), Color(0.45, 0.9, 1.0), dt)
-			GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
-			_ring_hit = ring
-			_ring_exit = ring.global_position + Vector2(RING_EXIT * _dash_dir, 0.0)
-			if ring.guide:
-				## 提示環只標拍子，衝完是一般的落下：高度不動
-				_ring_exit.y = global_position.y
-			_look.accent(PlayerLook.DashAccent.RING)
-			GameState.play_sfx("pluck", GameState.next_note() + 12.0)
-			## 衝完之後的空中照下一步校正（衝刺中軌跡固定，不受影響）
-			_aim_next(["R"], _dash_beat)
-			if ring.guide:
-				return
-			_dash_cooldown_timer = 0.0
-			_air_dash = true
-			## 往上輕彈，連續穿環才維持得住高度
-			_ring_pop = true
+			_hit_ring(ring)
 			return
 		elif not _ring_missed:
 			_ring_missed = true
@@ -495,6 +476,30 @@ func _check_rings() -> void:
 			_look.failed()
 			var ring_off_ms: float = BeatPattern.offset(ring.notes, _dash_beat) * Conductor.sec_per_beat * 1000.0
 			GameState.log_timing(ring_off_ms, ring_off_ms, "miss")
+
+
+## 打中衝刺環：評價、出口、補能（穿過去或按下時被吸過去都走這裡）
+func _hit_ring(ring: DashRing) -> void:
+	var dt := ring.consume(_dash_beat)
+	var verdict := GameState.judge(dt)
+	_loose_pull(ring.global_position)
+	_hit_feedback(ring.global_position, verdict, Vector2(_dash_dir, 0), Color(0.45, 0.9, 1.0), dt)
+	GameState.log_timing(dt * 1000.0, dt * 1000.0, verdict)
+	_ring_hit = ring
+	_ring_exit = ring.global_position + Vector2(RING_EXIT * _dash_dir, 0.0)
+	if ring.guide:
+		## 提示環只標拍子，衝完是一般的落下：高度不動
+		_ring_exit.y = global_position.y
+	_look.accent(PlayerLook.DashAccent.RING)
+	GameState.play_sfx("pluck", GameState.next_note() + 12.0)
+	## 衝完之後的空中照下一步校正（衝刺中軌跡固定，不受影響）
+	_aim_next(["R"], _dash_beat)
+	if ring.guide:
+		return
+	_dash_cooldown_timer = 0.0
+	_air_dash = true
+	## 往上輕彈，連續穿環才維持得住高度
+	_ring_pop = true
 
 
 ## 地面、音符、放開長音都是同一條固定拋物線
@@ -562,6 +567,13 @@ func _try_dash(input_x: int, on_floor: bool) -> void:
 		_air_dash = false
 	_look.dashed()
 	_rail_miss_check()
+	## 按的時機對、環就在附近但衝刺線碰不到它：把人吸過去，照樣給評價
+	var near_ring := _ring_in_reach(press)
+	if near_ring != null:
+		_hit_ring(near_ring)
+		if near_ring.guide:
+			## 提示環不改物理：照一般衝刺的距離走完
+			_ring_exit = global_position + Vector2(_dash_dir * dash_speed * dash_time, 0.0)
 
 
 ## 前面（或剛好在身上）有衝刺環或長音橫條
@@ -572,6 +584,21 @@ func _ring_near() -> bool:
 			if d.x >= -RING_NEAR_BEHIND and d.x <= RING_NEAR_AHEAD and absf(d.y) <= RING_NEAR_Y:
 				return true
 	return false
+
+
+## 「可以衝」範圍內、按下時間在判定窗內的衝刺環（最近的那個；沒有回傳 null）
+func _ring_in_reach(beat: float) -> DashRing:
+	var best: DashRing = null
+	var best_d := INF
+	for n in get_tree().get_nodes_in_group("dash_ring"):
+		var ring := n as DashRing
+		if ring == null or not ring.accepts(beat):
+			continue
+		var d := ring.global_position - global_position
+		if d.x * _dash_dir >= -RING_NEAR_BEHIND and d.x * _dash_dir <= RING_NEAR_AHEAD and absf(d.y) <= RING_NEAR_Y and d.length() < best_d:
+			best = ring
+			best_d = d.length()
+	return best
 
 
 ## 吸附範圍內、判定窗內的橫條（沒有回傳 null）

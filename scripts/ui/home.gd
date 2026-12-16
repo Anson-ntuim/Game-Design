@@ -386,9 +386,10 @@ func _select_level(level: int) -> void:
 	GameState.play_sfx("pluck", GameState.next_note(), -6.0)
 
 
-## 這一關（或它的本關）有沒有 B side（沒打開也走得過去看）
+## 這一關（或它的本關）有沒有打開的 B side（本關過了才會長出來）
 func _has_b_side(level: int) -> bool:
-	return LevelData.b_side_index(LevelData.a_side_index(level)) >= 0
+	var b := LevelData.b_side_index(LevelData.a_side_index(level))
+	return b >= 0 and LevelData.is_unlocked(b)
 
 
 ## B side 鍵：叫出這一關的 B side；已經在 B side 上就收起來、回到本關
@@ -396,7 +397,7 @@ func _toggle_b_side() -> void:
 	var cur := _levels[_selected]
 	if LevelData.is_b_side(cur):
 		_select_level(LevelData.a_side_index(cur))
-	elif _levels.has(LevelData.b_side_index(cur)):
+	elif _has_b_side(cur) and _levels.has(LevelData.b_side_index(cur)):
 		_select_level(LevelData.b_side_index(cur))
 		GameState.play_sfx("cue", 0.0, -10.0)
 
@@ -424,8 +425,6 @@ func _toggle_one_life() -> void:
 	if not GameState.life_available(_levels[_selected]):
 		return
 	GameState.one_life = not GameState.one_life
-	_notice = "一命通關：沒有存檔點，倒下就從頭來" if GameState.one_life else "一命通關關掉了"
-	_notice_t = 2.6
 	if GameState.one_life:
 		_mood.beat()
 	else:
@@ -1324,22 +1323,12 @@ func _draw_levels(size: Vector2) -> void:
 	_round(hr, Color(UiKit.NIGHT, 0.88), 16)
 	UiKit.text(_view, Vector2(hr.position.x, hr.position.y + 21), hw, hint, 14, UiKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.5))
 
-	## 地圖左上：選到的這一關在哪一區
-	var area_name := Lang.t(String(AREA_NAMES.get(_map_theme(i), "")))
-	if area_name != "":
-		var af := UiKit.font(0.7)
-		var aw := UiKit.width_of(area_name, 18, af) + 52.0
-		var ar := Rect2(m.position.x + 18, m.position.y + 18, aw, 38)
-		_round(ar, Color(UiKit.NIGHT, 0.88), 19, Color(UiKit.PINK, 0.6), 2)
-		_view.draw_circle(Vector2(ar.position.x + 20, ar.get_center().y), 6.0, UiKit.PINK, true, -1.0, true)
-		UiKit.text(_view, Vector2(ar.position.x + 34, ar.position.y + 26), -1, area_name, 18, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, af)
-
-	## 上方中間：一命通關的提醒（剛切換時是提示，開著時一直在）
-	var msg := _notice if _notice_t > 0.0 else ("一命通關：沒有存檔點，倒下就從頭來" if _dark_now() else "")
-	if msg != "":
-		var a := clampf(minf(_notice_t, 2.6 - _notice_t) / 0.25, 0.0, 1.0) if _notice_t > 0.0 else 1.0
+	## 上方中間：短暫的通知（秘技之類）；一命通關不再跳字
+	if _notice_t > 0.0 and _notice != "":
+		var a := clampf(minf(_notice_t, 2.6 - _notice_t) / 0.25, 0.0, 1.0)
 		var nf := UiKit.font(0.8)
-		var nw := UiKit.width_of(Lang.t(msg), 18, nf) + 48.0
+		var nw := UiKit.width_of(Lang.t(_notice), 18, nf) + 48.0
 		var nr := Rect2((size.x - nw) * 0.5, 30.0 - 10.0 * (1.0 - a), nw, 44.0)
-		_round(nr, Color(Color("FF5A5A") if _dark_now() else UiKit.YELLOW, a), 22)
-		UiKit.text(_view, Vector2(nr.position.x, nr.position.y + 29), nw, msg, 18, Color(UiKit.INK, a), HORIZONTAL_ALIGNMENT_CENTER, nf)
+		_round(nr, Color(UiKit.YELLOW, a), 22)
+		UiKit.text(_view, Vector2(nr.position.x, nr.position.y + 29), nw, _notice, 18, Color(UiKit.INK, a), HORIZONTAL_ALIGNMENT_CENTER, nf)
+
