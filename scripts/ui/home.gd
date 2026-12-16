@@ -154,12 +154,23 @@ func _ready() -> void:
 			GameState.skin_frame(pose, i)
 	GameState.reset_stats()
 	Conductor.set_track(_map_music())
-	Conductor.start()
 	## 有轉場蓋著進來的就不用再淡入
 	if SceneWipe.busy():
 		_fade = 0.0
 	var tw := create_tween()
 	tw.tween_property(self, "_fade", 0.0, 0.6).set_ease(Tween.EASE_OUT)
+	## 第一次開遊戲：先看序章（只有字），看完音樂才淡進來
+	var prologue := Story.pending_prologue()
+	if prologue.is_empty():
+		_start_home()
+	else:
+		Story.open(self, prologue, _start_home)
+
+
+func _start_home() -> void:
+	if not is_inside_tree():
+		return
+	Conductor.start()
 	## 第一次開遊戲：先做聲音延遲校正，接著選畫面品質
 	if not GameState.calibration_done:
 		_open_calibrator()

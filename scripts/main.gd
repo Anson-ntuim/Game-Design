@@ -128,6 +128,17 @@ func _ready() -> void:
 
 	GameState.reset_stats()
 	Conductor.set_track(String(info["music"]))
+	## 第一次進這一關：先看那一章的故事（只有字），看完才開始
+	var chapters := Story.pending(GameState.level_index)
+	if chapters.is_empty():
+		_begin_level()
+	else:
+		Story.open(self, chapters, _begin_level)
+
+
+func _begin_level() -> void:
+	if not is_inside_tree():
+		return
 	Conductor.start()
 	_resume_saved()
 
@@ -831,7 +842,8 @@ func _add_takeoff_marks() -> void:
 				continue
 			var x := float(plan[k]["x"])
 			var top := _built.ground_top(x - 24.0, x)
-			if is_nan(top):
+			## 站在會消失的平台上起跳就不畫起跳記號
+			if is_nan(top) or _built.top_is_platform(x - 24.0, x):
 				continue
 			var mark := TakeoffMark.new()
 			mark.player = player

@@ -118,6 +118,14 @@ var combo_fx: bool = true
 
 ## 說過「連擊特效可以關」了沒（自己去設定切過也算知道）
 var combo_hint_seen: bool = false
+## 劇情看過哪幾章（prologue、1～5、ending）：每章只在第一次出現
+var story_seen: Array = []
+
+
+func mark_story_seen(id: String) -> void:
+	if not story_seen.has(id):
+		story_seen.append(id)
+		_save()
 
 
 func mark_combo_hint_seen() -> void:
@@ -815,6 +823,7 @@ func _save() -> void:
 	cfg.set_value("settings", "loose_judge", loose_judge)
 	cfg.set_value("settings", "combo_fx", combo_fx)
 	cfg.set_value("settings", "combo_hint_seen", combo_hint_seen)
+	cfg.set_value("settings", "story_seen", story_seen)
 	cfg.set_value("settings", "all_open", all_open)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
@@ -878,6 +887,7 @@ func _load_records() -> void:
 	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
 	combo_fx = bool(cfg.get_value("settings", "combo_fx", true))
 	combo_hint_seen = bool(cfg.get_value("settings", "combo_hint_seen", false))
+	story_seen = Array(cfg.get_value("settings", "story_seen", []))
 	all_open = bool(cfg.get_value("settings", "all_open", false))
 	assist = bool(cfg.get_value("settings", "assist", false))
 	takeoff_hint = bool(cfg.get_value("settings", "takeoff_hint", true))

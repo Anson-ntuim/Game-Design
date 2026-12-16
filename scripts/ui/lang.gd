@@ -146,7 +146,7 @@ const EN := {
 	# 聲音校正（手機）
 	"聽到「咚」，就點一下": "Tap with every drum", "跟著音樂的鼓聲點，就像在玩關卡": "Tap with the drum in the music, like playing a level",
 	"點畫面哪裡都可以": "You can tap anywhere", "戴耳機或用喇叭，就用等一下要玩的那個": "Use the headphones or speaker you will play with",
-	"跳過": "Skip", "先聽，還不要點": "Just listen, don't tap yet", "數完 4 下就跟著一起點": "Join in after 4 drum hits",
+	"跳過": "Skip", "Esc　跳過": "Esc  Skip", "Enter　繼續": "Enter  Continue", "先聽，還不要點": "Just listen, don't tap yet", "數完 4 下就跟著一起點": "Join in after 4 drum hits",
 	"跟「咚」一起點": "Tap with the drum", "閉上眼睛會更準": "Closing your eyes helps", "快好了，繼續點": "Almost done, keep tapping",
 	"沒有對到幾下": "Not enough hits", "把聲音開大一點，再試一次": "Turn the sound up and try again",
 	"球碰到鼓，剛好「咚」嗎？": "Does the drum sound as the ball lands?", "剛好就按完成。沒對上就按下面調整": "If yes, tap Done. If not, adjust below",

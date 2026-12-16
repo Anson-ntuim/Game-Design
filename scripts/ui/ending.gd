@@ -121,7 +121,12 @@ func _ready() -> void:
 
 	GameState.break_combo()
 	Conductor.set_track(MUSIC)
-	Conductor.start()
+	## 第一次看結尾：先看故事的結局（只有字），看完才開始打鼓
+	var chapters := Story.pending_ending()
+	if chapters.is_empty():
+		Conductor.start()
+	else:
+		Story.open(self, chapters, func() -> void: Conductor.start())
 
 
 func _build_dog() -> void:

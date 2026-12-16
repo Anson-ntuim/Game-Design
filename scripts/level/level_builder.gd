@@ -202,6 +202,22 @@ func _standable(c: String) -> bool:
 
 
 ## x0～x1 之間最高的地面頂端（起跳點記號用）；沒有地面回傳 NAN
+## x0～x1 這段最上面站得住的格子是不是會消失的平台（照拍子出現、消失的那種）
+func top_is_platform(x0: float, x1: float) -> bool:
+	var best_row := -1
+	var on_platform := false
+	for col in range(maxi(0, int(x0 / TILE)), int(x1 / TILE) + 1):
+		for row in _grid.size():
+			if col < _grid[row].length() and _standable(_grid[row][col]) \
+					and (row == 0 or col >= _grid[row - 1].length() or not _standable(_grid[row - 1][col])):
+				if best_row < 0 or row < best_row:
+					best_row = row
+					var c := _grid[row][col]
+					on_platform = String((_patterns.get(c, {}) as Dictionary).get("kind", "")) == "platform"
+				break
+	return on_platform
+
+
 func ground_top(x0: float, x1: float) -> float:
 	var best := NAN
 	for col in range(maxi(0, int(x0 / TILE)), int(x1 / TILE) + 1):
