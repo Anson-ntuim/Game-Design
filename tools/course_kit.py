@@ -169,6 +169,9 @@ def contacts_on(sim, top, x_from):
 
 ## 起跳點離地板右緣至少這麼遠（px，約 1.75 格）：稍微晚按也還踩在地板上，不會一晚就掉進坑
 TAKEOFF_MARGIN = 70.0
+## 高空音符左下方的地板至少離音符中心這麼遠（px；campaign.check_orb_clearance 用同一個數：0.3 格）
+HIGH_ORB_CLEAR = 13.0
+_DEBUG_TAKEOFF = False
 
 
 def takeoff_col(x_takeoff, c1, top, nxt_c0, objs):
@@ -185,7 +188,8 @@ def takeoff_col(x_takeoff, c1, top, nxt_c0, objs):
         high = top * TILE - oy >= 2 * TILE
         if high and not is_orb:
             continue
-        clear = 21 if high else 61
+        ## 高空的音符（離地板兩格以上）：地板左緣只要離它 HIGH_ORB_CLEAR，起跳點才留得出空檔（太近一格就切掉，起跳點會貼在邊緣）
+        clear = HIGH_ORB_CLEAR if high else 61
         want = min(want, int((ox - clear) // TILE) - 1)
     return max(c1, want)
 
@@ -284,7 +288,22 @@ def _extend_takeoffs(islands, sim, course, script, final_top=16):
         for k, isl in enumerate(islands[:-1]):
             c1 = isl[1]
             want = takeoff_col(x_at(sim, isl[4]), c1, isl[5], islands[k + 1][0], objs)
+            ## 被下一塊地板擋住（兩塊之間要留兩格坑）：下一塊的左緣比落點多鋪了一格的話往右收一格，坑也放寬成一格，
+            ## 讓起跳點離邊緣有點空檔（下面照樣試跑：標準節奏要過、不能多出取巧的過法，不行就縮回）
+            nxt = islands[k + 1]
+            shifted = False
+            free = takeoff_col(x_at(sim, isl[4]), c1, isl[5], None, objs)
+            if _DEBUG_TAKEOFF:
+                print("   takeoff", k, "c1", c1, "want", want, "free", free, "nxt", nxt[0], "land", round(nxt[3]), "x", round(x_at(sim, isl[4])))
+            if k + 1 < len(islands) - 1 and free > want and x_at(sim, isl[4]) + 40 > (want + 1) * TILE:
+                ## 落地點前面還要留至少 34 px（提早落地也踩得到）
+                if (nxt[0] + 1) * TILE <= nxt[3] - 34:
+                    nxt[0] += 1
+                    shifted = True
+                want = min(free, takeoff_col(x_at(sim, isl[4]), c1, isl[5], nxt[0] + 1, objs))
             if want <= c1:
+                if shifted:
+                    nxt[0] -= 1
                 continue
             lo, hi = isl[4] - 1.0, islands[k + 1][2] + 1.5
             base = cheats(lo, hi)
@@ -295,6 +314,9 @@ def _extend_takeoffs(islands, sim, course, script, final_top=16):
                     break
             else:
                 isl[1] = c1
+                if shifted:
+                    nxt[0] -= 1
+                    course.solids = rects()
     finally:
         course.solids, course.goal = saved_solids, saved_goal
 

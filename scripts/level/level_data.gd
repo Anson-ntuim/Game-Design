@@ -31,7 +31,7 @@ const LEVELS: Array[Dictionary] = [
 		"music": "res://assets/music/story/level01_crush.wav",
 		"patterns": Campaign10Data.PATTERNS, "chunks": Campaign10Data.CHUNKS,
 		"background_profile": "sakura_park"},
-	## 第二關：大音符、小音符、盪鞦韆，後半是 4 拍微循環變化的長串跑酷；配樂用原本的節拍
+	## 第二關：大音符、小音符、盪鞦韆，後半照主旋律（Am F C G）排長串跑酷；每段釘在配樂相配的小節（見 tools/campaign.py level11）
 	{"name": "全場都在唱，只有你在笑",
 		"code": "2",
 		"music": "res://assets/music/beat_loop.wav",

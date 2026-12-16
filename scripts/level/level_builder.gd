@@ -25,13 +25,13 @@ var _patterns: Dictionary = {}
 func build(host: Node2D, level: int) -> void:
 	_host = host
 	var data := LevelData.build(level)
-	var grid: Array[String] = data["grid"]
+	var grid: Array[String] = _extend_past_goal(data["grid"].duplicate(), int(data["width"]))
 	_grid = grid
 	_patterns = data["patterns"]
 	hints = data["hints"]
 	plans = data["plans"]
 	path = data["path"]
-	size = Vector2(data["width"], data["height"]) * TILE
+	size = Vector2(grid[0].length() if not grid.is_empty() else data["width"], data["height"]) * TILE
 	_add_notices(data["demos"])
 	for s: Dictionary in data["swings"]:
 		var sw := SwingRope.new()
@@ -56,6 +56,33 @@ func build(host: Node2D, level: int) -> void:
 	TerrainBuilder.build(host, level, grid, size)
 	_add_tiles(grid, data["patterns"])
 	_find_section_spawns(grid)
+
+
+## 終點後面的陸地一路接到畫面外：終點那一格正下方是地形的每一列，往右延伸 GOAL_LAND 格（只填空白的格子）。
+## 只影響過關之後才看得到的地方，前面的關卡完全不變
+const GOAL_LAND := 40
+
+
+static func _extend_past_goal(grid: Array[String], width: int) -> Array[String]:
+	var gy := -1
+	var gx := -1
+	for y in grid.size():
+		gx = grid[y].find("G")
+		if gx >= 0:
+			gy = y
+			break
+	if gy < 0:
+		return grid
+	var w := width + GOAL_LAND
+	for y in grid.size():
+		var line := grid[y].rpad(w)
+		if y > gy and gx < line.length() and (line[gx] == "#" or line[gx] == "%"):
+			var fill := line[gx]
+			for x in range(gx, w):
+				if line[x] == " ":
+					line[x] = fill
+		grid[y] = line
+	return grid
 
 
 ## 地圖上用字元標的東西：起點、重生點、終點、節拍平台、節奏型地形

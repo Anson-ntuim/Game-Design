@@ -59,6 +59,8 @@ const RING_NEAR_BEHIND := 40.0
 const RING_NEAR_AHEAD := 110.0
 const RING_NEAR_Y := 70.0
 var control_locked: bool = false
+## 過關謝幕時終點指定的動作幀（空字串 = 照平常）
+var pose_override: String = ""
 var checkpoint_position: Vector2
 var kill_y: float = 100000.0
 
@@ -356,7 +358,7 @@ func end_ride(launch: Vector2) -> void:
 	_jump_buffer = 0.0
 	_coyote = 0.0
 	was_on_floor = false
-	_look.thrown(launch.y < -1.0)
+	_look.thrown(launch.y < -1.0, swung)
 	_bumped = false
 	_fix_beat = INF
 	if swung:

@@ -42,6 +42,9 @@ var _fall_flip_armed := false
 var _fall_flip_time := -1.0
 var _fall_flip_len := 0.25
 var _hurt_timer: float = 0.0
+## 繩子準時放手後這麼久用放手的姿勢（造型有 swing_release 才用）
+var _release_timer: float = 0.0
+const RELEASE_POSE_TIME := 0.4
 var _stop_timer: float = 0.0
 var _start_timer: float = 0.0
 var _was_running: bool = false
@@ -60,6 +63,8 @@ func _init(player: Player) -> void:
 ## 每個物理步開頭：各種短動作倒數
 func tick(delta: float) -> void:
 	_dash_accent_left = maxf(0.0, _dash_accent_left - delta)
+	_release_timer = maxf(0.0, _release_timer - delta)
+	_grab_timer = maxf(0.0, _grab_timer - delta)
 	_wing_timer = maxf(0.0, _wing_timer - delta)
 	_fail_puff = maxf(0.0, _fail_puff - delta)
 	## 在地上跑的時候每一拍踩一下（壓扁再彈回），腳步跟著拍子
@@ -113,16 +118,62 @@ func failed(sec: float = FAIL_PUFF_TIME) -> void:
 	_fail_puff = sec
 
 
+## 盪繩子時角色的圖往畫面上的繩子末端偏一點（繩子長度不變）；放手後很快收回來
+var _rope_off := Vector2.ZERO
+const ROPE_OFF_BACK := 0.15
+
+
+func _rope_offset(delta: float) -> void:
+	var sw := _swing()
+	if sw != null:
+		_rope_off = sw.visual_offset(Conductor.visual_beat()) * (1.0 - sw.grab_left())
+	else:
+		_rope_off = _rope_off.move_toward(Vector2.ZERO, delta * 30.0 / ROPE_OFF_BACK)
+
+
 func grabbed() -> void:
+	_grab_timer = GRAB_POSE_TIME
 	_dash_accent_left = 0.0
 	_trail.clear()
-	set_squash(Vector2(1.2, 0.85))
+	set_squash(Vector2(0.9, 1.12))
 
 
-func thrown(up: bool) -> void:
+func thrown(up: bool, from_swing: bool = false) -> void:
 	if up:
 		set_squash(Vector2(0.8, 1.25))
 	arm_fall_flip(false)
+	_release_timer = RELEASE_POSE_TIME if up and from_swing else 0.0
+
+
+# ---------------------------------------------------------------- 盪繩子
+## 雙手抓著繩子下的握把吊著擺：swing_0～7 是一輪鐘擺（0 = 往前盪到最高，2 = 往後經過最低點，4 = 往後最高，6 = 往前經過最低點），
+## 跟著擺盪的位置一格一格換；剛抓到用 swing_grab，準時放手飛出去用 swing_release。
+## 幀裡的拳頭在腳底錨點正上方 SwingRope.HAND_UP，身體整個跟著繩子轉（繞腳底轉，拳頭剛好落在繩子上）
+const GRAB_POSE_TIME := 0.15
+var _grab_timer: float = 0.0
+
+
+func _swing() -> SwingRope:
+	return p.ride as SwingRope
+
+
+func _has_swing_frames() -> bool:
+	return GameState.skin_frame("swing_0") != null and GameState.skin_frame("swing_7") != null
+
+
+func _swing_pose(sw: SwingRope) -> String:
+	if not _has_swing_frames():
+		return "apex_0"
+	if _grab_timer > 0.0 and GameState.skin_frame("swing_grab") != null:
+		return "swing_grab"
+	var u := fposmod((Conductor.visual_beat() - sw.offset) / sw.period, 1.0)
+	return "swing_%d" % (roundi(u * 8.0) % 8)
+
+
+func _swing_tilt(sw: SwingRope) -> float:
+	var d := sw.rope_dir(Conductor.visual_beat())
+	## 剛抓住：從抓住前的角度（0）慢慢轉到繩子的角度，不會一下子甩過去
+	return -atan2(d.x, d.y) * (1.0 - sw.grab_left())
 
 
 func landed() -> void:
@@ -199,6 +250,7 @@ func add_trail() -> void:
 
 
 func refresh(delta: float) -> void:
+	_rope_offset(delta)
 	_tick_fall_flip(delta)
 	var anim := GameState.anim_amount()
 	if anim < 0.2:
@@ -239,6 +291,9 @@ func refresh(delta: float) -> void:
 			key += "|accent%d" % ceili(_dash_accent_left * 30.0)
 	if _fall_flip_time >= 0.0:
 		key += "|back%.4f" % _fall_flip_time
+	if _swing() != null:
+		key += "|swing%.3f|%s" % [_swing_tilt(_swing()), _swing_pose(_swing())]
+	key += "|ro%.1f,%.1f" % [_rope_off.x, _rope_off.y]
 	if frames <= 1 and anim < 0.25 and key == _draw_key \
 			and _squash.distance_squared_to(Vector2.ONE) < 0.0004 \
 			and _trail.is_empty() and _wing_timer <= 0.0 and _fail_puff <= 0.0:
@@ -250,7 +305,7 @@ func refresh(delta: float) -> void:
 func _draw() -> void:
 	var animated := GameState.skin_frame("idle_0") != null
 	var anim := GameState.anim_amount()
-	var feet := Vector2(0, Player.BODY_SIZE.y * 0.5)
+	var feet := Vector2(0, Player.BODY_SIZE.y * 0.5) + _rope_off
 	for i in _trail.size():
 		var at := to_local(_trail[i])
 		var a := float(i + 1) / float(_trail.size() + 1) * 0.4
@@ -287,7 +342,11 @@ func _draw() -> void:
 					s *= Vector2(1.0 + 0.25 * weight, 1.0 - 0.16 * weight)
 				else:
 					feet.y -= (Player.BODY_SIZE.y * 0.5 - 3.0) * weight * p.rail_snap
-		if _fall_flip_time >= 0.0:
+		if _swing() != null:
+			## 繞著腳底（繩子末端）轉，拳頭剛好在繩子上的握把
+			tilt = _swing_tilt(_swing()) if _has_swing_frames() else 0.0
+			s = Vector2.ONE
+		elif _fall_flip_time >= 0.0:
 			## 往前翻（面向右時順時針）
 			tilt = TAU * smoothstep(0.0, 1.0, clampf(_fall_flip_time / _fall_flip_len, 0.0, 1.0)) * dir
 			# 讓腳底繞身體中心旋轉，碰撞盒仍沿原本的跳躍路線移動。
@@ -332,8 +391,14 @@ func _has_air_tricks() -> bool:
 func _pose() -> String:
 	if _hurt_timer > 0.0:
 		return "hurt_0"
+	if p.pose_override != "":
+		return p.pose_override
+	if _swing() != null:
+		return _swing_pose(_swing())
 	if p.ride != null:
 		return p.ride_pose
+	if _release_timer > 0.0 and GameState.skin_frame("swing_release") != null:
+		return "swing_release"
 	var hold_pose := _rail_hold_pose()
 	if hold_pose != "" and not p.control_locked:
 		if is_instance_valid(p.rail):

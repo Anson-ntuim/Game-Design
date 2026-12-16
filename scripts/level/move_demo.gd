@@ -475,8 +475,7 @@ func _draw_actor(ci: CanvasItem) -> void:
 	## 一輪頭尾淡入淡出（從右邊瞬移回左邊不突兀）
 	var alpha := clampf(minf(t / 0.2, (CYCLE - t) / 0.2), 0.0, 1.0)
 	if kind == "swing":
-		## 鞦韆：和遊戲裡的 SwingRope 同樣畫法（擺盪軌跡、錨點、兩條繩子、手繪座椅），整組縮小 SCALE 倍
-		var ang := deg_to_rad(SWING_AMP * cos(TAU * (t - SWING_RELEASE) / 4.0))
+		## 鞦韆：和遊戲裡的 SwingRope 同樣畫法（擺盪軌跡、掛點、繩子和握把），整組縮小 SCALE 倍
 		var seat := _swing_seat(t)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * SCALE)
 		var arc_pts := PackedVector2Array()
@@ -486,14 +485,7 @@ func _draw_actor(ci: CanvasItem) -> void:
 		ci.draw_polyline(arc_pts, Color(1, 1, 1, 0.12 * alpha), 2.0, true)
 		ci.draw_circle(SWING_ANCHOR, 7.0, Color(0.25, 0.2, 0.3, alpha))
 		ci.draw_circle(SWING_ANCHOR, 3.5, Color(SwingRope.ROPE, alpha))
-		var side := Vector2(cos(ang), -sin(ang)) * SwingRope.SEAT_HALF
-		ci.draw_line(SWING_ANCHOR, seat - side, Color(SwingRope.ROPE, alpha), 2.5, true)
-		ci.draw_line(SWING_ANCHOR, seat + side, Color(SwingRope.ROPE, alpha), 2.5, true)
-		var tex: Texture2D = SwingRope.SEAT_TEX
-		var sw := SwingRope.SEAT_HALF * 2.0 + 10.0
-		var sh := sw * float(tex.get_height()) / float(tex.get_width())
-		ci.draw_set_transform(seat * SCALE, -ang, Vector2.ONE * SCALE)
-		ci.draw_texture_rect(tex, Rect2(-sw * 0.5, -sh * 0.55, sw, sh), false, Color(1, 1, 1, alpha))
+		SwingRope.draw_rope(ci, SWING_ANCHOR, seat, alpha, Transform2D.IDENTITY.scaled(Vector2.ONE * SCALE))
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if bool(pose["dash"]):
 		for k in 4:

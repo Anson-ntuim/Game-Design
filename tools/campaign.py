@@ -676,10 +676,19 @@ def level10(pat):
     ], hops=False)
 
 
+## 第二關配「原本節拍」（120 BPM、16 小節一輪，以 assets/music/beat_loop.wav 量出的起音為準）：
+##   第 1～4 小節 前奏：只有大鼓和反拍和弦（每小節第 1½、2、2½、3½ 拍）
+##   第 5～8 小節 主旋律（Am F C G）       第 9～12 小節 琶音（第 ½、1、2½、3 拍一組）
+##   第 13～16 小節 主旋律高八度＋重拍（整首最熱鬧）
+## 主旋律每小節的起音（拍）：Am 0 1 1½ 2½ 3 3½｜F 0 1 2 2½ 3｜C 0 ½ 1 2 2½ 3｜G 0 1 1½ 2½ 3 3½
+## 每段用 _at 釘在整首第幾拍（和第一關一樣：關卡第 0 段連招第 0 拍 = 整首第 8 拍），所有按鍵都落在大鼓或旋律／和弦的起音上。
+L2_SONG0 = 8
+
+
 def level11(pat):
     """第二關（配「原本節拍」）：大音符 → 小音符 → 盪鞦韆，教完先做幾個簡單串接，
-    後半是長串跑酷，照作者在律動輸入頁（tools/groove_pad.html）打的跳點：每小節第 1、2½、3½ 拍。
-    以跳為主，難度和最後的鞦韆差不多；衝刺只在最長那段的結尾出現一次。"""
+    後半是照主旋律排的長串跑酷（Am「跳・跳・音符」、F「跳・音符・音符・小音符」、C「跳・連三顆」、G 最後補一下衝刺）。
+    段落放在音樂相配的小節：教學在前奏和旋律的空檔，鞦韆在琶音段，最長的一串在副歌。難度和舊版差不多。"""
     k = "new_"
     t = lambda key, title, body: tut(k + key, title, body)
 
@@ -688,64 +697,73 @@ def level11(pat):
             ch["demos"] = [[0, 0, demo]]
         return ch
 
-    ## 範本（輸入的第 2、3 小節）：第 1 拍跳 → 第 2½ 拍跳 → 第 3½ 拍踩音符，落地接下一小節
-    def groove(b):
+    def at(song_beat, ch):
+        ch["_at"] = float(song_beat - L2_SONG0)
+        return ch
+
+    ## 主旋律四個和弦各一小節（b = 小節頭）
+    def am(b):   ## 跳・跳・音符（0、1½、2½）
         return [J(b), J(b + 1.5), O(b + 2.5)]
 
-    ## 變化一（第 6 小節）：中間那一下晚半拍，第 1、3、3½ 拍
-    def groove_late(b):
-        return [J(b), J(b + 2), O(b + 2.5)]
+    def f(b, small=False):   ## 跳・音符・音符（0、1、2）；進階再補第 2½ 拍小音符、第 3 拍音符（落地就是下一小節頭，只能放在段落最後）
+        return [J(b), O(b + 1), O(b + 2)] + ([OL(b + 2.5), O(b + 3)] if small else [])
 
-    ## 變化二（第 4、5 小節）：多一下第 1½ 拍，整小節在空中踩音符
-    def groove_extra(b):
-        return [J(b), O(b + 0.5), O(b + 1.5), O(b + 2.5)]
+    def c(b):    ## 跳・連三顆（0、½、1、2）
+        return [J(b), O(b + 0.5), O(b + 1), O(b + 2)]
 
-    ## 變化三：範本最後補上第 4 拍的衝刺
-    def groove_dash(b):
-        return groove(b) + [R(b + 3)]
+    def g(b):    ## 同 Am，最後第 3 拍衝刺
+        return am(b) + [R(b + 3)]
 
     import course_kit
     course_kit.BIG_ORB_MUST_MATTER = True
     try:
-        return _level11_chunks(pat, t, teach, groove, groove_late, groove_extra, groove_dash)
+        return seamless(pat, [
+            intro("第二關・大小音符與鞦韆\n音符有大有小：大的跳很高、小的跳很矮；還有會跟著拍子擺的鞦韆"),
+            ## 第 3 小節（前奏）：反拍和弦 ½、1½、3½；大音符兩拍才落回來，剛好接到 3½
+            at(8, teach(far_landing(sec(pat, "大音符", [J(0), O(0.5), OH(1.5), O(3.5)],
+                    t("orb_high", "大音符", "大顆的音符：踩下去跳得比較高"), **FO)), "orb_high")),
+            bench(),
+            ## 第 5 小節（主旋律 Am）：0、1、1½、2½、3
+            at(16, teach(far_landing(sec(pat, "小音符", [J(0), O(1), O(1.5), OL(2.5), O(3)],
+                    t("orb_low", "小音符", "小顆的音符：踩下去跳得比較矮"), **FO)), "orb_low")),
+            bench(),
+            ## 第 7～8 小節（主旋律 C G）：第 2 拍跳上鞦韆、第 8 小節頭放手
+            at(24, teach(swing(pat, t("swing", "盪鞦韆", "GO 後一拍按空白鍵跳上鞦韆，會自動抓住。盪到最前面最高、光圈縮到握把那一拍再按空白鍵放手")), "swing")),
+            bench(),
+            ## 第 9 小節（琶音 ½、1 … 3）
+            at(32, far_landing(sec(pat, "大小音符", [J(0), O(0.5), OH(1), O(3)], "大小音符", **FO))),
+            bench(),
+            ## 第 11 小節（琶音 0、½、1、2½、3）：踩兩顆落地，再從地上跳一下接第 3 拍
+            at(40, far_landing(sec(pat, "琶音", [J(0), O(0.5), O(1), J(2.5), O(3)], "琶音", **FO))),
+            bench(),
+            ## 第 13～14 小節（副歌 Am F）
+            at(48, far_landing(sec(pat, "副歌・8 拍", am(0) + f(4), "副歌・8 拍", **FO))),
+            bench(),
+            ## 第 16 小節跳上鞦韆，第二輪第 1 小節頭放手、踩兩顆
+            at(60, swing(pat, "鞦韆接音符", after=[("O", 1), ("O", 2)])),
+            bench(),
+            ## 第二輪第 3～4 小節（前奏）：跳點落在大鼓和反拍和弦上
+            at(72, far_landing(sec(pat, "前奏・8 拍", am(0) + f(4, True), "前奏・8 拍", **FO))),
+            bench(),
+            ## 第 6 小節（主旋律 F）：第 1、1½、2½ 拍踩音符跳上鞦韆，盪過去
+            at(84, chain_swing(pat, "音符接鞦韆", [("O", 0.5), ("O", 1.5)], [("O", 1), ("OH", 2), ("O", 4)])),
+            bench(),
+            ## 第 10～11 小節（琶音）：½、1、3 … 4½、5、7，兩顆大音符
+            at(100, far_landing(sec(pat, "琶音 II", [J(0), O(0.5), OH(1), O(3), O(4), OH(5), O(7)], "琶音 II", **FO))),
+            bench(),
+            ## 第 13～16 小節（副歌高八度）：Am F C G 一路照旋律踩，最後衝刺（F 不加小音符：落地要留半拍給下一小節的起跳）
+            at(112, far_landing(sec(pat, "副歌・16 拍", am(0) + f(4) + c(8) + g(12), "副歌・16 拍", **FO))),
+            bench(),
+            ## 第三輪第 2～4 小節（前奏）：喘口氣
+            at(132, swing(pat, "鞦韆換氣", after=[("O", 1), ("O", 2)])),
+            bench(),
+            ## 第 5～8 小節（主旋律）：第 1、1½、2½、3 拍踩音符接鞦韆，盪出去衝向終點
+            at(144, chain_swing(pat, "最後的鞦韆", [("O", 0.5), ("OL", 1.5), ("O", 2)], [("O", 1), ("OH", 2), ("O", 4)])),
+            bench(),
+            goal("終點"),
+        ], hops=False)
     finally:
         course_kit.BIG_ORB_MUST_MATTER = False
-
-
-def _level11_chunks(pat, t, teach, groove, groove_late, groove_extra, groove_dash):
-    return seamless(pat, [
-        intro("第二關・大小音符與鞦韆\n音符有大有小：大的跳很高、小的跳很矮；還有會跟著拍子擺的鞦韆"),
-        teach(far_landing(sec(pat, "大音符", [J(0), OH(1), O(3)],
-                t("orb_high", "大音符", "大顆的音符：踩下去跳得比較高"), **FO)), "orb_high"),
-        bench(),
-        teach(far_landing(sec(pat, "小音符", [J(0), O(0.5), OL(1.5), OL(2), O(2.5)],
-                t("orb_low", "小音符", "小顆的音符：踩下去跳得比較矮"), **FO)), "orb_low"),
-        bench(),
-        teach(swing(pat, t("swing", "盪鞦韆", "GO 後一拍按空白鍵跳上鞦韆，會自動抓住。盪到最前面最高、光圈縮到座椅那一拍再按空白鍵放手")), "swing"),
-        bench(),
-        far_landing(sec(pat, "大小音符", [J(0), O(0.5), OH(1.5), O(3.5), OL(4.5), O(5)], "大小音符", **FO)),
-        bench(),
-        swing(pat, "鞦韆接音符", after=[("O", 1), ("O", 2)]),
-        bench(),
-        chain_swing(pat, "音符接鞦韆", [("O", 0.5), ("O", 1.5)], [("O", 1), ("OH", 2), ("O", 4)]),
-        bench(),
-        ## 長串跑酷：照輸入的跳點，先熟悉範本，之後每段只加一種變化
-        far_landing(sec(pat, "律動・8 拍", groove(0) + groove(4), "律動・8 拍", **FO)),
-        bench(),
-        far_landing(sec(pat, "律動・12 拍", groove(0) + groove_late(4) + groove(8), "律動・12 拍",
-                floor=[("pit", 0, 1), ("melody", 0, 1), ("pit", 0, 1), ("melody", 0, 1), ("pit", 0, 1)], **FO)),
-        bench(),
-        swing(pat, "鞦韆換氣", after=[("O", 1), ("O", 2)]),
-        bench(),
-        far_landing(sec(pat, "律動・12 拍 II", groove(0) + groove_extra(4) + groove(8), "律動・12 拍 II",
-                floor=[("pit", 0, 1), ("melody", 0, 1), ("row", 0, 1), ("pit", 0, 1)], **FO)),
-        bench(),
-        far_landing(sec(pat, "律動・16 拍", groove(0) + groove_extra(4) + groove_late(8) + groove_dash(12), "律動・16 拍", **FO)),
-        bench(),
-        chain_swing(pat, "最後的鞦韆", [("O", 0.5), ("OL", 1.5), ("O", 2)], [("O", 1), ("OH", 2), ("O", 4)]),
-        bench(),
-        goal("終點"),
-    ], hops=False)
 
 
 def level12(pat):
@@ -1069,7 +1087,7 @@ def level18(pat):
 
 LEVELS = {
     10: (level10, "Campaign10Data", "第一關・音符教學（配樂 01 暗戀）：跳、一顆音符、每小節一顆、連兩顆、連三顆、反拍音符，中間各一次消失的地板、紅色尖刺、藍色衝刺環，最後合奏和副歌長串；段落照旋律排在指定小節。"),
-    11: (level11, "Campaign11Data", "第二關（配樂 原本節拍）：大音符、小音符、盪鞦韆，簡單串接後照作者輸入的跳點（第 1、2½、3½ 拍）做長串跑酷，夾消失平台和尖刺地板。"),
+    11: (level11, "Campaign11Data", "第二關（配樂 原本節拍）：大音符、小音符、盪鞦韆，簡單串接後照主旋律（Am F C G）做長串跑酷；每段釘在配樂相配的小節，按鍵都在大鼓或旋律起音上。"),
     12: (level12, "Campaign12Data", "第二關 B side（配樂 原本節拍）：作者輸入的 groove 困難版，第 2、4 拍衝刺，加黃藍地板、鞦韆接力。"),
     13: (level13, "Campaign13Data", "第三關（配樂 06 疏遠）：長音橫條（按住衝刺、放開起跳），接音符、衝刺環、鞦韆；拍點照作者打的 groove。"),
     14: (level14, "Campaign14Data", "第三關 B side（配樂 06 疏遠）：同一個 groove 最密的小節，長音連著長音，加小音符。"),
@@ -1099,7 +1117,7 @@ def check_orb_clearance(chunks):
                     gap = max(col - x, x - (col + 1), 0.0)
                     ## 剛起跳的那塊地板在左下方遠處（低兩格以上）不算：人是從那裡跳過來的
                     behind = col + 1 <= x and r - y >= 2.0
-                    if gap < (0.5 if behind else ORB_CLEAR):
+                    if gap < (0.3 if behind else ORB_CLEAR):
                         bad.append((c["hint"].split("\n")[0], x, y, "地板在第", col, "格"))
                         break
                 else:

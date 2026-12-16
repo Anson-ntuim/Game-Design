@@ -1010,12 +1010,14 @@ func _draw_platter(size: Vector2) -> void:
 
 ## 換角色：舊的往一邊跳走、越跳越小，新的從另一邊跳進來，落地時壓扁彈一下、噴出一圈音符
 func _draw_swap(sc: Vector2, u: float) -> void:
+	## 按哪一邊的箭頭，舊角色就往那一邊跳走、新角色從另一邊進來
+	var dir := -_swap_dir
 	var out := clampf(u / 0.46, 0.0, 1.0)
 	if out < 1.0:
-		var x := -_swap_dir * 215.0 * out * out
+		var x := -dir * 215.0 * out * out
 		var k := lerpf(BODY, 2.2, out * out)
 		var feet := sc + Vector2(x, -150.0 * sin(PI * minf(1.0, out * 0.62)) - 40.0 * out)
-		PlayerLook.draw_skin(_view, _swap_from, feet, Vector2(-_swap_dir * k, k), -_swap_dir * 0.35 * out,
+		PlayerLook.draw_skin(_view, _swap_from, feet, Vector2(-dir * k, k), -dir * 0.35 * out,
 			Color(1, 1, 1, 1.0 - smoothstep(0.6, 1.0, out)), "jump_0")
 	var into := clampf((u - 0.14) / (SWAP_LAND - 0.14), 0.0, 1.0)
 	if into <= 0.0:
@@ -1024,8 +1026,8 @@ func _draw_swap(sc: Vector2, u: float) -> void:
 	if land <= 0.0:
 		var e := 1.0 - (1.0 - into) * (1.0 - into)
 		var k := lerpf(2.2, BODY, e)
-		var feet := sc + Vector2(_swap_dir * 215.0 * (1.0 - e), -120.0 * (1.0 - into) - 62.0 * sin(PI * into))
-		PlayerLook.draw_skin(_view, GameState.skin, feet, Vector2(-_swap_dir * k, k), _swap_dir * 0.30 * (1.0 - into),
+		var feet := sc + Vector2(dir * 215.0 * (1.0 - e), -120.0 * (1.0 - into) - 62.0 * sin(PI * into))
+		PlayerLook.draw_skin(_view, GameState.skin, feet, Vector2(-dir * k, k), dir * 0.30 * (1.0 - into),
 			Color(1, 1, 1, smoothstep(0.0, 0.3, into)), "jump_0")
 		return
 	## 落地：先扁、再拉長一點、最後站好
@@ -1331,4 +1333,3 @@ func _draw_levels(size: Vector2) -> void:
 		var nr := Rect2((size.x - nw) * 0.5, 30.0 - 10.0 * (1.0 - a), nw, 44.0)
 		_round(nr, Color(UiKit.YELLOW, a), 22)
 		UiKit.text(_view, Vector2(nr.position.x, nr.position.y + 29), nw, _notice, 18, Color(UiKit.INK, a), HORIZONTAL_ALIGNMENT_CENTER, nf)
-

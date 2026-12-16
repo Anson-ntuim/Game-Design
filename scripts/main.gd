@@ -19,6 +19,8 @@ var _checkpoints: Array[Checkpoint] = []
 var _sync: SectionSync = null
 var _level_time: float = 0.0
 var _completed: bool = false
+## 過關後正在點唱機上謝幕的終點
+var _finish_goal: Goal = null
 var _combo_fx: ComboFx
 var _shake: float = 0.0
 var _look_x: float = 0.0
@@ -187,6 +189,12 @@ func _update_camera(delta: float) -> void:
 	## 手機拉近後角色站偏左一點，前面看得比較遠
 	var ahead := view.x * 0.09 if TouchControls.wanted() else 0.0
 	var tx := clampf(player_pos.x + _look_x + ahead, view.x * 0.5 + _camera_left(), maxf(view.x * 0.5, level_size.x - view.x * 0.5))
+	## 過關謝幕：鏡頭慢慢移到角色和點唱機中間（可以超過關卡右邊界，點唱機才不會擠在畫面邊上）
+	## 快到終點：鏡頭慢慢移向角色和 DJ 台中間；謝幕時對準兩者
+	var goal := _goal_node()
+	if goal:
+		var aim := goal.global_position.x + goal.focus_x()
+		tx = lerpf(tx, aim, _goal_finish())
 	## 左右用臨界阻尼追：衝刺時鏡頭的速度慢慢加、慢慢減，不會每衝一次就猛追一下
 	var w := 2.0 / CAMERA_SMOOTH
 	var gap := camera.position.x - tx
@@ -194,12 +202,20 @@ func _update_camera(delta: float) -> void:
 	var keep := exp(-w * delta)
 	camera.position.x = tx + (gap + pull) * keep
 	_camera_vx = (_camera_vx - w * pull) * keep
-	var gy := camera.position.y - _camera_y(view, player_pos)
+	var ty := _camera_y(view, player_pos)
+	if goal:
+		## 拉近時把地面留在畫面下方，角色和 DJ 台整個看得到
+		ty = lerpf(ty, goal.global_position.y - view.y * 0.28, maxf(_goal_near(), _goal_finish()))
+	var gy := camera.position.y - ty
 	var wy := 2.0 / CAMERA_SMOOTH_Y
 	var pull_y := (_camera_vy + wy * gy) * delta
 	var keep_y := exp(-wy * delta)
 	camera.position.y += (gy + pull_y) * keep_y - gy
 	_camera_vy = (_camera_vy - wy * pull_y) * keep_y
+	## 快到終點的拉近是跟著位置慢慢變的，上下直接對準（平滑追會落後，地面被切到畫面外）
+	if goal:
+		var gw := maxf(_goal_near(), _goal_finish())
+		camera.position.y = lerpf(camera.position.y, ty, gw)
 
 	_shake = move_toward(_shake, 0.0, 40.0 * delta)
 	## 畫面晃動預設關（設定裡可開）；開的時候也只用 35% 的平滑擺動，不用每幀亂跳的雜訊
@@ -228,6 +244,40 @@ func _camera_left() -> float:
 ## 左右至少 1120 px；直拿時左右 760 px（前面大約 3 拍）。電腦不拉近。
 ## 用高度算：瀏覽器有網址列時畫面更扁，照寬度拉近的話，要往下掉的地方會看不到
 func _camera_zoom() -> float:
+	## 謝幕的拉近照整段謝幕慢慢加（越拉越近），不是一下子到底
+	var fin := smoothstep(0.0, 1.0, _finish_goal.finish_k()) if _finish_goal else 0.0
+	return _base_zoom() * (1.0 + GOAL_ZOOM_NEAR * _goal_near() + GOAL_ZOOM_FINISH * fin)
+
+
+## 終點前 GOAL_NEAR_PX 開始慢慢拉近（到終點時拉近 GOAL_ZOOM_NEAR），謝幕時再拉近 GOAL_ZOOM_FINISH
+const GOAL_NEAR_PX := 700.0
+const GOAL_ZOOM_NEAR := 0.4
+const GOAL_ZOOM_FINISH := 0.9
+var _goal_cache: Goal = null
+
+
+func _goal_node() -> Goal:
+	if _goal_cache == null or not is_instance_valid(_goal_cache):
+		_goal_cache = get_tree().get_first_node_in_group("goal") as Goal if is_inside_tree() else null
+	return _goal_cache
+
+
+## 角色離終點多近：0 = 還很遠，1 = 到了（過關後一直是 1）
+func _goal_near() -> float:
+	var goal := _goal_node()
+	if goal == null or player == null:
+		return 0.0
+	if _completed:
+		return 1.0
+	var d := goal.global_position.x - player.global_position.x
+	return 1.0 - smoothstep(0.0, GOAL_NEAR_PX, clampf(d, 0.0, GOAL_NEAR_PX + 1.0)) if d > -40.0 else 0.0
+
+
+func _goal_finish() -> float:
+	return smoothstep(0.0, 1.0, minf(1.0, _finish_goal.finish_k() * 2.0)) if _finish_goal else 0.0
+
+
+func _base_zoom() -> float:
 	if not TouchControls.wanted():
 		return 1.0
 	var s := get_viewport_rect().size
@@ -327,8 +377,11 @@ func _process(delta: float) -> void:
 	elif Input.is_action_just_pressed("restart"):
 		_go_restart()
 	elif _completed and (Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump")):
+		## 還在謝幕：直接讓唱片蓋滿、秀結算
+		if _finish_goal and _finish_goal.finishing():
+			_finish_goal.skip_finish()
 		## 結算動畫還在跑：第一下先直接跳到動畫結束
-		if hud.results.animating():
+		elif hud.results.animating():
 			hud.results.skip_animation()
 		elif LevelData.next_level(GameState.level_index) >= 0:
 			var next := LevelData.next_level(GameState.level_index)
@@ -368,9 +421,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	## 數字鍵換關是開發用的，正式版玩家誤按會直接離開這一關
 	if not OS.is_debug_build():
 		return
-	## 測試用：0 直接看結尾，K 把連擊加到下一個門檻前一下（再按對一下就會升級），最後直接到 100
+	## 測試用：0 直接看結尾，G 跳到終點前，K 把連擊加到下一個門檻前一下（再按對一下就會升級），最後直接到 100
 	if key.physical_keycode == KEY_0:
 		get_tree().change_scene_to_file(ENDING_SCENE)
+		return
+	## 測試用：G 直接跳到終點前一小段，看終點動畫和結算
+	if key.physical_keycode == KEY_G and not _completed:
+		_place_at(_sync.sections.size())
 		return
 	if key.physical_keycode == KEY_K:
 		for n: int in [19, 49, 99, 100]:
@@ -854,7 +911,7 @@ func _on_goal_reached() -> void:
 			GameState.perfects, GameState.goods, GameState.max_combo)
 		place = GameState.add_to_board(GameState.level_index, _level_time, GameState.deaths, GameState.perfects, GameState.goods)
 	var best: Dictionary = GameState.records[GameState.level_index]
-	hud.results.show_results({
+	var data := {
 		"time": _level_time, "deaths": GameState.deaths,
 		"perfects": GameState.perfects, "goods": GameState.goods,
 		"max_combo": GameState.max_combo, "best_combo": int(best.get("combo", 0)),
@@ -867,7 +924,14 @@ func _on_goal_reached() -> void:
 		"skipped": _skipped.size(),
 		"one_life": GameState.life_run, "tries": GameState.life_tries,
 		"hits": _hits.map(func(h: Dictionary) -> bool: return h["perfect"]),
-	})
+	}
+	## 跳上點唱機謝幕，唱片蓋滿畫面時才秀結算（按確定可以跳過）
+	_finish_goal = get_tree().get_first_node_in_group("goal") as Goal
+	if _finish_goal:
+		camera.limit_right = int(_finish_goal.global_position.x + 1200.0)
+		_finish_goal.play_finish(player, func() -> void: hud.results.show_results(data))
+	else:
+		hud.results.show_results(data)
 
 
 ## 這次過關打開了哪些關卡
