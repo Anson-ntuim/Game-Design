@@ -941,6 +941,10 @@ func _on_goal_reached() -> void:
 	_finish_goal = get_tree().get_first_node_in_group("goal") as Goal
 	if _finish_goal:
 		camera.limit_right = int(_finish_goal.global_position.x + 1200.0)
+		## 到終點：連擊飄的彩紙慢慢退掉
+		_combo_fx.forced_tier = 0
+		_combo_fx.heat = 0.0
+		_combo_fx.queue_redraw()
 		_finish_goal.play_finish(player, func() -> void: hud.results.show_results(data))
 	else:
 		hud.results.show_results(data)
@@ -951,7 +955,7 @@ func _unlock_text(before: Array[int]) -> String:
 	var names: Array[String] = []
 	for i in LevelData.menu_levels():
 		if not before.has(i):
-			names.append("B side" if LevelData.is_b_side(i) else Lang.t("第 %s 關") % LevelData.level_code(i))
+			names.append("B side" if LevelData.is_b_side(i) else "Track " + LevelData.level_code(i))
 	return "" if names.is_empty() else Lang.t("打開了") + Lang.t("、").join(names)
 
 

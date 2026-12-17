@@ -266,7 +266,7 @@ func draw(ci: CanvasItem, level: int, thumbs: Dictionary, bump: float) -> void:
 	var top := node_pos(mains.size() - 1).y - BAND * 0.62
 	if top > -40.0:
 		var f := UiKit.font(0.6)
-		var s := Lang.t("下一首製作中…")
+		var s := Lang.t("敬請期待")
 		var tw := UiKit.width_of(s, 16, f) + 32.0
 		var st := StyleBoxFlat.new()
 		st.set_corner_radius_all(16)

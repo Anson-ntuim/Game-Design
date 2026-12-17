@@ -227,7 +227,7 @@ func _collect_scores() -> void:
 		["玩了", GameState.total_of("time"), ShareCard.play_time, UiKit.TEXT],
 	]
 	var worst := GameState.hardest_level()
-	_hardest = "一次都沒有倒下，太強了" if worst < 0 else Lang.t("倒下最多的是 %s「%s」，%s 次") % [LevelData.level_code(worst), LevelData.level_name(worst), ShareCard.commas(int(GameState.totals[worst]["deaths"]))]
+	_hardest = "一次都沒有倒下，太強了" if worst < 0 else Lang.t("倒下最多的是%s，%s 次") % [LevelData.level_title(worst), ShareCard.commas(int(GameState.totals[worst]["deaths"]))]
 
 
 func _share() -> void:
