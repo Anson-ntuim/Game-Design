@@ -955,7 +955,7 @@ func _unlock_text(before: Array[int]) -> String:
 	var names: Array[String] = []
 	for i in LevelData.menu_levels():
 		if not before.has(i):
-			names.append("B side" if LevelData.is_b_side(i) else "Track " + LevelData.level_code(i))
+			names.append(LevelData.level_title(i))
 	return "" if names.is_empty() else Lang.t("打開了") + Lang.t("、").join(names)
 
 
