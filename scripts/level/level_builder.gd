@@ -18,16 +18,20 @@ var checkpoints: Array[Checkpoint] = []
 ## 各段落的重生點
 var section_spawns: Array[Vector2] = []
 var _host: Node2D
+var _grid: Array[String] = []
+var _patterns: Dictionary = {}
 
 
 func build(host: Node2D, level: int) -> void:
 	_host = host
 	var data := LevelData.build(level)
-	var grid: Array[String] = data["grid"]
+	var grid: Array[String] = _extend_past_goal(data["grid"].duplicate(), int(data["width"]))
+	_grid = grid
+	_patterns = data["patterns"]
 	hints = data["hints"]
 	plans = data["plans"]
 	path = data["path"]
-	size = Vector2(data["width"], data["height"]) * TILE
+	size = Vector2(grid[0].length() if not grid.is_empty() else data["width"], data["height"]) * TILE
 	_add_notices(data["demos"])
 	for s: Dictionary in data["swings"]:
 		var sw := SwingRope.new()
@@ -52,6 +56,33 @@ func build(host: Node2D, level: int) -> void:
 	TerrainBuilder.build(host, level, grid, size)
 	_add_tiles(grid, data["patterns"])
 	_find_section_spawns(grid)
+
+
+## 終點後面的陸地一路接到畫面外：終點那一格正下方是地形的每一列，往右延伸 GOAL_LAND 格（只填空白的格子）。
+## 只影響過關之後才看得到的地方，前面的關卡完全不變
+const GOAL_LAND := 40
+
+
+static func _extend_past_goal(grid: Array[String], width: int) -> Array[String]:
+	var gy := -1
+	var gx := -1
+	for y in grid.size():
+		gx = grid[y].find("G")
+		if gx >= 0:
+			gy = y
+			break
+	if gy < 0:
+		return grid
+	var w := width + GOAL_LAND
+	for y in grid.size():
+		var line := grid[y].rpad(w)
+		if y > gy and gx < line.length() and (line[gx] == "#" or line[gx] == "%"):
+			var fill := line[gx]
+			for x in range(gx, w):
+				if line[x] == " ":
+					line[x] = fill
+		grid[y] = line
+	return grid
 
 
 ## 地圖上用字元標的東西：起點、重生點、終點、節拍平台、節奏型地形
@@ -163,3 +194,37 @@ static func _first_tile(grid: Array[String], x0: int, x1: int, chars: String) ->
 			if grid[y][x] in chars:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
+
+
+## 起跳點記號站得上去的格子：實心地形、節奏型平台（節拍平台 A 上面通常是從空中衝過去，不算）
+func _standable(c: String) -> bool:
+	return c == "#" or c == "%" or String((_patterns.get(c, {}) as Dictionary).get("kind", "")) == "platform"
+
+
+## x0～x1 之間最高的地面頂端（起跳點記號用）；沒有地面回傳 NAN
+## x0～x1 這段最上面站得住的格子是不是會消失的平台（照拍子出現、消失的那種）
+func top_is_platform(x0: float, x1: float) -> bool:
+	var best_row := -1
+	var on_platform := false
+	for col in range(maxi(0, int(x0 / TILE)), int(x1 / TILE) + 1):
+		for row in _grid.size():
+			if col < _grid[row].length() and _standable(_grid[row][col]) \
+					and (row == 0 or col >= _grid[row - 1].length() or not _standable(_grid[row - 1][col])):
+				if best_row < 0 or row < best_row:
+					best_row = row
+					var c := _grid[row][col]
+					on_platform = String((_patterns.get(c, {}) as Dictionary).get("kind", "")) == "platform"
+				break
+	return on_platform
+
+
+func ground_top(x0: float, x1: float) -> float:
+	var best := NAN
+	for col in range(maxi(0, int(x0 / TILE)), int(x1 / TILE) + 1):
+		for row in _grid.size():
+			if col < _grid[row].length() and _standable(_grid[row][col]) \
+					and (row == 0 or col >= _grid[row - 1].length() or not _standable(_grid[row - 1][col])):
+				if is_nan(best) or row * TILE < best:
+					best = row * TILE
+				break
+	return best

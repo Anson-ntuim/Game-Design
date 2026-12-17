@@ -19,6 +19,8 @@ var _checkpoints: Array[Checkpoint] = []
 var _sync: SectionSync = null
 var _level_time: float = 0.0
 var _completed: bool = false
+## 過關後正在點唱機上謝幕的終點
+var _finish_goal: Goal = null
 var _combo_fx: ComboFx
 var _shake: float = 0.0
 var _look_x: float = 0.0
@@ -68,6 +70,13 @@ func _ready() -> void:
 			cp.free()
 		_checkpoints.clear()
 		_built.checkpoints.clear()
+	## 第一關（教學關）的第一張長椅：浮一個「存檔點」小牌子，經過時上方說明長椅＝存檔點（不暫停）
+	elif GameState.level_index == 0 and GameState.demo_popups and not _checkpoints.is_empty():
+		var first := _checkpoints[0]
+		for cp in _checkpoints:
+			if cp.position.x < first.position.x:
+				first = cp
+		first.teach = true
 	_collect_cullable()
 	_warm_up_effects()
 	bg.profile = String(info.get("background_profile", ""))
@@ -79,6 +88,7 @@ func _ready() -> void:
 	player.died.connect(_on_player_died)
 	player.damaged.connect(_on_player_damaged)
 	_add_takeoff_marks()
+	player.set_route(_plans)
 
 	## 段落對拍：微調跑速、平移機關節奏。收所有跟著拍子的機關（有節奏型 notes 的、盪鞦韆）
 	var objs: Array[Node] = []
@@ -118,11 +128,54 @@ func _ready() -> void:
 
 	GameState.reset_stats()
 	Conductor.set_track(String(info["music"]))
+	## 第一次進這一關：先看那一章的故事（只有字），看完才開始
+	var chapters := Story.pending(GameState.level_index)
+	if chapters.is_empty():
+		_begin_level()
+	else:
+		Story.open(self, chapters, _begin_level)
+
+
+func _begin_level() -> void:
+	if not is_inside_tree():
+		return
 	Conductor.start()
+	_resume_saved()
+
+
+## 從上次的存檔點繼續：站到那一段的起點、成績接著算，前面的長椅都算經過了
+func _resume_saved() -> void:
+	var pick := GameState.resume_pick
+	GameState.resume_pick = false
+	var r: Dictionary = GameState.resume.get(GameState.level_index, {})
+	if not pick or r.is_empty() or GameState.life_run:
+		return
+	var j := clampi(int(r.get("section", 0)), 0, _sync.sections.size() - 1)
+	if j <= 0:
+		return
+	_level_time = float(r.get("time", 0.0))
+	GameState.deaths = int(r.get("deaths", 0))
+	GameState.perfects = int(r.get("perfects", 0))
+	GameState.goods = int(r.get("goods", 0))
+	GameState.max_combo = int(r.get("max_combo", 0))
+	var stand := _section_stand(j)
+	var last: Checkpoint = null
+	for cp in _checkpoints:
+		if cp.position.x < stand.x and (last == null or cp.position.x > last.position.x):
+			last = cp
+	if last != null:
+		last.active = true
+		player.checkpoint_position = stand
+	_respawn_at_section(j, 2.0)
+	_snap_camera()
 
 
 ## 記下最近兩個物理步的角色位置，畫面更新時依插值比例取中間點（2D 沒有現成的插值變換可讀）
 func _physics_process(_delta: float) -> void:
+	if _rewind != null:
+		_step_rewind()
+	elif not player.control_locked:
+		_tape.record(player.global_position, camera.position, player._look._pose(), player.facing)
 	_player_prev = _player_curr
 	_player_curr = player.global_position
 	_track_section()
@@ -147,6 +200,12 @@ func _update_camera(delta: float) -> void:
 	## 手機拉近後角色站偏左一點，前面看得比較遠
 	var ahead := view.x * 0.09 if TouchControls.wanted() else 0.0
 	var tx := clampf(player_pos.x + _look_x + ahead, view.x * 0.5 + _camera_left(), maxf(view.x * 0.5, level_size.x - view.x * 0.5))
+	## 過關謝幕：鏡頭慢慢移到角色和點唱機中間（可以超過關卡右邊界，點唱機才不會擠在畫面邊上）
+	## 快到終點：鏡頭慢慢移向角色和 DJ 台中間；謝幕時對準兩者
+	var goal := _goal_node()
+	if goal:
+		var aim := goal.global_position.x + goal.focus_x()
+		tx = lerpf(tx, aim, _goal_finish())
 	## 左右用臨界阻尼追：衝刺時鏡頭的速度慢慢加、慢慢減，不會每衝一次就猛追一下
 	var w := 2.0 / CAMERA_SMOOTH
 	var gap := camera.position.x - tx
@@ -154,12 +213,20 @@ func _update_camera(delta: float) -> void:
 	var keep := exp(-w * delta)
 	camera.position.x = tx + (gap + pull) * keep
 	_camera_vx = (_camera_vx - w * pull) * keep
-	var gy := camera.position.y - _camera_y(view, player_pos)
+	var ty := _camera_y(view, player_pos)
+	if goal:
+		## 拉近時把地面留在畫面下方，角色和 DJ 台整個看得到
+		ty = lerpf(ty, goal.global_position.y - view.y * 0.28, maxf(_goal_near(), _goal_finish()))
+	var gy := camera.position.y - ty
 	var wy := 2.0 / CAMERA_SMOOTH_Y
 	var pull_y := (_camera_vy + wy * gy) * delta
 	var keep_y := exp(-wy * delta)
 	camera.position.y += (gy + pull_y) * keep_y - gy
 	_camera_vy = (_camera_vy - wy * pull_y) * keep_y
+	## 快到終點的拉近是跟著位置慢慢變的，上下直接對準（平滑追會落後，地面被切到畫面外）
+	if goal:
+		var gw := maxf(_goal_near(), _goal_finish())
+		camera.position.y = lerpf(camera.position.y, ty, gw)
 
 	_shake = move_toward(_shake, 0.0, 40.0 * delta)
 	## 畫面晃動預設關（設定裡可開）；開的時候也只用 35% 的平滑擺動，不用每幀亂跳的雜訊
@@ -168,7 +235,11 @@ func _update_camera(delta: float) -> void:
 		camera.offset = Vector2(sin(_level_time * 37.0), cos(_level_time * 29.0)) * amt
 	else:
 		camera.offset = Vector2.ZERO
-	## 背景照原本的大小畫，不跟著鏡頭拉近（不然遠景會被放大、裁掉）
+	_fit_background()
+
+
+## 背景照原本的大小畫，不跟著鏡頭拉近（不然遠景會被放大、裁掉）
+func _fit_background() -> void:
 	camera.force_update_scroll()
 	var k := 1.0 / camera.zoom.x
 	_background.scale = Vector2(k, k)
@@ -184,6 +255,40 @@ func _camera_left() -> float:
 ## 左右至少 1120 px；直拿時左右 760 px（前面大約 3 拍）。電腦不拉近。
 ## 用高度算：瀏覽器有網址列時畫面更扁，照寬度拉近的話，要往下掉的地方會看不到
 func _camera_zoom() -> float:
+	## 謝幕的拉近照整段謝幕慢慢加（越拉越近），不是一下子到底
+	var fin := smoothstep(0.0, 1.0, _finish_goal.finish_k()) if _finish_goal else 0.0
+	return _base_zoom() * (1.0 + GOAL_ZOOM_NEAR * _goal_near() + GOAL_ZOOM_FINISH * fin)
+
+
+## 終點前 GOAL_NEAR_PX 開始慢慢拉近（到終點時拉近 GOAL_ZOOM_NEAR），謝幕時再拉近 GOAL_ZOOM_FINISH
+const GOAL_NEAR_PX := 700.0
+const GOAL_ZOOM_NEAR := 0.4
+const GOAL_ZOOM_FINISH := 0.9
+var _goal_cache: Goal = null
+
+
+func _goal_node() -> Goal:
+	if _goal_cache == null or not is_instance_valid(_goal_cache):
+		_goal_cache = get_tree().get_first_node_in_group("goal") as Goal if is_inside_tree() else null
+	return _goal_cache
+
+
+## 角色離終點多近：0 = 還很遠，1 = 到了（過關後一直是 1）
+func _goal_near() -> float:
+	var goal := _goal_node()
+	if goal == null or player == null:
+		return 0.0
+	if _completed:
+		return 1.0
+	var d := goal.global_position.x - player.global_position.x
+	return 1.0 - smoothstep(0.0, GOAL_NEAR_PX, clampf(d, 0.0, GOAL_NEAR_PX + 1.0)) if d > -40.0 else 0.0
+
+
+func _goal_finish() -> float:
+	return smoothstep(0.0, 1.0, minf(1.0, _finish_goal.finish_k() * 2.0)) if _finish_goal else 0.0
+
+
+func _base_zoom() -> float:
 	if not TouchControls.wanted():
 		return 1.0
 	var s := get_viewport_rect().size
@@ -229,7 +334,11 @@ func _snap_camera() -> void:
 
 
 func _process(delta: float) -> void:
-	_update_camera(delta)
+	if _rewind != null:
+		_rewind_camera()
+	else:
+		_update_camera(delta)
+	_tick_rewind_cues()
 	_cull_offscreen()
 	_watch_frame_rate(delta)
 	if not _completed:
@@ -243,6 +352,10 @@ func _process(delta: float) -> void:
 			player.kill_y = float(h["kill_y"])
 			break
 	hud.start_count = _sync.count_left() if not player.control_locked else -1.0
+	## 倒帶中：最後三拍數 3、2、1（退到起點剛好數完）
+	if _rewind != null:
+		var left := _rewind.start_at - Conductor.song_beat
+		hud.start_count = left if left <= 3.0 else -1.0
 	## 轉場中、看成績圖時不收按鍵
 	if SceneWipe.busy() or ShareSheet.blocking():
 		return
@@ -253,7 +366,7 @@ func _process(delta: float) -> void:
 		quality_step = -1
 	elif Input.is_action_just_pressed("quality_up"):
 		quality_step = 1
-	if quality_step != 0:
+	if false and quality_step != 0:
 		var q := clampi(GameState.quality + quality_step, 0, GameState.QUALITIES.size() - 1)
 		if q != GameState.quality:
 			GameState.set_quality(q)
@@ -275,8 +388,11 @@ func _process(delta: float) -> void:
 	elif Input.is_action_just_pressed("restart"):
 		_go_restart()
 	elif _completed and (Input.is_action_just_pressed("confirm") or Input.is_action_just_pressed("jump")):
+		## 還在謝幕：直接讓唱片蓋滿、秀結算
+		if _finish_goal and _finish_goal.finishing():
+			_finish_goal.skip_finish()
 		## 結算動畫還在跑：第一下先直接跳到動畫結束
-		if hud.results.animating():
+		elif hud.results.animating():
 			hud.results.skip_animation()
 		elif LevelData.next_level(GameState.level_index) >= 0:
 			var next := LevelData.next_level(GameState.level_index)
@@ -316,9 +432,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	## 數字鍵換關是開發用的，正式版玩家誤按會直接離開這一關
 	if not OS.is_debug_build():
 		return
-	## 測試用：0 直接看結尾，K 把連擊加到下一個門檻前一下（再按對一下就會升級），最後直接到 100
+	## 測試用：0 直接看結尾，G 跳到終點前，K 把連擊加到下一個門檻前一下（再按對一下就會升級），最後直接到 100
 	if key.physical_keycode == KEY_0:
 		get_tree().change_scene_to_file(ENDING_SCENE)
+		return
+	## 測試用：G 直接跳到終點前一小段，看終點動畫和結算
+	if key.physical_keycode == KEY_G and not _completed:
+		_place_at(_sync.sections.size())
 		return
 	if key.physical_keycode == KEY_K:
 		for n: int in [19, 49, 99, 100]:
@@ -475,7 +595,8 @@ func _on_player_died() -> void:
 	GameState.break_combo()
 	GameState.deaths += 1
 	GameState.tally("deaths")
-	if not GameState.life_run:
+	var rewind := not GameState.life_run and _rewind_section() >= 0
+	if not GameState.life_run and not rewind:
 		hud.fade(0.9)
 	_count_section_death()
 	GameState.save_adapt()
@@ -486,12 +607,123 @@ func _on_player_died() -> void:
 					_restart_run(),
 			func() -> Vector2: return player.get_global_transform_with_canvas().origin))
 		return
+	if rewind:
+		_begin_rewind()
+		return
 	var tw := create_tween()
 	tw.tween_interval(0.4)
 	tw.tween_callback(func() -> void:
 		## 已經被別的地方放回去（例如按了重跑這一段）就不要再拉回倒下的地方
 		if player.control_locked:
 			_respawn_in_section())
+
+
+# ---------------------------------------------------------------- 倒帶重生
+## 倒下：畫面沿著剛剛跑過的路倒帶回這一段的起點，倒帶中數 3、2、1，退到起點的那一拍剛好起跑（Rewind）。
+## 出發的拍先鎖好（SectionSync.plan_start），倒帶的長度就是「現在到那一拍」，和距離無關。
+## 放回去之後的狀態和 _respawn_at_section 一樣（respawn_at、_reached、這一段鎖在那一拍）
+const RewindTape := preload("res://scripts/fx/rewind_tape.gd")
+## 倒下到出發至少幾拍（3、2、1 數得完）
+const REWIND_MIN_BEATS := 3.0
+var _tape := RewindTape.new()
+var _rewind: Rewind = null
+var _rewind_j: int = -1
+var _rewind_to := Vector2.ZERO
+## 倒數提示音：下一聲是出發前第幾拍（-1 = 沒有要響的）
+var _cue_left: int = -1
+var _cue_start: float = 0.0
+
+
+## 要倒帶回哪一段（沒有段落就 -1，照舊直接放回重生點）
+func _rewind_section() -> int:
+	return mini(_reached, _sync.sections.size() - 1)
+
+
+## 這一段的起點（和 _respawn_at_section 放的位置一樣）
+func _section_stand(j: int) -> Vector2:
+	var sec: Dictionary = _sync.sections[j]
+	var hi := int(sec["hint"])
+	var stand := _section_spawns[hi] if hi < _section_spawns.size() else spawn_point
+	return Vector2(float(sec["x_target"]) - SectionSync.RUN_PX_PER_BEAT, stand.y)
+
+
+## 站在 at 時鏡頭的位置（和 _snap_camera 算法一樣，只是不動鏡頭）
+func _camera_rest(at: Vector2) -> Vector2:
+	var view := get_viewport_rect().size / _camera_zoom()
+	var keep := camera.position
+	camera.position = Vector2(at.x + (view.x * 0.09 if TouchControls.wanted() else 0.0), VIEW_BOTTOM - view.y * 0.5)
+	var rest := Vector2(camera.position.x, _camera_y(view, at))
+	camera.position = keep
+	return rest
+
+
+func _begin_rewind() -> void:
+	_stop_rewind()
+	var b := Conductor.song_beat
+	_rewind_j = _rewind_section()
+	_rewind_to = _section_stand(_rewind_j)
+	var start := _sync.plan_start(_rewind_j, _rewind_to.x, b + REWIND_MIN_BEATS)
+	_rewind = Rewind.new(_tape, _rewind_to, _camera_rest(_rewind_to), b, start)
+	add_child(_rewind)
+	_cue_start = start
+	_cue_left = 3
+
+
+## 每個物理步：角色節點跟著倒帶走（鏡頭、遠處機關的休眠照常算）；到了出發那一拍放回起點、起跑
+func _step_rewind() -> void:
+	var b := Conductor.song_beat
+	## 歌曲時鐘往回跳了（重新開始播）：不等了，照舊放回去倒數
+	if b < _rewind.rewind_at - 4.0:
+		var j := _rewind_j
+		_stop_rewind()
+		_respawn_at_section(j)
+		return
+	if b >= _rewind.start_at:
+		var j := _rewind_j
+		var pending := _cue_left
+		_stop_rewind()
+		_cue_left = mini(pending, 0)
+		_do_respawn(_rewind_to)
+		_reached = j
+		_look_x = 0.0
+		return
+	if _rewind.rewinding(b):
+		player.visible = false
+		player.global_position = _rewind.player_pos(b)
+		player.reset_physics_interpolation()
+
+
+func _rewind_camera() -> void:
+	camera.zoom = Vector2.ONE * _camera_zoom()
+	camera.offset = Vector2.ZERO
+	camera.position = _rewind.camera_pos(Conductor.song_beat)
+	_camera_vx = 0.0
+	_camera_vy = 0.0
+	_combo_fx.runner = player.global_position
+	_fit_background()
+
+
+func _stop_rewind() -> void:
+	if _rewind == null:
+		return
+	_rewind.queue_free()
+	_rewind = null
+	_tape.clear()
+	_cue_left = -1
+	player.visible = true
+
+
+## 倒數的提示音（3、2、1 低音，出發高音），用提示音時計，和音樂同時到耳朵。
+## 放回去之後出發那一聲也在這裡響（SectionSync 那邊已經跳過）
+func _tick_rewind_cues() -> void:
+	if _cue_left < 0:
+		return
+	var cb := Conductor.cue_beat
+	if cb < _cue_start - _cue_left:
+		return
+	if cb < _cue_start - _cue_left + 0.5:
+		GameState.play_cue("cue", 12.0 if _cue_left > 0 else 19.0, -8.0)
+	_cue_left -= 1
 
 
 ## 一命通關倒下：這一趟的成績全部歸零，站回第一段倒數出發（不重新載入關卡，馬上就能再跑）
@@ -581,6 +813,7 @@ const HOP_WAIT := 2.0
 
 ## 跳段轉場：蓋住畫面時才把角色放過去；這段時間角色停在原地，不會掉下去
 func _hop_to(from: int, to: int, dir: int) -> void:
+	_stop_rewind()
 	GameState.break_combo()
 	player.control_locked = true
 	SceneWipe.to_section(self, GameState.level_index, maxi(from, 0), to, _sync.sections.size(), dir, func() -> void:
@@ -601,17 +834,22 @@ func _place_at(j: int) -> void:
 const GOAL_RUN_UP := 180.0
 
 
-## 每段第一下的起跳點畫個記號（站的高度用這一段的重生點）。跳起來下一下不是踩平台（音符、衝刺環、長音、鞦韆）才畫
+## 從地上起跳、下一下不是踩平台（音符、衝刺環、長音、鞦韆）的地方畫個起跳記號
 func _add_takeoff_marks() -> void:
-	for i in _plans.size():
-		var plan: Array = _plans[i]
-		if plan.size() < 2 or i >= _section_spawns.size() or String(plan[1]["act"]) == "L":
-			continue
-		var mark := TakeoffMark.new()
-		mark.player = player
-		mark.position = Vector2(float(plan[0]["x"]), _section_spawns[i].y + Player.BODY_SIZE.y * 0.5 + 2.0)
-		add_child(mark)
-		move_child(mark, player.get_index())
+	for plan: Array in _plans:
+		for k in plan.size() - 1:
+			if String(plan[k]["act"]) != "L" or String(plan[k + 1]["act"]) in ["L", "-"]:
+				continue
+			var x := float(plan[k]["x"])
+			var top := _built.ground_top(x - 24.0, x)
+			## 站在會消失的平台上起跳就不畫起跳記號
+			if is_nan(top) or _built.top_is_platform(x - 24.0, x):
+				continue
+			var mark := TakeoffMark.new()
+			mark.player = player
+			mark.position = Vector2(x, top + 2.0)
+			add_child(mark)
+			move_child(mark, player.get_index())
 
 
 ## HUD 用：目前段落在「有連招的段落」裡是第幾段、共幾段
@@ -629,6 +867,7 @@ func hud_section_info() -> Dictionary:
 
 func _do_respawn(pos: Vector2) -> void:
 	_drop_hits_after(pos.x)
+	get_tree().call_group("rhythm_orb", "relight_after", pos.x)
 	player.respawn_at(pos)
 	_snap_camera()
 
@@ -655,6 +894,12 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 	for other in _checkpoints:
 		if other != cp:
 			other.active = false
+	## 存到這張長椅後面那一段：下次從選關按「繼續」就從那裡開始
+	var j := _sync._next_section(cp.position.x)
+	if j > 0 and not GameState.life_run:
+		GameState.save_resume(GameState.level_index, {"section": j, "time": _level_time, "deaths": GameState.deaths,
+			"perfects": GameState.perfects, "goods": GameState.goods, "max_combo": GameState.max_combo})
+	## 第一關只靠長椅上的「存檔點」小牌子說明，不另外跳說明
 	hud.show_checkpoint_notice()
 	GameState.play_sfx("cue", 4.0, -16.0)
 	## 看過連擊特效之後，到下一個重生點（剛好喘口氣）說一次可以關掉，以後不再說
@@ -665,6 +910,7 @@ func _on_checkpoint_activated(cp: Checkpoint) -> void:
 
 func _on_goal_reached() -> void:
 	_completed = true
+	GameState.clear_resume(GameState.level_index)
 	player.control_locked = true
 	GameState.tally("clears")
 	var before := LevelData.menu_levels()
@@ -677,7 +923,7 @@ func _on_goal_reached() -> void:
 			GameState.perfects, GameState.goods, GameState.max_combo)
 		place = GameState.add_to_board(GameState.level_index, _level_time, GameState.deaths, GameState.perfects, GameState.goods)
 	var best: Dictionary = GameState.records[GameState.level_index]
-	hud.results.show_results({
+	var data := {
 		"time": _level_time, "deaths": GameState.deaths,
 		"perfects": GameState.perfects, "goods": GameState.goods,
 		"max_combo": GameState.max_combo, "best_combo": int(best.get("combo", 0)),
@@ -690,7 +936,14 @@ func _on_goal_reached() -> void:
 		"skipped": _skipped.size(),
 		"one_life": GameState.life_run, "tries": GameState.life_tries,
 		"hits": _hits.map(func(h: Dictionary) -> bool: return h["perfect"]),
-	})
+	}
+	## 跳上點唱機謝幕，唱片蓋滿畫面時才秀結算（按確定可以跳過）
+	_finish_goal = get_tree().get_first_node_in_group("goal") as Goal
+	if _finish_goal:
+		camera.limit_right = int(_finish_goal.global_position.x + 1200.0)
+		_finish_goal.play_finish(player, func() -> void: hud.results.show_results(data))
+	else:
+		hud.results.show_results(data)
 
 
 ## 這次過關打開了哪些關卡

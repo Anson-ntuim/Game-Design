@@ -293,6 +293,8 @@ func _flow_level(index: int) -> void:
 			if tb == INF or seen.get(key, INF) == tb:
 				continue
 			seen[key] = tb
+			if _args().has("--trace"):
+				print("    section「%s」beat0 %.2f (song %.2f)" % [String(chunks[i]["hint"]).split("\n")[0], tb, fposmod(tb, 64.0)])
 			## 每一段都要從小節頭（4 的倍數拍）開始，groove 才對得上音樂
 			if fposmod(tb, 4.0) > 0.01:
 				check(false, "Level %02d「%s」starts on a bar (beat %.2f)" % [index + 1, String(chunks[i]["hint"]).split("\n")[0], tb])
@@ -355,6 +357,16 @@ func _flow_level(index: int) -> void:
 		await physics_frame
 		if _args().has("--where") and f % 4 == 0:
 			print("AT %d %d" % [player.global_position.x, player.global_position.y])
+		## 角色跑出畫面上緣（看鏡頭實際畫到的範圍）
+		if _args().has("--screen"):
+			## 這個機器人關掉了 main 的 _process，鏡頭要自己推
+			level._update_camera(1.0 / 120.0)
+			var view: Vector2 = level.get_viewport_rect().size / level.camera.zoom
+			var sp: Vector2 = player.global_position - (level.camera.position - view * 0.5)
+			if f % 240 == 0:
+				print("SCREEN beat %.1f y %.0f view %s" % [b, sp.y, view])
+			if sp.y < 40.0:
+				print("OFFTOP beat %.2f screen_y %.0f pos %s cam %s" % [b, sp.y, player.global_position, level.camera.get_screen_center_position()])
 		if not player.auto_running and not player.control_locked:
 			wait_frames += 1
 		if player.control_locked and seen.has("die_hits") and not level._completed:

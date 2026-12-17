@@ -118,6 +118,14 @@ var combo_fx: bool = true
 
 ## 說過「連擊特效可以關」了沒（自己去設定切過也算知道）
 var combo_hint_seen: bool = false
+## 劇情看過哪幾章（prologue、1～5、ending）：每章只在第一次出現
+var story_seen: Array = []
+
+
+func mark_story_seen(id: String) -> void:
+	if not story_seen.has(id):
+		story_seen.append(id)
+		_save()
 
 
 func mark_combo_hint_seen() -> void:
@@ -149,6 +157,37 @@ func set_assist(on: bool) -> void:
 	_save()
 
 
+## 起跳點提示：從地上起跳、下一下不是踩平台的地方畫記號（TakeoffMark）
+var takeoff_hint: bool = true
+
+
+func set_takeoff_hint(on: bool) -> void:
+	takeoff_hint = on
+	_save()
+
+
+## 早晚提示：GOOD 旁邊的「早／晚」小字（HitFx）
+var timing_hint: bool = true
+
+
+func set_timing_hint(on: bool) -> void:
+	timing_hint = on
+	_save()
+
+
+## 判定寬鬆：音符、衝刺環的位置吸附更強，PERFECT 範圍更寬；成績另外標示、不列入排行
+var loose_judge: bool = false
+## 這一趟有沒有用過判定寬鬆：開關卡（reset_stats）時照設定，玩到一半打開也算。
+## 用過的過關像跳過段落一樣不記最佳成績、不進排行（record_clear、add_to_board），結算畫面標「寬鬆」
+var loose_run: bool = false
+
+
+func set_loose_judge(on: bool) -> void:
+	loose_judge = on
+	loose_run = loose_run or on
+	_save()
+
+
 ## 一命通關：整關沒有存檔點，倒下就從頭來。在地圖上開關（過關過的關卡才能開），不寫進存檔，重開遊戲是關的
 var one_life: bool = false
 ## 這一趟是不是一命通關、第幾次挑戰（從地圖進關卡時從 1 算，按從頭再來也算一次）
@@ -172,6 +211,21 @@ var groove: float = 0.0
 var _note_step: int = 0
 ## 關卡編號 → {"time": 最快秒數, "deaths": 最少死亡數}
 var records: Dictionary = {}
+## 關卡分段玩：每一關最後經過的存檔點（長椅）和當時的成績，下次可以從那裡繼續。過關就清掉
+## {關卡: {"section": 第幾段, "time", "deaths", "perfects", "goods", "max_combo"}}
+var resume: Dictionary = {}
+## 這次進關卡要不要從存檔點繼續（選關按「繼續」設成 true，main.gd 用掉就清）
+var resume_pick: bool = false
+
+
+func save_resume(level: int, data: Dictionary) -> void:
+	resume[level] = data
+	_save()
+
+
+func clear_resume(level: int) -> void:
+	if resume.erase(level):
+		_save()
 ## 本機排行榜：關卡編號 → 最好的 BOARD_SIZE 次（{score, deaths, time, date}，由好到壞）
 const BOARD_SIZE := 5
 var boards: Dictionary = {}
@@ -440,6 +494,7 @@ func save_adapt() -> void:
 
 func reset_stats() -> void:
 	timing_log.clear()
+	loose_run = loose_judge
 	deaths = 0
 	perfects = 0
 	goods = 0
@@ -492,6 +547,10 @@ static func rank_of(score: float) -> String:
 
 ## 記下過關成績（時間、倒下、perfect／good、評等分數，各自留最好的），回傳是否刷新了任何一項紀錄
 func record_clear(level: int, time: float, death_count: int, p: int = 0, g: int = 0, best_combo: int = 0) -> bool:
+	## 判定寬鬆的過關：照樣解鎖後面的關卡，但不留成績
+	if loose_run:
+		record_assisted(level)
+		return false
 	var old: Dictionary = records.get(level, {})
 	## 之前是跳過段落過關的：沒有成績可比，這次直接蓋掉
 	if old.get("assisted", false):
@@ -570,6 +629,8 @@ func record_assisted(level: int) -> void:
 ## 把這次成績放進排行，回傳名次（從 0 算；沒進榜回傳 -1）
 ## 先比分數，同分比倒下次數少，再比時間短；完全一樣的話先打出來的排前面
 func add_to_board(level: int, time: float, death_count: int, p: int, g: int) -> int:
+	if loose_run:
+		return -1
 	var d := Time.get_date_dict_from_system()
 	var entry := {"score": rank_score(p, g, death_count), "deaths": death_count, "time": time,
 		"date": "%d/%d" % [d["month"], d["day"]]}
@@ -700,9 +761,19 @@ const PERFECT_EARLY := 0.08
 const PERFECT_LATE := 0.05
 
 
+## 判定寬鬆（loose_judge）時 PERFECT 前後各再寬這麼多秒
+const LOOSE_PERFECT_PAD := 0.03
+
+
+## PERFECT 範圍額外加寬幾秒（判定寬鬆才有）
+func perfect_pad() -> float:
+	return LOOSE_PERFECT_PAD if loose_judge else 0.0
+
+
 ## 打中之後的評價：落在 PERFECT 範圍內是 perfect，其餘 good
 func judge(dt: float) -> String:
-	return "perfect" if dt >= -PERFECT_EARLY and dt <= PERFECT_LATE else "good"
+	var pad := perfect_pad()
+	return "perfect" if dt >= -PERFECT_EARLY - pad and dt <= PERFECT_LATE + pad else "good"
 
 
 ## 目前造型的靜態圖
@@ -735,6 +806,7 @@ func _save() -> void:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "level_order_version", SAVE_VERSION)
+	cfg.set_value("settings", "level1_version", LEVEL1_VERSION)
 	cfg.set_value("settings", "skin", skin)
 	cfg.set_value("settings", _quality_key(), quality)
 	cfg.set_value("settings", "resolution_cap", auto_quality.cap_index)
@@ -746,8 +818,12 @@ func _save() -> void:
 	cfg.set_value("settings", "calibration_done", calibration_done)
 	cfg.set_value("settings", "jump_taught", jump_taught)
 	cfg.set_value("settings", "assist", assist)
+	cfg.set_value("settings", "takeoff_hint", takeoff_hint)
+	cfg.set_value("settings", "timing_hint", timing_hint)
+	cfg.set_value("settings", "loose_judge", loose_judge)
 	cfg.set_value("settings", "combo_fx", combo_fx)
 	cfg.set_value("settings", "combo_hint_seen", combo_hint_seen)
+	cfg.set_value("settings", "story_seen", story_seen)
 	cfg.set_value("settings", "all_open", all_open)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
@@ -760,6 +836,8 @@ func _save() -> void:
 			cfg.set_value("level_%d" % k, key, records[k][key])
 	for k: int in boards:
 		cfg.set_value("boards", str(k), boards[k])
+	for k: int in resume:
+		cfg.set_value("resume", str(k), resume[k])
 	cfg.set_value("totals", "since", 1)
 	for k: int in totals:
 		cfg.set_value("totals", str(k), totals[k])
@@ -771,6 +849,10 @@ func _save() -> void:
 const SAVE_VERSION := 5
 const V4_FIRST_LEVEL := 15
 const V4_BACKUP := "user://save_before_v5.cfg"
+## 第一關的版本：第一關重新設計過就加一。舊版的成績（時間、評等、排行）和新關卡對不上，
+## 讀檔時只清掉第一關的成績，留下「通過過」（和跳段過關一樣是 ✓、沒有評等），後面的關卡照樣是打開的
+## 第 2 版：改成音符教學關（照配樂旋律排）
+const LEVEL1_VERSION := 2
 
 
 ## 舊存檔裡的關卡編號 → 現在的編號（-1 = 已經拿掉的關卡）
@@ -792,7 +874,8 @@ func _load_records() -> void:
 		return
 	skin = clampi(int(cfg.get_value("settings", "skin", 0)), 0, SKINS.size() - 1)
 	## 舊存檔選了已經拿掉的「自由」（第 3 個）就改回普通
-	quality = clampi(int(cfg.get_value("settings", _quality_key(), default_quality)), 0, QUALITIES.size() - 1)
+	## 畫質一律最高（不給選、不自動降；跑不動只降解析度）
+	quality = default_quality
 	auto_quality.cap_index = clampi(int(cfg.get_value("settings", "resolution_cap", auto_quality.cap_index)), 0, AutoQuality.CAPS.size() - 1)
 	auto_quality.locked = bool(cfg.get_value("settings", "quality_locked", false))
 	## 這一版畫面省了一半的力氣：以前被自動調低的人，重新從最好的畫面開始一次（自己選過畫質的不動）
@@ -804,8 +887,12 @@ func _load_records() -> void:
 	calibration_done = bool(cfg.get_value("settings", _offset_key() + "_done", false if OS.has_feature("web") else cfg.get_value("settings", "calibration_done", false)))
 	combo_fx = bool(cfg.get_value("settings", "combo_fx", true))
 	combo_hint_seen = bool(cfg.get_value("settings", "combo_hint_seen", false))
+	story_seen = Array(cfg.get_value("settings", "story_seen", []))
 	all_open = bool(cfg.get_value("settings", "all_open", false))
 	assist = bool(cfg.get_value("settings", "assist", false))
+	takeoff_hint = bool(cfg.get_value("settings", "takeoff_hint", true))
+	timing_hint = bool(cfg.get_value("settings", "timing_hint", true))
+	loose_judge = bool(cfg.get_value("settings", "loose_judge", false))
 	jump_taught = bool(cfg.get_value("settings", "jump_taught", false))
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 0.8)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 0.8)), 0.0, 1.0)
@@ -853,6 +940,13 @@ func _load_records() -> void:
 			records[index]["score"] = float(cfg.get_value(section, "score", 0.0))
 			for key: String in ["perfects", "goods", "combo"]:
 				records[index][key] = int(cfg.get_value(section, key, 0))
+	if cfg.has_section("resume"):
+		for key in cfg.get_section_keys("resume"):
+			var r: Variant = cfg.get_value("resume", key)
+			if key.is_valid_int() and int(key) < LevelData.LEVELS.size() and r is Dictionary:
+				resume[int(key)] = r
+	if int(cfg.get_value("settings", "level1_version", 1)) < LEVEL1_VERSION:
+		_reset_level1_records()
 	if not cfg.has_section("totals"):
 		_seed_totals()
 		return
@@ -863,6 +957,13 @@ func _load_records() -> void:
 			for part: String in TOTAL_KEYS:
 				t[part] = float((saved as Dictionary).get(part, 0))
 			totals[int(key)] = t
+
+
+## 第一關改版：舊成績、排行清掉，只留「通過過」（下次過關就照新成績記）
+func _reset_level1_records() -> void:
+	if records.has(0):
+		records[0] = {"time": 0.0, "deaths": 0, "assisted": true}
+	boards.erase(0)
 
 
 func color(key: String) -> Color:

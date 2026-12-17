@@ -167,6 +167,33 @@ def contacts_on(sim, top, x_from):
     return out
 
 
+## 起跳點離地板右緣至少這麼遠（px，約 1.75 格）：稍微晚按也還踩在地板上，不會一晚就掉進坑
+TAKEOFF_MARGIN = 70.0
+## 高空音符左下方的地板至少離音符中心這麼遠（px；campaign.check_orb_clearance 用同一個數：0.3 格）
+HIGH_ORB_CLEAR = 13.0
+_DEBUG_TAKEOFF = False
+
+
+def takeoff_col(x_takeoff, c1, top, nxt_c0, objs):
+    """起跳那塊地板的右欄往右延伸，讓右緣離起跳點至少 TAKEOFF_MARGIN；和下一塊地板之間至少留兩格坑。
+    音符底下、旁邊不鋪（和 check_orb_clearance 一致：比地板高兩格以上的音符左邊留半格多，低的留一格半）；
+    環／橫條高高在上時底下可以有地板（漏掉照樣掉坑，由呼叫的地方實際試跑確認），貼近地面的才一樣留一格半。
+    objs: [(x, y, 是不是音符)] 中心座標（px，地板頂面 = top * TILE）。只會變長、不會變短"""
+    want = int(-(-(x_takeoff + TAKEOFF_MARGIN) // TILE)) - 1
+    if nxt_c0 is not None:
+        want = min(want, nxt_c0 - 3)
+    for (ox, oy, is_orb) in objs:
+        if ox <= x_takeoff:
+            continue
+        high = top * TILE - oy >= 2 * TILE
+        if high and not is_orb:
+            continue
+        ## 高空的音符（離地板兩格以上）：地板左緣只要離它 HIGH_ORB_CLEAR，起跳點才留得出空檔（太近一格就切掉，起跳點會貼在邊緣）
+        clear = HIGH_ORB_CLEAR if high else 61
+        want = min(want, int((ox - clear) // TILE) - 1)
+    return max(c1, want)
+
+
 def island_rect(c0, c1, top, kind):
     """蓋地形時的實體：實心小島整根到底；旋律／節拍平台只有一格厚"""
     return solid_rect(c0, c1, top, 19 if kind in ("pit", "row", "final") else top)
@@ -223,6 +250,75 @@ def stepped_islands(script, steps, end_beat, right, final_top):
         solids.append(island_rect(c0, c1, top, kind))
         j += n
     return islands, orbs, rings, s
+
+
+def _extend_takeoffs(islands, sim, course, script, final_top=16):
+    """每塊有起跳的地板（終點以外）都往右多鋪到 TAKEOFF_MARGIN（見 takeoff_col）；起跳點 = 最後站在這塊地板上那一拍的 x。
+    用實心地板暫代整段地形試跑：一格一格縮回，直到標準節奏照樣過、不會多出「跳改衝刺也過」或「不踩音符也落地」"""
+    objs = [(o.x, o.y, True) for o in course.orbs] + [(r.x, r.y, False) for r in course.rings]
+    saved_solids, saved_goal = course.solids, course.goal
+    fin = islands[-1]
+    course.goal = (fin[0] * TILE + 12, 16 * TILE)
+
+    def rects():
+        return ([solid_rect(isl[0], isl[1], isl[5], 19) for isl in islands[:-1]]
+                + [solid_rect(fin[0], fin[0] + 60, final_top, 19)])
+
+    def cheats(lo, hi):
+        course.solids = rects()
+        bad = set()
+        for i, (b, k, h) in enumerate(script):
+            if not lo <= b <= hi:
+                continue
+            if k in ("jump", "orb"):
+                for d in (-0.5, 0.0, 0.5):
+                    sc = list(script)
+                    sc[i] = (b + d, "dash", 0)
+                    if course.outcome(sc) is None:
+                        bad.add(("dash", i, d))
+            if k == "orb" and ORB_MUST_MATTER:
+                s = course.sim(script[:i], b + 6)
+                if not (first_hit(s, course.lasers, course.pistons, hazards=course.hazards) or s.y > 18 * TILE):
+                    bad.add(("orb", i))
+        return bad
+
+    try:
+        course.solids = rects()
+        base_run = course.outcome(script)
+        for k, isl in enumerate(islands[:-1]):
+            c1 = isl[1]
+            want = takeoff_col(x_at(sim, isl[4]), c1, isl[5], islands[k + 1][0], objs)
+            ## 被下一塊地板擋住（兩塊之間要留兩格坑）：下一塊的左緣比落點多鋪了一格的話往右收一格，坑也放寬成一格，
+            ## 讓起跳點離邊緣有點空檔（下面照樣試跑：標準節奏要過、不能多出取巧的過法，不行就縮回）
+            nxt = islands[k + 1]
+            shifted = False
+            free = takeoff_col(x_at(sim, isl[4]), c1, isl[5], None, objs)
+            if _DEBUG_TAKEOFF:
+                print("   takeoff", k, "c1", c1, "want", want, "free", free, "nxt", nxt[0], "land", round(nxt[3]), "x", round(x_at(sim, isl[4])))
+            if k + 1 < len(islands) - 1 and free > want and x_at(sim, isl[4]) + 40 > (want + 1) * TILE:
+                ## 落地點前面還要留至少 34 px（提早落地也踩得到）
+                if (nxt[0] + 1) * TILE <= nxt[3] - 34:
+                    nxt[0] += 1
+                    shifted = True
+                want = min(free, takeoff_col(x_at(sim, isl[4]), c1, isl[5], nxt[0] + 1, objs))
+            if want <= c1:
+                if shifted:
+                    nxt[0] -= 1
+                continue
+            lo, hi = isl[4] - 1.0, islands[k + 1][2] + 1.5
+            base = cheats(lo, hi)
+            for c in range(want, c1, -1):
+                isl[1] = c
+                course.solids = rects()
+                if course.outcome(script) == base_run and cheats(lo, hi) <= base:
+                    break
+            else:
+                isl[1] = c1
+                if shifted:
+                    nxt[0] -= 1
+                    course.solids = rects()
+    finally:
+        course.solids, course.goal = saved_solids, saved_goal
 
 
 def _floor_kinds(floor):
@@ -336,6 +432,7 @@ def _section_body(pat, name, script, hint, *, gates=(), pistons=(), crates=(), l
     stepped = isinstance(floor, (list, tuple)) and floor and isinstance(floor[0], tuple)
     if stepped:
         islands, course.orbs, course.rings, sim = stepped_islands(script, floor, end_beat, right, 16 - final_rise)
+        _extend_takeoffs(islands, sim, course, script, 16 - final_rise)
         *mid, final = islands
         course.stands = [st for isl in mid for st in isl[7]]
         kinds = [isl[6] for isl in mid[1:]]
@@ -383,6 +480,7 @@ def _section_body(pat, name, script, hint, *, gates=(), pistons=(), crates=(), l
             for isl in islands:
                 if isl[0] * TILE <= xs + 12 and xs - 12 <= (isl[1] + 1) * TILE:
                     isl[1] = max(isl[1], int((xs + 12 + TILE) // TILE))
+        _extend_takeoffs(islands, sim, course, script, 16 - final_rise)
         *mid, final = islands
         course.stands = [(b0, b1) for (_, _, b0, b1) in spans[1:-1]
                          if any(b0 - 0.02 <= jb <= b1 + 0.12 for jb in jumps) or b1 - b0 >= 0.55]

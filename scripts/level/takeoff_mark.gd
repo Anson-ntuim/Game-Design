@@ -1,15 +1,20 @@
 class_name TakeoffMark
 extends Node2D
 ## 每段第一下的起跳點：地上一條會跟著拍子亮的黃線，上面兩個往上的箭頭。
-## 角色跑過去就淡掉，倒下重生回到前面時再亮起來。
+## 角色跑過去就淡掉，倒下重生回到前面時再亮起來。設定裡關掉「起跳點提示」就不畫（暫停中切換馬上生效）。
 
 const HALF_W := 16.0
 
 var player: Node2D
 
 
+## 暫停中也要跑：在暫停選單關掉提示，背景裡的記號馬上淡掉
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
 func _process(delta: float) -> void:
-	var ahead := player == null or player.global_position.x < global_position.x - 6.0
+	var ahead := GameState.takeoff_hint and (player == null or player.global_position.x < global_position.x - 6.0)
 	modulate.a = move_toward(modulate.a, 1.0 if ahead else 0.0, delta * (6.0 if ahead else 3.0))
 	visible = modulate.a > 0.01
 	if visible:

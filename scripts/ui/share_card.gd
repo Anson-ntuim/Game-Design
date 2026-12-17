@@ -104,6 +104,9 @@ func _draw_level() -> void:
 	_t(52, 866, -1, LevelData.level_title(level), 32, tint)
 	if data.get("one_life", false):
 		_t(352, 1010, -1, "一命通關", 28, UiKit.YELLOW)
+	## 開過判定寬鬆：成績不列入排行，圖上也標出來
+	if data.get("loose", false):
+		_t(352.0 + (150.0 if data.get("one_life", false) else 0.0), 1010, -1, "寬鬆", 28, UiKit.CYAN)
 	if mark == "✓":
 		_t(50, 938 if Lang.en() else 930, -1, "過關", 64 if Lang.en() else 88, UiKit.TEXT)
 	else:

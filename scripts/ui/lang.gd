@@ -61,7 +61,7 @@ const EN := {
 	"%.1f 分": "%.1f pts", "倒下 %d": "Falls %d", "%.1f 秒": "%.1f s", "以前的最佳": "Old best",
 	# 關卡中
 	"跳": "Jump", "衝刺": "Dash", "暫停": "Paused", "準備": "Ready",
-	"重生點已更新": "Checkpoint", "連擊": "combo", "連擊中斷": "Combo lost",
+	"連擊": "combo", "連擊中斷": "Combo lost",
 	"連擊特效太花的話，暫停後在設定裡可以關掉": "Too flashy? Pause to turn combo effects off",
 	"畫質　%s": "Graphics: %s", "畫面有點卡，自動把特效調成「%s」": "Running slow, so effects are now %s",
 	"開啟輔助模式": "Assist mode", "回前一段": "Previous section", "跳過這一段": "Skip section",
@@ -82,13 +82,17 @@ const EN := {
 	"跟著拍子": "Follow the beat", "所有東西都跟著鼓聲動。畫面下方的四顆點就是現在第幾拍。": "Everything moves with the drums. The four dots at the bottom show the current beat.",
 	"消失的地板": "Vanishing floor", "照節奏一塊接一塊亮起，亮著的時候才踩得到。": "Tiles light up one by one in rhythm. You can only stand on them while they are lit.",
 	"節奏尖刺": "Rhythm spikes", "在固定的拍子彈出來，那一拍要在空中。": "They pop up on set beats. Be in the air on that beat.",
-	"重生點": "Checkpoint", "看到長椅就是。掉進坑或碰到尖刺，會回到這一段的開頭，倒數完再出發。": "Look for the bench. If you fall or touch a spike, you restart this section after a count-in.",
 	"終點": "Goal", "走進門就過關，會照準度和倒下次數給評等。": "Walk through the door to clear. Your grade depends on timing and falls.",
 	# 暫停和設定
 	"重跑這一段": "Restart section", "從頭再來": "Restart level", "回選關": "Back to map", "返回": "Back",
 	"校正聲音延遲": "Sync audio", "離開遊戲": "Quit game", "調整": "Adjust",
 	"音樂音量": "Music", "音效音量": "Sounds", "畫面晃動": "Screen shake", "畫質": "Graphics", "聲音延遲": "Audio delay",
 	"輔助模式": "Assist mode", "連擊特效": "Combo effects", "語言": "Language", "繁體中文": "繁體中文",
+	# 設定：分頁和兩個新開關
+	"操作": "Controls", "輔助": "Assist", "起跳點提示": "Takeoff hints", "早晚提示": "Early/late tags", "拿到 GOOD 時，旁邊小字告訴你是按早了還是按晚了": "After a GOOD, a small tag tells you if you were early or late", "判定寬鬆": "Loose timing",
+	"從地上起跳、下一下不是踩平台的地方畫一個記號": "Marks ground jumps whose next landing is not a platform",
+	"音符和衝刺環比較好碰到、PERFECT 範圍更寬；成績會標上「寬鬆」，不列入排行": "Notes and dash rings are easier to hit and PERFECT is wider. Runs are marked Loose and not ranked",
+	"寬鬆": "Loose", "用了判定寬鬆，成績不列入排行": "Loose timing was on, so this run is not ranked",
 	"聲音": "Sound", "按鍵": "Keys", "難度": "Difficulty", "畫面": "Display", "開": "On", "關": "Off",
 	"− 提早": "− Earlier", "＋ 延後": "+ Later", "按下想用的鍵": "Press a key",
 	"背景音樂的大小": "Volume of the music", "跳躍、音符、鼓聲這些音效的大小": "Volume of jumps, notes and drums",
@@ -142,7 +146,7 @@ const EN := {
 	# 聲音校正（手機）
 	"聽到「咚」，就點一下": "Tap with every drum", "跟著音樂的鼓聲點，就像在玩關卡": "Tap with the drum in the music, like playing a level",
 	"點畫面哪裡都可以": "You can tap anywhere", "戴耳機或用喇叭，就用等一下要玩的那個": "Use the headphones or speaker you will play with",
-	"跳過": "Skip", "先聽，還不要點": "Just listen, don't tap yet", "數完 4 下就跟著一起點": "Join in after 4 drum hits",
+	"跳過": "Skip", "Esc　跳過": "Esc  Skip", "Enter　繼續": "Enter  Continue", "先聽，還不要點": "Just listen, don't tap yet", "數完 4 下就跟著一起點": "Join in after 4 drum hits",
 	"跟「咚」一起點": "Tap with the drum", "閉上眼睛會更準": "Closing your eyes helps", "快好了，繼續點": "Almost done, keep tapping",
 	"沒有對到幾下": "Not enough hits", "把聲音開大一點，再試一次": "Turn the sound up and try again",
 	"球碰到鼓，剛好「咚」嗎？": "Does the drum sound as the ball lands?", "剛好就按完成。沒對上就按下面調整": "If yes, tap Done. If not, adjust below",
@@ -173,4 +177,8 @@ const EN := {
 	"全部的歌": "Every song", "過關次數": "Clears", "%s 次": "%s", "一次都沒有倒下，太強了": "You never fell. Amazing",
 	"倒下最多的是 %s「%s」，%s 次": "Hardest for you: %s “%s”, %s falls", "謝謝你陪小狗跑到最後": "Thanks for running to the end",
 	"回到地圖": "Back to map", "看總成績": "See results", "點小狗，一起打鼓": "Tap the dog to drum along", "一起打鼓": "Drum along",
+	# 長椅＝存檔點（第一關第一張長椅的牌子和說明、左上打勾、「怎麼玩」卡片）
+	"存檔點": "Save point", "已存檔": "Saved", "長椅＝存檔點": "Bench = save point",
+	"經過就存檔，之後倒下會從這裡重新出發": "Pass it to save. If you fall, you start again from here",
+	"經過長椅就存檔。掉進坑或碰到尖刺，會回到最後經過的長椅，倒數完再出發。一命通關沒有長椅。": "Passing a bench saves. Fall or hit a spike and you go back to the last bench, then restart after a count-in. No benches in One life.",
 }

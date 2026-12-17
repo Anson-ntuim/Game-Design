@@ -20,6 +20,11 @@ const SETTLE_FRAMES := 4
 enum Phase { COVER, HOLD, OPEN }
 
 static var _active: SceneWipe = null
+## 回選單的轉場輪流換：琴鍵、斜條紋、彩色軌道
+const MENU_KINDS := ["keys", "stripes", "record"]
+## 這幾種不放中間的唱片
+const NO_BADGE := ["keys", "stripes"]
+static var _menu_turn: int = 0
 
 var _kind := "record"
 var _action: Callable
@@ -58,7 +63,11 @@ static func to_ending(from: Node, action: Callable) -> void:
 
 
 static func to_menu(from: Node, action: Callable, quick: bool = false) -> void:
-	_begin(from, "record", "", TINT["record"], action, 1.4 if quick else 1.0)
+	if busy():
+		return
+	var kind: String = MENU_KINDS[_menu_turn % MENU_KINDS.size()]
+	_menu_turn += 1
+	_begin(from, kind, "", TINT["record"], action, 1.4 if quick else 1.0)
 
 
 ## 輔助模式：從第 a 段跳到第 b 段（從 0 起算，共 total 段；b == total 是終點）
@@ -186,7 +195,7 @@ func _update_badge() -> void:
 	elif _opening():
 		k = 1.0 - pow(clampf(_u / 0.65, 0.0, 1.0), 2.0)
 	var s := minf(_view.size.x / 1920.0, _view.size.y / 1080.0) if _view.size.x >= _view.size.y else _view.size.x / 1300.0
-	_badge.visible = k > 0.02
+	_badge.visible = k > 0.02 and not NO_BADGE.has(_kind)
 	_badge.position = _view.size * 0.5 + Vector2(x, y) * _scale()
 	_badge.scale = Vector2.ONE * maxf(0.02, k) * s
 	_badge.turn(_turn * 5.0 * _dir + x / 320.0)
@@ -220,6 +229,10 @@ func _on_draw() -> void:
 			_draw_petal(base, k)
 		"hop":
 			_draw_hop(base, k)
+		"keys":
+			_draw_keys(base, k)
+		"stripes":
+			_draw_stripes(base, k)
 		_:
 			_draw_track(base, k)
 	## 唱片底下墊一圈不透明的深色，外圈的進度在粉紅花雲上才看得清楚
@@ -390,4 +403,91 @@ func _draw_hop(base: Vector2, k: float) -> void:
 		for i in 8:
 			var dir := Vector2.from_angle(TAU * (i + 0.5) / 8.0)
 			_view.draw_line(dir * (r + 22.0), dir * (r + 22.0 + 52.0 * (1.0 - u)), Color(col, 1.0 - u), 9.0, true)
+	_view.draw_set_transform(Vector2.ZERO)
+
+
+# ---------------------------------------------------------------- 回選單用的幾種
+
+## 琴鍵：白鍵從上面一根一根按下來（左到右），黑鍵跟著落下；打開時一根根彈回上面
+func _draw_keys(base: Vector2, k: float) -> void:
+	var n := 14
+	var w := 1920.0 / n
+	_view.draw_set_transform(base, 0.0, Vector2(k, k))
+	for i in n:
+		var late := float(i) / n * 0.45
+		var y := 0.0
+		if _phase == Phase.COVER:
+			y = -1180.0 * pow(1.0 - clampf((_u - late) / 0.55, 0.0, 1.0), 2.4)
+		elif _opening():
+			y = -1180.0 * pow(clampf((_u - late) / 0.55, 0.0, 1.0), 2.0)
+		var r := Rect2(i * w, y - 40.0, w, 1160.0)
+		_view.draw_rect(r, UiKit.INK)
+		_view.draw_rect(r.grow(-5.0), UiKit.TEXT)
+		_view.draw_rect(Rect2(r.position.x + 5.0, r.end.y - 70.0, w - 10.0, 30.0), Color("E9DDF3"))
+		## 黑鍵：每組 7 個白鍵中，第 0、1、3、4、5 個右邊有一個
+		if i % 7 in [0, 1, 3, 4, 5] and i < n - 1:
+			var late2 := (i + 0.5) / n * 0.45 + 0.05
+			var y2 := 0.0
+			if _phase == Phase.COVER:
+				y2 = -1180.0 * pow(1.0 - clampf((_u - late2) / 0.5, 0.0, 1.0), 2.4)
+			elif _opening():
+				y2 = -1180.0 * pow(clampf((_u - late2) / 0.5, 0.0, 1.0), 2.0)
+			var bw := w * 0.58
+			var br := Rect2((i + 1) * w - bw * 0.5, y2 - 40.0, bw, 700.0)
+			_view.draw_rect(br, UiKit.NIGHT)
+			_view.draw_rect(Rect2(br.position.x + 8.0, br.end.y - 40.0, bw - 16.0, 22.0), UiKit.LINE)
+	## 中間一顆音符剪影
+	if _cover() > 0.9:
+		var a := clampf((_cover() - 0.9) / 0.1, 0.0, 1.0)
+		_view.draw_set_transform(base + Vector2(960, 860) * k, -0.15, Vector2(k, k) * 1.6 * a)
+		_draw_big_note(UiKit.PINK)
+	_view.draw_set_transform(Vector2.ZERO)
+
+
+## 圓滑的八分音符：斜的橢圓音頭、圓頭的符桿、一條彎彎的旗子（都用反鋸齒的線畫，邊緣不會有角）
+func _draw_big_note(col: Color) -> void:
+	## 音頭：斜放的橢圓
+	var head := PackedVector2Array()
+	for i in 48:
+		var a := TAU * i / 48.0
+		head.append(Vector2(-12, 36) + Vector2(cos(a) * 30.0, sin(a) * 22.0).rotated(-0.35))
+	_view.draw_colored_polygon(head, col)
+	head.append(head[0])
+	_view.draw_polyline(head, col, 2.0, true)
+	## 符桿
+	_view.draw_line(Vector2(12, 30), Vector2(12, -56), col, 13.0, true)
+	_view.draw_circle(Vector2(12, -56), 6.5, col, true, -1.0, true)
+	## 旗子：從桿頂往右下彎出去，尾端圓圓的
+	var flag := PackedVector2Array()
+	var p0 := Vector2(12, -54)
+	var p1 := Vector2(54, -40)
+	var p2 := Vector2(46, -4)
+	for i in 17:
+		var t := i / 16.0
+		flag.append(p0.lerp(p1, t).lerp(p1.lerp(p2, t), t))
+	_view.draw_polyline(flag, col, 12.0, true)
+	_view.draw_circle(p2, 6.0, col, true, -1.0, true)
+
+
+## 斜條紋：五種顏色的斜帶一條一條從左邊刷過來，再往右刷出去
+func _draw_stripes(base: Vector2, k: float) -> void:
+	var cols := [UiKit.PINK, UiKit.YELLOW, UiKit.CYAN, UiKit.LINE, UiKit.PINK_DARK, UiKit.NIGHT]
+	var n := 9
+	var h := 1080.0 / n + 2.0
+	var slant := 420.0
+	_view.draw_set_transform(base, 0.0, Vector2(k, k))
+	for i in n:
+		var late := float(i) / n * 0.4
+		var x := 0.0
+		if _phase == Phase.COVER:
+			x = -(2400.0 + slant) * pow(1.0 - clampf((_u - late) / 0.6, 0.0, 1.0), 2.6)
+		elif _opening():
+			x = (2400.0 + slant) * pow(clampf((_u - late) / 0.6, 0.0, 1.0), 2.0)
+		var y := i * (h - 2.0)
+		var col: Color = cols[i % cols.size()]
+		## 每條帶子前面拖一小段亮色
+		_view.draw_colored_polygon(PackedVector2Array([Vector2(x - 300.0, y), Vector2(x + 2000.0 + slant, y),
+			Vector2(x + 2000.0, y + h), Vector2(x - 300.0 - slant, y + h)]), col)
+		_view.draw_colored_polygon(PackedVector2Array([Vector2(x - 300.0, y), Vector2(x - 220.0, y),
+			Vector2(x - 220.0 - slant, y + h), Vector2(x - 300.0 - slant, y + h)]), Color(UiKit.TEXT, 0.6))
 	_view.draw_set_transform(Vector2.ZERO)

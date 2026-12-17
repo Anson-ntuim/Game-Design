@@ -2,14 +2,23 @@ class_name HitFx
 extends Node2D
 const Shapes := preload("res://scripts/fx/shapes.gd")
 ## 打擊特效（一次性，播完自己刪掉）：音符／環／鞦韆打中時炸開的碎片＋外擴圓圈；
-## perfect 碎片更多、更亮，還會跳出「PERFECT」
+## perfect 碎片更多、更亮，還會跳出「PERFECT」；GOOD 旁邊多一個小字「早」或「晚」（按早／按晚）
 ## 只是畫面，不影響物理。
 
 const LIFE := 0.5
+## 早／晚小字的大小、和 GOOD 的間距
+const TAG_SIZE := 18
+const TAG_GAP := 5.0
 
 var kind: String = "burst"
 var grade: String = "good"
 var color: Color = Color(1.0, 0.78, 0.35)
+## GOOD 是按早還是按晚："early"／"late"／""（不標）
+var timing: String = ""
+## 下一個 spawn 出來的特效要標早晚（Player 在呼叫 main.hit_feedback 之前設定，spawn 用掉就清空）
+static var pending_timing: String = ""
+const EARLY_COLOR := Color(0.55, 0.8, 1.0)
+const LATE_COLOR := Color(1.0, 0.62, 0.45)
 var _t: float = 0.0
 var _shards: Array[Dictionary] = []
 
@@ -20,6 +29,8 @@ static func spawn(parent: Node, at: Vector2, fx_kind: String, fx_grade: String =
 	fx.kind = fx_kind
 	fx.grade = fx_grade
 	fx.color = tint
+	fx.timing = pending_timing if fx_grade == "good" and GameState.timing_hint else ""
+	pending_timing = ""
 	fx.position = at
 	parent.add_child(fx)
 
@@ -67,8 +78,23 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0, rise), 0.0, Vector2(pop, pop))
 		var font := UiKit.display_font(800)
 		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		draw_string_outline(font, Vector2(-w * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0.08, 0.05, 0.12, fade * 0.45))
-		draw_string(font, Vector2(-w * 0.5, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(lc, fade))
+		## 早／晚：GOOD 右邊的小字，整組一起置中
+		var tag := ""
+		var tag_w := 0.0
+		var tag_font := UiKit.display_font(700)
+		if timing != "":
+			tag = Lang.t("早" if timing == "early" else "晚")
+			if Lang.en():
+				tag = tag.capitalize()
+			tag_w = tag_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE).x + TAG_GAP
+		var x0 := -(w + tag_w) * 0.5
+		draw_string_outline(font, Vector2(x0, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0.08, 0.05, 0.12, fade * 0.45))
+		draw_string(font, Vector2(x0, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(lc, fade))
+		if tag != "":
+			var tc := EARLY_COLOR if timing == "early" else LATE_COLOR
+			var at := Vector2(x0 + w + TAG_GAP, -1.0)
+			draw_string_outline(tag_font, at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 5, Color(0.08, 0.05, 0.12, fade * 0.85))
+			draw_string(tag_font, at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, Color(tc, fade))
 		draw_set_transform(Vector2.ZERO)
 
 
