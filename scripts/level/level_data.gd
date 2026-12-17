@@ -162,7 +162,7 @@ static func a_side_index(index: int) -> int:
 
 ## 畫面上怎麼稱呼這一關：以編號為主
 static func level_title(index: int) -> String:
-	var main := Lang.t("第 %s 關") % level_code(a_side_index(index))
+	var main := "Track " + level_code(a_side_index(index))
 	return main + " B side" if is_b_side(index) else main
 
 

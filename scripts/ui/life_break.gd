@@ -100,11 +100,6 @@ func _on_draw() -> void:
 	if _opening >= 0.0:
 		_iris(_focus.call(), far * pow(_opening, 1.8), far, DarkMood.HOT)
 		return
-	## 剛倒下：一道大閃電斜劈過畫面
-	if _t < CRACK_SEC and fmod(_t, 0.07) < 0.05:
-		DarkMood.draw_bolt(_view, DarkMood.bolt(Vector2(size.x * 0.78, -20.0), Vector2(size.x * 0.22, size.y + 20.0), 11, 60.0 * k), 7.0 * k, 1.0 - _t / CRACK_SEC * 0.5)
-	if r <= 0.0 or close < 1.0:
-		_draw_string(size, k, close)
 	if close > 0.0:
 		_slabs(size, k, close)
 	if r > 0.0:
@@ -115,8 +110,6 @@ func _on_draw() -> void:
 			var y := size.y * (0.05 + 0.9 * DarkMood._rnd(i, 1))
 			var col := DarkMood.HOT if i % 5 == 0 else DarkMood.RED
 			_view.draw_line(Vector2(x, y), Vector2(x + w, y), Color(col, 0.75 if i % 4 == 0 else 0.3), (3.0 + 5.0 * DarkMood._rnd(i, 4)) * k)
-	if r <= 0.0 or close < 1.0:
-		_draw_heart_break(c, k, close)
 	if r > 0.0:
 		_view.draw_circle(c, _badge.radius * _badge.scale.x, DarkMood.INK, true, -1.0, true)
 		_draw_tries(c, k, r)

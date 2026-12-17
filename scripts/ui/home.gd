@@ -301,9 +301,9 @@ func _deny() -> void:
 ## 鎖住的關卡要怎麼打開
 func _unlock_hint(level: int) -> String:
 	if LevelData.is_b_side(level):
-		return Lang.t("通關第 %s 關就會打開") % LevelData.level_code(LevelData.a_side_index(level))
+		return Lang.t("通關 Track %s 就會打開") % LevelData.level_code(LevelData.a_side_index(level))
 	var line := LevelData.main_line()
-	return Lang.t("通關第 %s 關就會打開") % LevelData.level_code(line[maxi(0, line.find(level) - 1)])
+	return Lang.t("通關 Track %s 就會打開") % LevelData.level_code(line[maxi(0, line.find(level) - 1)])
 
 
 func _open_quality_picker() -> void:
@@ -1087,7 +1087,7 @@ func _map_rect() -> Rect2:
 
 
 func _dog_seat() -> Vector2:
-	return _record_center() + Vector2(140, 186)
+	return _record_center() + Vector2(112, 214)
 
 
 func _record_center() -> Vector2:
@@ -1118,8 +1118,8 @@ func _b_side_rect() -> Rect2:
 
 func _start_rect() -> Rect2:
 	var c := _card_rect()
-	var w := 170.0 if _big() else 150.0
-	var r := Rect2(c.end.x - 24.0 - w, c.position.y + 380.0, w, c.size.y - 380.0 - 22.0)
+	var w := 220.0 if _big() else 196.0
+	var r := Rect2(c.end.x - 24.0 - w, c.position.y + 372.0, w, c.size.y - 372.0 - 22.0)
 	if _has_resume():
 		r.size.y -= _restart_rect().size.y + 10.0
 	return r
@@ -1128,7 +1128,7 @@ func _start_rect() -> Rect2:
 ## 有存檔點時，「繼續」下面多一顆「從頭開始」
 func _restart_rect() -> Rect2:
 	var c := _card_rect()
-	var w := 170.0 if _big() else 150.0
+	var w := 220.0 if _big() else 196.0
 	var h := 66.0 if _big() else 52.0
 	return Rect2(c.end.x - 24.0 - w, c.end.y - 22.0 - h, w, h)
 
@@ -1258,18 +1258,12 @@ func _draw_levels(size: Vector2) -> void:
 	var x := _info_x()
 	var w := _info_w()
 	var num := UiKit.display_font(700)
-	var tag := "TRACK " + LevelData.level_code(LevelData.a_side_index(i))
-	UiKit.text(_view, Vector2(x, c.position.y + 52), -1, tag, 18, UiKit.PINK, HORIZONTAL_ALIGNMENT_LEFT, num)
+	## 關卡只顯示 Track 幾號
+	var tag := "Track " + LevelData.level_code(LevelData.a_side_index(i))
+	UiKit.text(_view, Vector2(x, c.position.y + 92), -1, tag, 40, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, num)
 	if on_b:
-		UiKit.pill(_view, Vector2(x + UiKit.width_of(tag, 18, num) + 10.0, c.position.y + 34), "B side", UiKit.CYAN, UiKit.INK, 14)
+		UiKit.pill(_view, Vector2(x, c.position.y + 112), "B side", UiKit.CYAN, UiKit.INK, 16)
 	var f := UiKit.font(0.6)
-	var fs := 23
-	var lines := _wrap(LevelData.level_name(i), w, fs, f)
-	if lines.size() > 3:
-		fs = 19
-		lines = _wrap(LevelData.level_name(i), w, fs, f)
-	for k in lines.size():
-		UiKit.text(_view, Vector2(x, c.position.y + 90 + k * (fs + 9)), -1, lines[k], fs, UiKit.TEXT, HORIZONTAL_ALIGNMENT_LEFT, f)
 	## 評等章和一句說明
 	var gc := Vector2(x + 27, c.position.y + 222)
 	var rec: Dictionary = GameState.records.get(i, {})
@@ -1305,14 +1299,14 @@ func _draw_levels(size: Vector2) -> void:
 		## 五列剛好塞進卡片底部（和開始按鈕的下緣對齊）
 		ScoreBoard.draw_rows(_view, area, i, -1, 1.0, (c.end.y - 22.0 - area.position.y + 6.0) / GameState.BOARD_SIZE)
 		if _has_resume():
-			UiKit.solid_button(_view, st, "繼續", UiKit.PINK, UiKit.PINK_DARK, 34 if _big() else 30)
+			UiKit.solid_button(_view, st, "繼續", UiKit.PINK, UiKit.PINK_DARK, 46 if _big() else 40)
 			var sec := int(GameState.resume[i].get("section", 0)) + 1
 			UiKit.text(_view, Vector2(st.position.x, st.end.y - 18), st.size.x, Lang.t("從第 %d 段") % sec, 14, Color(UiKit.INK, 0.75), HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.5))
 			var rr := _restart_rect()
 			_round(rr, UiKit.NIGHT, rr.size.y * 0.5, UiKit.LINE, 2)
 			UiKit.text(_view, Vector2(rr.position.x, rr.get_center().y + 7), rr.size.x, "從頭開始", 18 if _big() else 16, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER, UiKit.font(0.5))
 		else:
-			UiKit.solid_button(_view, st, "開始", UiKit.PINK, UiKit.PINK_DARK, 34 if _big() else 30)
+			UiKit.solid_button(_view, st, "開始", UiKit.PINK, UiKit.PINK_DARK, 46 if _big() else 40)
 
 	## 地圖：外框、右邊捲動條、左下說明
 	var m := _map_rect()

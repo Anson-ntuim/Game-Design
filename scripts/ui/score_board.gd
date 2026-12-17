@@ -43,8 +43,7 @@ static func draw_rows(ci: CanvasItem, area: Rect2, level: int, mark: int, alpha:
 		UiKit.text(ci, Vector2(r.position.x + w * 0.09, base), 44, GameState.rank_of(float(e["score"])), 20 - small,
 			Color(UiKit.INK if on else UiKit.YELLOW, alpha), HORIZONTAL_ALIGNMENT_LEFT, num)
 		UiKit.text(ci, Vector2(r.position.x + w * 0.18, base), -1, Lang.t("%.1f 分") % float(e["score"]), 18 - small, ink, HORIZONTAL_ALIGNMENT_LEFT, num)
-		UiKit.text(ci, Vector2(r.position.x + w * 0.38, base), -1, Lang.t("倒下 %d") % int(e["deaths"]), 15 - small, ink)
-		UiKit.text(ci, Vector2(r.position.x + w * 0.55, base), -1, Lang.t("%.1f 秒") % float(e["time"]), 15 - small, ink)
+		UiKit.text(ci, Vector2(r.position.x + w * 0.44, base), -1, Lang.t("倒下 %d") % int(e["deaths"]), 15 - small, ink)
 		if not e.has("date"):
 			UiKit.text(ci, Vector2(r.position.x, base), w - 14.0, "以前的最佳", 15 - small, dim, HORIZONTAL_ALIGNMENT_RIGHT)
 			continue

@@ -22,7 +22,7 @@ const BOOTH_H := 88.0
 const BOOTH_X := STAND_X - 6.0
 ## 終點的大金音符：中心在 NOTE_AT、大小 NOTE_SIZE
 const NOTE_TEX := preload("res://assets/ui/goal/finish_note.png")
-const NOTE_AT := Vector2(140.0, -128.0)
+const NOTE_AT := Vector2(140.0, -120.0)
 const NOTE_SIZE := 76.0
 const GOLD := Color("FFD45C")
 ## 以下座標都是 DJ 台圖上的像素
@@ -47,8 +47,8 @@ const ARM_PLAY := 0.85
 
 ## 謝幕時間軸（拍，從碰到終點那一下算）：跳起來 FIN_BURST 拍敲中音符、FIN_LAND 拍落地，
 ## 再跑到 FIN_WALK 拍減速停到 DJ 台旁，然後照拍子謝幕
-const FIN_BURST := 0.5
-const FIN_LAND := 1.0
+const FIN_BURST := 1.0
+const FIN_LAND := 2.0
 const FIN_WALK := 3.0
 const FIN_POSES := [[3.0, "finish_0"], [3.5, "finish_1"], [4.0, "finish_2"], [4.5, "finish_3"], [5.5, "finish_4"], [6.0, "finish_5"]]
 const FIN_HIT := 4.5
@@ -168,25 +168,28 @@ func _step_finish() -> void:
 	if not is_instance_valid(_player):
 		return
 	var stand := _stand()
-	var hit_at := global_position + NOTE_AT + Vector2(0, NOTE_SIZE * 0.5 + Player.BODY_SIZE.y * 0.5 - 6.0)
-	var land_at := global_position + Vector2(NOTE_AT.x + 110.0, stand.y - global_position.y)
+	var hit_at := global_position + NOTE_AT - Vector2(0, NOTE_SIZE * 0.5 + Player.BODY_SIZE.y * 0.5 - 4.0)
+	var land_at := Vector2(hit_at.x + 230.0, stand.y)
 	if not _burst and t >= FIN_BURST:
 		_burst = true
 		_start_fx()
 		GameState.play_sfx("clap", 0.0, -2.0)
 		GameState.play_sfx("slam", 7.0, -8.0)
 	if t < FIN_BURST:
-		## 跳起來，頭頂往上撞到大音符
+		## 像平常一樣跳起來，落在金色音符上面
 		var u := clampf(t / FIN_BURST, 0.0, 1.0)
-		var e := 1.0 - (1.0 - u) * (1.0 - u)
-		_player.global_position = Vector2(lerpf(_from.x, hit_at.x, u), lerpf(_from.y, hit_at.y, e))
-		_player.pose_override = "jump_0"
+		_player.global_position = Vector2(lerpf(_from.x, hit_at.x, u), lerpf(_from.y, hit_at.y, u) - 4.0 * 50.0 * u * (1.0 - u))
+		_player.rotation = 0.0
+		_player.pose_override = "jump_0" if u < 0.45 else ("apex_0" if u < 0.7 else "fall_0")
 	elif t < FIN_LAND:
-		## 敲中之後往前落回地上
+		## 踩著音符再跳一下（跟平常踩音符一樣的高度），空翻一圈落回地上
 		var u := clampf((t - FIN_BURST) / (FIN_LAND - FIN_BURST), 0.0, 1.0)
-		_player.global_position = Vector2(lerpf(hit_at.x, land_at.x, u), lerpf(hit_at.y, land_at.y, u * u))
-		_player.pose_override = "apex_0" if u < 0.4 else "fall_0"
+		_player.global_position = Vector2(lerpf(hit_at.x, land_at.x, u), lerpf(hit_at.y, land_at.y, u) - 4.0 * Player.JUMP_HEIGHT * u * (1.0 - u))
+		var flip := clampf((u - 0.1) / 0.8, 0.0, 1.0)
+		_player.rotation = TAU * (flip * flip * (3.0 - 2.0 * flip))
+		_player.pose_override = "jump_0" if u < 0.3 else ("apex_0" if u < 0.6 else "fall_0")
 	elif t < FIN_WALK:
+		_player.rotation = 0.0
 		## 落地後繼續跑，慢慢減速剛好停在 DJ 台旁
 		var u := clampf((t - FIN_LAND) / (FIN_WALK - FIN_LAND), 0.0, 1.0)
 		var d := stand.x - land_at.x
