@@ -13,7 +13,7 @@ const CHAPTERS := {
 		"聽說，\n當你再次聽見一首熟悉的歌，\n就能想起當時的風景，\n甚至找回那一刻的感受。",
 		"時間過了好久，\n我發現自己開始忘記了\n一些關於你的事情。",
 		"所以，我決定再走一次\n我們曾經走過的路，\n再聽一次我們曾經聽過的歌。",
-		"或許這樣，\n我就能再想起一些關於你的事。",
+		"把路上那些金色記憶球，\n一顆一顆撿回來。",
 	],
 	"1": [
 		"我還記得，\n第一次遇見你的那個下午。",
@@ -59,6 +59,7 @@ const CHAPTERS_EN := {
 		"They say that when you hear\na familiar song again,\nyou can remember the scenery of that time,\nand even find that feeling once more.",
 		"It has been so long.\nI've started to forget\nsome things about you.",
 		"So I decided to walk the roads we once walked again,\nand listen once more\nto the songs we once listened to.",
+		"To pick up the golden memory orbs along the way,\none by one.",
 		"Maybe then,\nI can remember a little more about you.",
 	],
 	"1": [
